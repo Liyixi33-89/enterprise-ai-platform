@@ -33,4 +33,4 @@ npm run build
 npm run test:e2e
 ```
 
-当前没有Java工程命令可执行。目标Java/Python/前端/契约/真实IT的统一门禁见 [验收矩阵](../docs/10-测试验收/测试验收矩阵.md) 与 [任务清单](../docs/10-测试验收/开发任务清单.md)。未执行NOT_RUN、缺环境BLOCKED，不跳过后整体PASS。
+当前没有Java工程命令可执行。目标Java/Python/前端/契约/真实IT的统一门禁见 [验收矩阵](../docs/10-测试与验收/测试验收矩阵.md) 与 [任务清单](../docs/13-项目实施计划/开发任务清单.md)。未执行NOT_RUN、缺环境BLOCKED，不跳过后整体PASS。

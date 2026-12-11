@@ -37,4 +37,4 @@ python -m mypy src apps
 
 不访问platform_db，不自建第二用户/配置发布/账本真源；SDK只Adapter，业务只Gateway。高风险审批Java一次消费、工具Schema/幂等/UNKNOWN、ANN前ACL、持久checkpoint是完成门，不用注释或Mock替代。
 
-开发任务见 [任务清单](../docs/10-测试验收/开发任务清单.md)，规范见根AGENTS。
+开发任务见 [任务清单](../docs/13-项目实施计划/开发任务清单.md)，规范见根AGENTS。

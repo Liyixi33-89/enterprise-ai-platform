@@ -8,6 +8,6 @@
 
 尚未交付：应用镜像、生产Nginx/SSE代理、服务mTLS/delegation、秘密租约/审批、Postgres两库与pgvector、RocketMQ/MinIO、监控/灾备/CI。
 
-索引：[部署架构](../docs/11-部署运维/部署架构.md) / [技术选型](../docs/02-系统架构/技术选型.md) / [迁移任务](../docs/10-测试验收/开发任务清单.md)。
+索引：[部署架构](../docs/11-部署运维/部署架构.md) / [技术选型](../docs/02-系统架构/技术选型.md) / [迁移任务](../docs/13-项目实施计划/开发任务清单.md)。
 
 禁止将VITE变量或镜像装入ProviderKey；不共享DB账号，不暴露Python内部/秘密端点公网。缺环境BLOCKED，不能以历史Compose启动推断新架构可用。
