@@ -1,0 +1,194 @@
+"""Workflow 引擎：确定性流程编排（与 Agent 的动态决策区分）。
+
+P0 支持 START / LLM / RAG / TOOL / CONDITION / END 六类节点；
+执行状态持久化于内存实现，接口与后续数据库实现保持一致。
+
+约束：
+- 图必须无环、恰好单入口；发布前校验。
+- 节点失败即中止并保留已完成节点结果；不支持静默重试有副作用节点。
+- 条件分支显式声明，不做隐式求值。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any
+
+from ai_platform.core.errors import ValidationError
+from ai_platform.core.identity import TrustedPrincipal
+
+
+class NodeKind(StrEnum):
+    START = "START"
+    LLM = "LLM"
+    RAG = "RAG"
+    TOOL = "TOOL"
+    CONDITION = "CONDITION"
+    END = "END"
+
+
+class NodeStatus(StrEnum):
+    PENDING = "PENDING"
+    RUNNING = "RUNNING"
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+    SKIPPED = "SKIPPED"
+
+
+@dataclass(frozen=True, slots=True)
+class WorkflowNode:
+    node_id: str
+    kind: NodeKind
+    config: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class WorkflowEdge:
+    source: str
+    target: str
+    branch: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WorkflowDefinition:
+    nodes: tuple[WorkflowNode, ...]
+    edges: tuple[WorkflowEdge, ...]
+
+    def start(self) -> WorkflowNode:
+        starts = [n for n in self.nodes if n.kind is NodeKind.START]
+        if len(starts) != 1:
+            raise ValidationError("WORKFLOW_START_INVALID", "工作流必须恰好有一个 START 节点")
+        return starts[0]
+
+    def node(self, node_id: str) -> WorkflowNode:
+        for node in self.nodes:
+            if node.node_id == node_id:
+                return node
+        raise ValidationError("WORKFLOW_NODE_MISSING", f"节点 {node_id} 不存在")
+
+    def outgoing(self, node_id: str, branch: str | None = None) -> list[WorkflowEdge]:
+        edges = [e for e in self.edges if e.source == node_id]
+        if branch is not None:
+            return [e for e in edges if e.branch == branch]
+        return edges
+
+
+def validate(definition: WorkflowDefinition) -> None:
+    ids = [node.node_id for node in definition.nodes]
+    if len(set(ids)) != len(ids):
+        raise ValidationError("WORKFLOW_DUPLICATE_NODE", "节点 ID 重复")
+    definition.start()
+    if not any(node.kind is NodeKind.END for node in definition.nodes):
+        raise ValidationError("WORKFLOW_END_MISSING", "至少需要一个 END 节点")
+    for edge in definition.edges:
+        if edge.source not in ids or edge.target not in ids:
+            raise ValidationError("WORKFLOW_EDGE_INVALID", "连线引用了不存在的节点")
+    if _has_cycle(definition):
+        raise ValidationError("WORKFLOW_CYCLE", "P0 不支持循环")
+
+
+def _has_cycle(definition: WorkflowDefinition) -> bool:
+    adjacency: dict[str, list[str]] = {}
+    for edge in definition.edges:
+        adjacency.setdefault(edge.source, []).append(edge.target)
+    visiting: set[str] = set()
+    visited: set[str] = set()
+
+    def walk(node_id: str) -> bool:
+        if node_id in visiting:
+            return True
+        if node_id in visited:
+            return False
+        visiting.add(node_id)
+        for nxt in adjacency.get(node_id, []):
+            if walk(nxt):
+                return True
+        visiting.remove(node_id)
+        visited.add(node_id)
+        return False
+
+    return any(walk(node_id) for node_id in adjacency)
+
+
+NodeExecutor = Callable[[TrustedPrincipal, WorkflowNode, dict[str, Any]], Awaitable[Any]]
+
+
+@dataclass(slots=True)
+class NodeExecution:
+    node_id: str
+    status: NodeStatus
+    output: Any = None
+    error: str | None = None
+
+
+@dataclass(slots=True)
+class WorkflowInstance:
+    instance_id: str
+    status: NodeStatus = NodeStatus.PENDING
+    nodes: list[NodeExecution] = field(default_factory=list)
+    output: Any = None
+
+
+class WorkflowEngine:
+    def __init__(self, executors: dict[NodeKind, NodeExecutor]) -> None:
+        self._executors = executors
+
+    async def run(
+        self,
+        principal: TrustedPrincipal,
+        instance_id: str,
+        definition: WorkflowDefinition,
+        inputs: dict[str, Any],
+    ) -> WorkflowInstance:
+        validate(definition)
+        instance = WorkflowInstance(instance_id=instance_id, status=NodeStatus.RUNNING)
+        current = definition.start()
+        context: dict[str, Any] = dict(inputs)
+
+        while True:
+            execution = NodeExecution(node_id=current.node_id, status=NodeStatus.RUNNING)
+            instance.nodes.append(execution)
+            if current.kind is NodeKind.END:
+                execution.status = NodeStatus.SUCCEEDED
+                instance.status = NodeStatus.SUCCEEDED
+                instance.output = context
+                return instance
+
+            executor = self._executors.get(current.kind)
+            if executor is None:
+                execution.status = NodeStatus.FAILED
+                execution.error = f"未注册节点类型 {current.kind.value}"
+                instance.status = NodeStatus.FAILED
+                return instance
+
+            try:
+                result = await executor(principal, current, context)
+            except Exception as exc:
+                execution.status = NodeStatus.FAILED
+                execution.error = str(exc)
+                instance.status = NodeStatus.FAILED
+                return instance
+
+            execution.status = NodeStatus.SUCCEEDED
+            execution.output = result
+            branch = None
+            if current.kind is NodeKind.CONDITION:
+                branch = str(result)
+            context[current.node_id] = result
+
+            edges = definition.outgoing(current.node_id, branch) if branch else definition.outgoing(
+                current.node_id
+            )
+            if not edges:
+                execution.status = NodeStatus.FAILED
+                execution.error = "没有后继节点"
+                instance.status = NodeStatus.FAILED
+                return instance
+            if len(edges) > 1 and current.kind is not NodeKind.CONDITION:
+                execution.status = NodeStatus.FAILED
+                execution.error = "非条件节点不能有多个后继"
+                instance.status = NodeStatus.FAILED
+                return instance
+            current = definition.node(edges[0].target)

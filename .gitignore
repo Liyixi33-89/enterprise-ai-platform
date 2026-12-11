@@ -1,0 +1,49 @@
+# 构建产物
+target/
+dist/
+build/
+out/
+*.class
+*.jar
+*.war
+
+# 前端依赖与缓存
+node_modules/
+.pnpm-store/
+.vite/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# 环境与秘密
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secrets/
+
+# IDE 与系统
+.idea/
+.vscode/
+*.iml
+*.swp
+.DS_Store
+Thumbs.db
+
+# Python 缓存与依赖
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.venv/
+venv/
+
+# 日志与临时
+*.log
+logs/
+.session_tmps/

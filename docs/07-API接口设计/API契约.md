@@ -1,0 +1,99 @@
+# API-DUAL-1：公网平台与内部AI执行契约
+
+V2.0目标契约，未实现接口不得宣称可用。现有Python `/api/v1/ai/*` 原型与直连前端尚未迁移；本文件不声称兼容原型请求/响应。
+
+## 1. 公共规则
+
+- 公网只到Java `/api/v1/**`；Python内部 `/internal/v1/**`，两端健康探针按网络策略单独开放。
+- ID十进制字符串/全局runId，UTC ISO时间，金额Decimal字符串+currency；配置带schemaVersion/versionId/hash。
+- 单资源 `{data,traceId}`；分页 `{data:{items,total,page,size},traceId}`，page≥1/size≤100；204无body。
+- 错误 `{error:{code,message,details:{errors?:[{path,code,message,nodeId?,edgeId?}]}},traceId}`，path为JSON Pointer，脱敏、不返回SQL/Key/原始Provider body。
+- 401未认证、403无动作权限；越权资源404；409幂等/状态冲突；412版本冲突；缺If-Match428；422Schema/图校验；429预算；503依赖不可用；504deadline。
+- 管理PUT/PATCH/发布用If-Match父对象rowVersion；详情ETag同值。创建运行/任务/删除/审批消费用Idempotency-Key绑定tenant/user/action/key+规范化请求hash，同键不同内容409。
+- GET无副作用，不在URL放Prompt/message/Key/token。浏览器Bearer只内存；CORS精确白名单，敏感响应no-store；若改Cookie另评CSRF。
+
+## 2. Java公网：配置/治理与运行入口
+
+| Method | Path | 契约要点 |
+|---|---|---|
+| POST / GET | /api/v1/auth/login / /api/v1/auth/me | Java认证；me含tenant/user/roles/permissions/authEpoch/authorizationEpoch，不接收自报role |
+| POST / GET / PUT | /api/v1/tenants、/users、/roles | 平台/企业权限分别校验，禁用提升授权epoch |
+| GET / PUT | /api/v1/resources/{type}/{id}/acl | 管理者可操作，同tenant，不能自授越权 |
+| POST / GET / PUT | /api/v1/providers、/models | 管理配置/能力，返回maskedKey/hasKey，Key另受控提交/轮换 |
+| POST | /api/v1/providers/{id}/test | Java授权→Python连接测试，按attempt计量 |
+| POST / GET | /api/v1/prompts、/agents、/tools、/workflows | Java管理主对象，Tool含审核/Schema/网络/风险 |
+| POST / GET | /api/v1/{resource}/{id}/versions | 不可变草稿versionId/definitionHash，带If-Match父对象 |
+| POST | /api/v1/{resource}/{id}/publish | versionId；Agent/Workflow先Pythonvalidate同hash回执，再CAS发布 |
+| POST / GET | /api/v1/knowledge-bases、/knowledge-bases/{id}/documents | KB元数据/ACL，multipart上传→对象隔离→202documentVersionId/taskId |
+| GET | /api/v1/documents/{id}、/content、/chunks | 状态投影；内容/chunk走Java鉴权代理原文/engine，无永久URL |
+| POST / DELETE | /api/v1/documents/{id}/reindex、/api/v1/documents/{id} | 202任务，DELETING立即撤权，完成需Python ACK |
+| POST | /api/v1/knowledge-bases/{id}/search | query/topK/filter，Java权限→Python，返回检索/evidence/timings/Context受限详情 |
+| POST | /api/v1/ai/runs | agentVersionId/workflowVersionId（二选一）、conversationId?、input；202runId/taskId/eventsUrl |
+| GET | /api/v1/ai/runs/{runId} | Java实时代理/核验engine状态与投影seq，输出受权限与脱敏 |
+| GET | /api/v1/ai/runs/{runId}/events | SSE观察原run，Last-Event-ID；不创建/取消运行 |
+| POST | /api/v1/ai/runs/{runId}/cancel、/resume | Java授权cancelRequested/恢复指令→202；UNKNOWN必须先裁决 |
+| GET | /api/v1/tasks、/tasks/{id} | 平台排队/状态投影/attempt，明确projection延迟 |
+| POST / GET | /api/v1/conversations、/conversations/{id}/messages | 用户私有元数据/消息代理，不能靠企业管理员菜单读他人私聊 |
+| DELETE | /api/v1/conversations/{id} | 撤访问+Python正文/记忆清理ACK |
+| POST / GET | /api/v1/evaluations、/usage/summary、/audit-logs | Java任务与报表、唯一账本/币种分组、脱敏审计 |
+| POST | /api/v1/approvals/{id}/decide | 管理审批决策，不接受模型自行批准；票据绑定具体参数 |
+
+resource只允许白名单prompts/agents/tools/workflows/models，动态路径不允许任意表名。debug先保存草稿版本再创建授权debug Run，不直接从浏览器传执行Key或临时权限。
+
+## 3. Java→Python内部API
+
+| Method | Path | 关键输入/响应 |
+|---|---|---|
+| POST | /internal/v1/definitions/validate | manifest/schemaVersion/hash，返回valid/errors/engineProtocolVersion/receiptHash/expiry；无模型/工具副作用 |
+| POST | /internal/v1/executions | commandId/runId/manifest/delegation，幂等创建或返回既有execution；202accepted |
+| GET | /internal/v1/executions/{runId} | 实际status/checkpoint摘要/lastEventSeq/resultRef；资源授权 |
+| GET | /internal/v1/executions/{runId}/events | 持久事件续传，Java代理不改eventId/type/payload语义 |
+| POST | /internal/v1/executions/{runId}/cancel、/resume | commandId/授权/deadline，重复不重复恢复；结果不确定时WAITING |
+| POST | /internal/v1/retrievals | query/KB/profile/generation/filter/授权上下文，返回真正证据/Context/阶段timings |
+| POST | /internal/v1/providers/test | modelVersion/secretLeaseRef/限额；不接受任意BaseURL |
+| GET | /internal/v1/reconciliation | 有界cursor/type/runId列表，返回event/usage/删除ACK等事实以补投影 |
+
+长任务优先MQ提交命令；内部POST与MQ消费共用command去重，不构造第二条重跑路径。Python不开放配置发布/租户账本管理API。
+
+## 4. Python→Java内部API
+
+| Method | Path | 授权与绑定 |
+|---|---|---|
+| POST | /internal/v1/authorizations/check | run/tenant/user/action/resource/version/argsHash，返回allow/epoch/短期capability；不接受裸role |
+| GET | /internal/v1/runs/{runId}/manifest | 固定版本hash/资源/deadline预算，不能获取“最新”替换 |
+| POST | /internal/v1/secret-leases | provider/modelVersion/run/purpose；返回最小范围短期秘密或安全引用，响应no-store |
+| POST | /internal/v1/approvals/{approvalId}/consume | run/toolVersion/user/action/argsHash/nonce；CAS一次消费，重复只返回原消费回执，不授权新动作 |
+| POST | /internal/v1/runtime-events | engine producer/eventId/schemaVersion/payload；幂等登记投影/审计/usage，MQ不可用可作为受控补报 |
+| POST | /internal/v1/tools/{toolVersionId}/business-call | 仅Java拥有的平台管理动作经该受控API；其他企业业务调用经审核Adapter，不是任意代理 |
+
+服务身份不等于用户授权。秘密/审批API须验证delegation audience/run与当前Java权限，不能由Python自报userHeader决定范围。
+
+## 5. 信任上下文与票据
+
+服务通道mTLS + 签名短期JWT/JWS delegation：iss/aud/sub/tenantId/userId/runId/manifestHash/allowedActions/resourceScopes/authEpoch/iat/exp/jti。Java签发，Python验证签名/issuer/audience与**当前时间不得≥exp**，只给iat小幅clock skew；两者撤权复查。当前HMAC原型不是已满足此协议。
+
+审批票据由Java创建，绑定user/run/toolVersion/规范化argsHash/action/nonce/expiry，消费原子且可审计。LangGraph interrupt/resume和用户聊天“同意”均不能直接变批准。消费后崩溃通过logicalCallId/external业务键恢复，不重新发副作用请求。
+
+## 6. SSE封装与续传
+
+```text
+id: 12
+event: tool_result
+data: {"runId":"20001","traceId":"...","eventType":"tool_result","payload":{"toolExecutionId":"50001","status":"SUCCESS"},"createdAt":"2026-12-10T01:14:00Z"}
+```
+
+message_start/text_delta/tool_call/tool_result/citation/usage/message_end/error；Workflow另node_start/node_end/run_status。eventSeq在engine检查点事务分配，先落库后传；Java代理完整透传并逐批复查授权，不自行重新编号。
+
+重放至少一次，客户端按runId+eventSeq去重；空洞补拉，不跳游标；过期410、未来游标422、撤权404/ACCESS_REVOKED后关闭。订阅与历史补拉避免live交界丢事件；通知Redis可丢，DB游标不可丢。GET不触发AI执行，正文只在POST。
+
+## 7. 消息事件协议
+
+命令topic `platform.ai.commands`；事实topic `engine.platform.events`，各端独立最小生产/消费权限。
+
+Envelope：schemaVersion/eventId/commandId?/producer/type/tenantId/runId?/aggregateVersion/manifestHash/occurredAt/traceparent/payloadRef。payload不含Key、永久用户token或完整文件正文；受信任producer仍需租户/版本核验。
+
+ExecuteRun、CancelRun、ResumeRun、ProcessDocument、DeleteDocument、ActivateGeneration、Evaluate；事实RunStatusChanged、UsageMeasured、DocumentReady、DocumentDeleted、EvaluationFinished。乱序按aggregateVersion/eventSeq忽略旧状态；可观察DEAD/DLQ，Outbox与checkpoint事务原子，失联租约扫描不只等MQ重投。
+
+## 8. 生成与兼容
+
+Java Springdoc与Python FastAPI各产OpenAPI，共享Error/SSE/manifest Schema真源后生成前端TS；Python内部契约不让浏览器随意调用。共享正负fixtures覆盖版本/审批/幂等/UNKNOWN/租户/事件乱序。接口改动先登记schemaVersion/ADR并迁移消费者，不用文档替换自动修改原型源码。

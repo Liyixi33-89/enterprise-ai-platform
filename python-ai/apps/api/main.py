@@ -1,0 +1,449 @@
+"""FastAPI 应用：路由、鉴权、SSE、错误映射。
+
+本文件只做传输层编排；业务逻辑位于 ai_platform.modules。
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from typing import Annotated, Any
+
+from fastapi import Depends, FastAPI, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, StreamingResponse
+
+from ai_platform.core.config import Settings, get_settings
+from ai_platform.core.errors import PlatformError
+from ai_platform.core.identity import TrustedPrincipal
+from ai_platform.infrastructure.db.session import create_db_engine, init_schema
+from ai_platform.modules.agent.runtime import AgentPolicy, AgentRuntime
+from ai_platform.modules.governance.service import GovernanceService, redact
+from ai_platform.modules.memory.store import LongTermMemory, ShortTermMemory
+from ai_platform.modules.model.gateway import ModelGateway
+from ai_platform.modules.prompt.registry import PromptRegistry
+from ai_platform.modules.rag.engine import (
+    ChunkStrategy,
+    Document,
+    Embedder,
+    InMemoryVectorStore,
+    RagEngine,
+)
+from ai_platform.modules.tool.registry import build_default_registry
+from ai_platform.modules.workflow.engine import WorkflowEngine
+from apps.api import schemas
+from apps.api.dependencies import (
+    get_agent_runtime,
+    get_app_settings,
+    get_gateway,
+    get_governance,
+    get_memory,
+    get_principal,
+    get_prompts,
+    get_rag,
+    get_tools,
+    get_workflow_engine,
+)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    app.state.settings = settings
+
+    engine = create_db_engine(settings)
+    init_schema(engine)
+    app.state.db_engine = engine
+
+    app.state.governance = GovernanceService()
+    app.state.gateway = ModelGateway(settings)
+    app.state.tools = build_default_registry()
+    app.state.prompts = PromptRegistry()
+    app.state.memory = LongTermMemory()
+    app.state.short_memory = ShortTermMemory()
+    app.state.rag = RagEngine(
+        InMemoryVectorStore(),
+        Embedder(dimensions=settings.rag_embedding_dimensions),
+        min_score=settings.rag_min_score,
+    )
+    app.state.agent_runtime = AgentRuntime(
+        app.state.gateway,
+        app.state.tools,
+        AgentPolicy(
+            max_iterations=settings.agent_max_iterations,
+            max_tool_calls=settings.agent_max_tool_calls,
+            max_duration_seconds=settings.agent_max_duration_seconds,
+        ),
+    )
+    app.state.workflow_engine = _build_workflow_engine()
+    try:
+        yield
+    finally:
+        engine.dispose()
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(
+        title="Enterprise AI Agent / RAG Platform",
+        version="0.1.0",
+        description="统一模型接入、知识库、RAG、Agent、Workflow、记忆、评估与治理。",
+        lifespan=lifespan,
+    )
+
+    if settings.cors_allow_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_allow_origins,
+            allow_credentials=False,
+            allow_methods=["GET", "POST", "DELETE"],
+            allow_headers=["Authorization", "X-Identity-Assertion", "Content-Type", "X-Trace-Id"],
+        )
+
+    @app.exception_handler(PlatformError)
+    async def handle_platform_error(_: Request, exc: PlatformError) -> JSONResponse:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "error": {
+                    "code": exc.detail.code,
+                    "message": redact(exc.detail.message),
+                    "details": exc.detail.details,
+                }
+            },
+        )
+
+    prefix = settings.api_prefix
+
+    # ------------------------------------------------------------------ ops
+    @app.get("/health/live", tags=["ops"])
+    async def live() -> dict[str, str]:
+        return {"status": "UP"}
+
+    @app.get("/health/ready", tags=["ops"])
+    async def ready(
+        cfg: Annotated[Settings, Depends(get_app_settings)],
+        gateway: Annotated[ModelGateway, Depends(get_gateway)],
+    ) -> schemas.HealthOut:
+        return schemas.HealthOut(status="UP", models=len(gateway.list_models()))
+
+    # ------------------------------------------------------------------ chat
+    @app.post(f"{prefix}/chat", tags=["chat"], response_model=schemas.ChatOut)
+    async def chat(
+        body: schemas.ChatIn,
+        who: Annotated[TrustedPrincipal, Depends(get_principal)],
+        runtime: Annotated[AgentRuntime, Depends(get_agent_runtime)],
+        governance: Annotated[GovernanceService, Depends(get_governance)],
+        prompts: Annotated[PromptRegistry, Depends(get_prompts)],
+    ) -> schemas.ChatOut:
+        governance.check_and_consume(who.tenant_id)
+        governance.audit(who, "chat", f"conversation:{body.conversation_id or 'new'}")
+        system_prompt = _default_system_prompt(prompts, who.tenant_id)
+        run = await runtime.run(
+            who,
+            run_id=uuid.uuid4().hex,
+            system_prompt=system_prompt,
+            user_input=body.message,
+            model=body.model,
+        )
+        return schemas.ChatOut(
+            run_id=run.run_id,
+            status=run.status.value,
+            answer=redact(run.answer) if run.answer else None,
+            steps=[
+                {
+                    "index": s.index,
+                    "kind": s.kind.value,
+                    "detail": s.detail,
+                    "elapsedMs": s.elapsed_ms,
+                }
+                for s in run.steps
+            ],
+            error=run.error,
+        )
+
+    @app.get(f"{prefix}/chat/stream", tags=["chat"])
+    async def chat_stream(
+        who: Annotated[TrustedPrincipal, Depends(get_principal)],
+        runtime: Annotated[AgentRuntime, Depends(get_agent_runtime)],
+        governance: Annotated[GovernanceService, Depends(get_governance)],
+        prompts: Annotated[PromptRegistry, Depends(get_prompts)],
+        message: Annotated[str, Query(min_length=1, max_length=4000)],
+    ) -> StreamingResponse:
+        """SSE：先发 message_start，再发 run_status，最后 message_end。
+
+        注意：这里不是 token 级流式（需模型流式能力），
+        但事件契约与后续实现一致，前端可先接入。
+        """
+        run_id = uuid.uuid4().hex
+
+        async def event_source() -> AsyncIterator[str]:
+            yield _sse(1, "message_start", {"runId": run_id, "traceId": who.trace_id})
+            # 响应头一旦发出就不能再返回 JSON 错误，因此异常必须在流内转为 error 事件。
+            try:
+                governance.check_and_consume(who.tenant_id)
+                run = await runtime.run(
+                    who,
+                    run_id=run_id,
+                    system_prompt=_default_system_prompt(prompts, who.tenant_id),
+                    user_input=message,
+                )
+            except PlatformError as exc:
+                yield _sse(
+                    2,
+                    "error",
+                    {"runId": run_id, "code": exc.detail.code,
+                     "message": redact(exc.detail.message), "traceId": who.trace_id},
+                )
+                yield _sse(
+                    3,
+                    "message_end",
+                    {"runId": run_id, "answer": None, "error": exc.detail.code},
+                )
+                return
+            yield _sse(
+                2,
+                "run_status",
+                {
+                    "runId": run_id,
+                    "status": run.status.value,
+                    "traceId": who.trace_id,
+                },
+            )
+            yield _sse(
+                3,
+                "message_end",
+                {"runId": run_id, "answer": redact(run.answer) if run.answer else None,
+                 "error": run.error},
+            )
+
+        return StreamingResponse(
+            event_source(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+
+    # ------------------------------------------------------------------- rag
+    @app.post(f"{prefix}/rag/query", tags=["rag"], response_model=schemas.RagQueryOut)
+    async def rag_query(
+        body: schemas.RagQueryIn,
+        who: Annotated[TrustedPrincipal, Depends(get_principal)],
+        rag: Annotated[RagEngine, Depends(get_rag)],
+    ) -> schemas.RagQueryOut:
+        result = await rag.retrieve(who, body.query, top_k=body.top_k)
+        return schemas.RagQueryOut(
+            query=result.query,
+            evidences=[
+                schemas.EvidenceOut(
+                    evidence_id=e.evidence_id,
+                    chunk_id=e.chunk_id,
+                    document_id=e.document_id,
+                    title=e.title,
+                    content=redact(e.content),
+                    score=e.score,
+                )
+                for e in result.evidences
+            ],
+            context=redact(result.context),
+            truncated=result.truncated,
+        )
+
+    @app.post(f"{prefix}/rag/documents", tags=["rag"], response_model=schemas.DocumentOut)
+    async def rag_ingest(
+        body: schemas.DocumentIn,
+        who: Annotated[TrustedPrincipal, Depends(get_principal)],
+        rag: Annotated[RagEngine, Depends(get_rag)],
+    ) -> schemas.DocumentOut:
+        strategy = ChunkStrategy(body.strategy)
+        count = await rag.ingest(
+            Document(
+                document_id=body.document_key,
+                tenant_id=who.tenant_id,
+                title=body.title,
+                content=body.content,
+                acl_subjects=frozenset(body.acl_subjects),
+            ),
+            strategy=strategy,
+        )
+        return schemas.DocumentOut(document_key=body.document_key, chunks=count)
+
+    @app.delete(f"{prefix}/rag/documents/{{document_key}}", tags=["rag"])
+    async def rag_delete(
+        document_key: str,
+        who: Annotated[TrustedPrincipal, Depends(get_principal)],
+        rag: Annotated[RagEngine, Depends(get_rag)],
+    ) -> dict[str, int]:
+        return {"deleted": rag.delete_document(who.tenant_id, document_key)}
+
+    # --------------------------------------------------------------- prompts
+    @app.post(f"{prefix}/prompts", tags=["prompt"], status_code=201)
+    async def create_prompt(
+        body: schemas.PromptCreateIn,
+        who: Annotated[TrustedPrincipal, Depends(get_principal)],
+        prompts: Annotated[PromptRegistry, Depends(get_prompts)],
+    ) -> dict[str, str]:
+        prompts.create(who.tenant_id, body.prompt_key, body.name)
+        return {"promptKey": body.prompt_key}
+
+    @app.post(f"{prefix}/prompts/{{prompt_key}}/versions", tags=["prompt"], status_code=201)
+    async def add_prompt_version(
+        prompt_key: str,
+        body: schemas.PromptVersionIn,
+        who: Annotated[TrustedPrincipal, Depends(get_principal)],
+        prompts: Annotated[PromptRegistry, Depends(get_prompts)],
+    ) -> dict[str, Any]:
+        version = prompts.add_version(who.tenant_id, prompt_key, body.template)
+        return {"version": version.version, "variables": list(version.variables)}
+
+    @app.post(f"{prefix}/prompts/{{prompt_key}}/publish", tags=["prompt"])
+    async def publish_prompt(
+        prompt_key: str,
+        version: Annotated[int, Query(ge=1)],
+        who: Annotated[TrustedPrincipal, Depends(get_principal)],
+        prompts: Annotated[PromptRegistry, Depends(get_prompts)],
+    ) -> dict[str, Any]:
+        published = prompts.publish(who.tenant_id, prompt_key, version)
+        return {"version": published.version, "status": published.status.value}
+
+    @app.post(f"{prefix}/prompts/{{prompt_key}}/render", tags=["prompt"])
+    async def render_prompt(
+        prompt_key: str,
+        body: schemas.PromptRenderIn,
+        who: Annotated[TrustedPrincipal, Depends(get_principal)],
+        prompts: Annotated[PromptRegistry, Depends(get_prompts)],
+    ) -> schemas.PromptRenderOut:
+        rendered = prompts.render_version(who.tenant_id, prompt_key, body.version, body.values)
+        return schemas.PromptRenderOut(version=body.version, rendered=rendered)
+
+    # ----------------------------------------------------------------- tools
+    @app.get(f"{prefix}/tools", tags=["tool"])
+    async def list_tools(
+        who: Annotated[TrustedPrincipal, Depends(get_principal)],
+        tools: Annotated[Any, Depends(get_tools)],
+    ) -> list[dict[str, Any]]:
+        return list(tools.catalog())
+
+    @app.post(f"{prefix}/tools/{{tool_name}}/execute", tags=["tool"])
+    async def execute_tool(
+        tool_name: str,
+        body: schemas.ToolExecuteIn,
+        who: Annotated[TrustedPrincipal, Depends(get_principal)],
+        tools: Annotated[Any, Depends(get_tools)],
+        governance: Annotated[GovernanceService, Depends(get_governance)],
+    ) -> dict[str, Any]:
+        governance.audit(who, "tool.execute", tool_name)
+        result = await tools.execute(
+            tool_name, who, body.arguments, approval_token=body.approval_token
+        )
+        return {"tool": tool_name, "result": result}
+
+    # -------------------------------------------------------------- workflow
+    @app.post(f"{prefix}/workflows/run", tags=["workflow"])
+    async def run_workflow(
+        body: schemas.WorkflowRunIn,
+        who: Annotated[TrustedPrincipal, Depends(get_principal)],
+        engine: Annotated[WorkflowEngine, Depends(get_workflow_engine)],
+    ) -> dict[str, Any]:
+        from ai_platform.modules.workflow.engine import (
+            NodeKind,
+            WorkflowDefinition,
+            WorkflowEdge,
+            WorkflowNode,
+        )
+
+        definition = WorkflowDefinition(
+            nodes=(
+                WorkflowNode(node_id="start", kind=NodeKind.START),
+                WorkflowNode(node_id="end", kind=NodeKind.END),
+            ),
+            edges=(WorkflowEdge(source="start", target="end"),),
+        )
+        instance = await engine.run(who, body.instance_id, definition, body.inputs)
+        return {
+            "instanceId": instance.instance_id,
+            "status": instance.status.value,
+            "nodes": [
+                {"nodeId": n.node_id, "status": n.status.value, "error": n.error}
+                for n in instance.nodes
+            ],
+        }
+
+    # --------------------------------------------------------------- memory
+    @app.post(f"{prefix}/memory", tags=["memory"], status_code=201)
+    async def save_memory(
+        body: schemas.MemoryIn,
+        who: Annotated[TrustedPrincipal, Depends(get_principal)],
+        memory: Annotated[LongTermMemory, Depends(get_memory)],
+    ) -> dict[str, str]:
+        record = memory.save(who, body.memory_id, body.content)
+        return {"memoryId": record.memory_id, "createdAt": record.created_at}
+
+    @app.get(f"{prefix}/memory", tags=["memory"])
+    async def list_memory(
+        who: Annotated[TrustedPrincipal, Depends(get_principal)],
+        memory: Annotated[LongTermMemory, Depends(get_memory)],
+    ) -> list[dict[str, str]]:
+        return [
+            {"memoryId": r.memory_id, "content": redact(r.content), "createdAt": r.created_at}
+            for r in memory.list_for(who)
+        ]
+
+    @app.delete(f"{prefix}/memory/{{memory_id}}", tags=["memory"])
+    async def delete_memory(
+        memory_id: str,
+        who: Annotated[TrustedPrincipal, Depends(get_principal)],
+        memory: Annotated[LongTermMemory, Depends(get_memory)],
+    ) -> dict[str, bool]:
+        return {"deleted": memory.delete(who, memory_id)}
+
+    return app
+
+
+def _build_workflow_engine() -> WorkflowEngine:
+    """注册 P0 节点执行器。
+
+    START/END 为透传；LLM/RAG/TOOL 需要具体依赖，未装配时明确失败，
+    而不是静默返回空结果。
+    """
+    from typing import Any as _Any
+
+    from ai_platform.modules.workflow.engine import NodeKind, WorkflowNode
+
+    async def passthrough(
+        _: TrustedPrincipal, node: WorkflowNode, context: dict[str, _Any]
+    ) -> _Any:
+        return context.get(node.node_id, context)
+
+    async def unsupported(_: TrustedPrincipal, node: WorkflowNode, __: dict[str, _Any]) -> _Any:
+        raise PlatformError(
+            "WORKFLOW_NODE_UNSUPPORTED", f"节点类型 {node.kind.value} 尚未装配执行器"
+        )
+
+    return WorkflowEngine(
+        {
+            NodeKind.START: passthrough,
+            NodeKind.END: passthrough,
+            NodeKind.LLM: unsupported,
+            NodeKind.RAG: unsupported,
+            NodeKind.TOOL: unsupported,
+            NodeKind.CONDITION: unsupported,
+        }
+    )
+
+
+def _default_system_prompt(prompts: PromptRegistry, tenant_id: int) -> str:
+    return (
+        "你是企业 AI 助手。回答必须基于检索到的证据，"
+        "不得编造文档内容；没有证据时明确说明信息不足。"
+    )
+
+
+def _sse(seq: int, event: str, payload: dict[str, Any]) -> str:
+    import json
+
+    body = json.dumps({"eventType": event, **payload}, ensure_ascii=False)
+    return f"id: {seq}\nevent: {event}\ndata: {body}\n\n"
+
+
+app = create_app()
