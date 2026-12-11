@@ -27,17 +27,18 @@ Java是平台业务管理与治理中心；Python是AI能力执行中心；React
 
 | 主题 | 文档真源 |
 |---|---|
+| 治理 | [文档索引](docs/00-项目治理/文档索引.md) / [术语表](docs/00-项目治理/术语表.md) / [文档状态与变更规范](docs/00-项目治理/文档状态与变更规范.md) / [需求追踪矩阵](docs/00-项目治理/需求追踪矩阵.md) / [V3.0审计清单](docs/00-项目治理/全量文档审计与重构清单.md) |
 | 产品 | [完整PRD V2.0](docs/01-产品需求/PRD.md) |
 | 总体 | [系统架构](docs/02-系统架构/系统架构设计.md) / [职责](docs/02-系统架构/Java-Python职责边界.md) / [模块](docs/02-系统架构/模块划分.md) |
-| 决策/状态 | [ADR](docs/02-系统架构/架构决策记录.md) / [技术选型](docs/02-系统架构/技术选型.md) / [版本边界](docs/02-系统架构/版本基线.md) / [现状与迁移](docs/02-系统架构/现状与迁移.md) |
+| 决策/状态 | [ADR 索引与摘要](docs/02-系统架构/架构决策记录.md) / [ADR-201 职责边界](docs/02-系统架构/ADR/ADR-201-Java-Platform与Python-AI-Engine权威职责边界.md) / [技术选型](docs/02-系统架构/技术选型.md) / [版本边界](docs/02-系统架构/版本基线.md) / [现状与迁移](docs/02-系统架构/现状与迁移.md) |
 | Java | [平台管理与治理架构](docs/04-Java后端架构/Java平台服务架构.md) |
 | Python | [执行架构](docs/05-Python-AI架构/Python-AI架构.md) / [模型与Prompt](docs/05-Python-AI架构/模型网关与Prompt设计.md) / [文档RAG](docs/05-Python-AI架构/RAG与文档处理设计.md) |
 | 执行 | [Agent/Tool/Memory](docs/05-Python-AI架构/Agent工具与记忆设计.md) / [Workflow/Task](docs/05-Python-AI架构/Workflow与异步任务设计.md) |
 | 前端 | [工作区与复杂工作台](docs/03-前端架构/前端技术与工程架构.md) |
 | 数据 | [数据字典](docs/06-数据库设计/数据字典.md) / [双库ER](docs/06-数据库设计/ER图.md) |
-| 契约/流程 | [API/SSE/事件](docs/07-API接口设计/API契约.md) / [平台流程](docs/08-业务流程设计/核心业务流程.md) |
-| 治理/验收 | [安全](docs/09-安全设计/安全设计.md) / [评估计费](docs/10-测试验收/评估与治理设计.md) / [验收矩阵](docs/10-测试验收/测试验收矩阵.md) |
-| 开发/部署 | [迁移任务卡](docs/10-测试验收/开发任务清单.md) / [部署](docs/11-部署运维/部署架构.md) / [双语言执行规范](docs/12-AI-Agent开发规范/AI-Agent开发规范.md) / [AGENTS](AGENTS.md) |
+| 契约/流程 | [API/SSE/事件](docs/07-接口与事件契约/API契约.md) / [平台流程](docs/08-业务流程与状态机/核心业务流程.md) |
+| 治理/验收 | [安全](docs/09-安全设计/安全设计.md) / [评估计费](docs/10-测试与验收/评估与治理设计.md) / [验收矩阵](docs/10-测试与验收/测试验收矩阵.md) |
+| 开发/部署 | [迁移任务卡](docs/13-项目实施计划/开发任务清单.md) / [部署](docs/11-部署运维/部署架构.md) / [双语言执行规范](docs/12-AI-Agent开发规范/AI-Agent开发规范.md) / [AGENTS](AGENTS.md) |
 
 ## 目标工程（尚未迁移完成）
 
@@ -47,9 +48,12 @@ enterprise-ai-platform/
   backend-java/             # 平台配置/身份/治理模块化单体
   backend-python/           # Python AI API + Worker，共执行模块
   deploy/{docker,compose,monitoring}/
-  docs/                     # 保留现有中文主题目录，避免反复重排
+  contracts/{openapi,json-schema,events,generated}/   # 机器可读契约真源（目录已建，内容待补）
+  docs/00-项目治理 … 13-项目实施计划/                  # V3.0 编号目录已建
   scripts/
 ```
+
+`docs/` 已按 V3.0 编号完成目录迁移：07 改为「接口与事件契约」、08 改为「业务流程与状态机」、10 改为「测试与验收」，开发任务清单移入「13-项目实施计划」，三份治理文档移入「00-项目治理」。子目录骨架（`表设计/`、`DDL/`、`ADR/`、`OpenAPI/` 等）仅建目录，内容仍待编写，不放占位假文档。
 
 当前实际是 `frontend/` 单应用、`python-ai/` 原型；不在文档变更中重命名代码目录。默认PostgreSQL两库独立账号（platform_db/ai_engine_db+pgvector），Redis/MinIO/RocketMQ按需引入，MySQL非默认额外数据库。
 
