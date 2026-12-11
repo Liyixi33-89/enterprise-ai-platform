@@ -30,7 +30,7 @@ Java是平台业务管理与治理中心；Python是AI能力执行中心；React
 | 治理 | [文档索引](docs/00-项目治理/文档索引.md) / [术语表](docs/00-项目治理/术语表.md) / [文档状态与变更规范](docs/00-项目治理/文档状态与变更规范.md) / [需求追踪矩阵](docs/00-项目治理/需求追踪矩阵.md) / [V3.0审计清单](docs/00-项目治理/全量文档审计与重构清单.md) |
 | 产品 | [完整PRD V2.0](docs/01-产品需求/PRD.md) |
 | 总体 | [系统架构](docs/02-系统架构/系统架构设计.md) / [职责](docs/02-系统架构/Java-Python职责边界.md) / [模块](docs/02-系统架构/模块划分.md) |
-| 决策/状态 | [ADR 索引与摘要](docs/02-系统架构/架构决策记录.md) / [ADR-201 职责边界](docs/02-系统架构/ADR/ADR-201-Java-Platform与Python-AI-Engine权威职责边界.md) / [技术选型](docs/02-系统架构/技术选型.md) / [版本边界](docs/02-系统架构/版本基线.md) / [现状与迁移](docs/02-系统架构/现状与迁移.md) |
+| 决策/状态 | [ADR 索引与摘要](docs/02-系统架构/架构决策记录.md) / [ADR-201 职责边界](docs/02-系统架构/ADR/ADR-201-Java-Platform与Python-AI-Engine权威职责边界.md) / [ADR-202 三进程部署](docs/02-系统架构/ADR/ADR-202-双后端模块化单体与三进程部署架构.md) / [技术选型](docs/02-系统架构/技术选型.md) / [版本边界](docs/02-系统架构/版本基线.md) / [现状与迁移](docs/02-系统架构/现状与迁移.md) |
 | Java | [平台管理与治理架构](docs/04-Java后端架构/Java平台服务架构.md) |
 | Python | [执行架构](docs/05-Python-AI架构/Python-AI架构.md) / [模型与Prompt](docs/05-Python-AI架构/模型网关与Prompt设计.md) / [文档RAG](docs/05-Python-AI架构/RAG与文档处理设计.md) |
 | 执行 | [Agent/Tool/Memory](docs/05-Python-AI架构/Agent工具与记忆设计.md) / [Workflow/Task](docs/05-Python-AI架构/Workflow与异步任务设计.md) |
