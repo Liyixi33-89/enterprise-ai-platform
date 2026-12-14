@@ -985,7 +985,7 @@ Retrieval Record ID / Tenant ID / Knowledge Base ID / Generation ID / Retrieval 
 | PRD-08 Workflow | RAG 节点和检索结果传递 | ⚠️ 未建档 |
 | Memory 模块 | 在授权范围内使用检索上下文 | ⚠️ 未建档 |
 | Evaluation 模块 | 检索质量和答案质量评估 | ⚠️ 未建档 |
-| React 工作台 | 问答、引用、调试和质量分析 | ✅ 已有 `前端技术与工程架构.md` |
+| React 工作台 | 问答、引用、调试和质量分析 | ✅ 已有 `ARCH-004-React前端应用架构.md` |
 
 ### 14.3 关键依赖约束
 

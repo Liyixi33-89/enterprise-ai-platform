@@ -34,7 +34,7 @@ Java是平台业务管理与治理中心；Python是AI能力执行中心；React
 | Java | [平台管理与治理架构](docs/04-Java后端架构/ARCH-002-Java-Platform详细架构.md) |
 | Python | [执行架构](docs/05-Python-AI架构/ARCH-003-Python-AI-Engine详细架构.md) / [模型与Prompt](docs/05-Python-AI架构/模型网关与Prompt设计.md) / [文档RAG](docs/05-Python-AI架构/RAG与文档处理设计.md) |
 | 执行 | [Agent/Tool/Memory](docs/05-Python-AI架构/Agent工具与记忆设计.md) / [Workflow/Task](docs/05-Python-AI架构/Workflow与异步任务设计.md) |
-| 前端 | [工作区与复杂工作台](docs/03-前端架构/前端技术与工程架构.md) |
+| 前端 | [工作区与复杂工作台](docs/03-前端架构/ARCH-004-React前端应用架构.md) |
 | 数据 | [数据字典](docs/06-数据库设计/数据字典.md) / [双库ER](docs/06-数据库设计/ER图.md) |
 | 契约/流程 | [API/SSE/事件](docs/07-接口与事件契约/API契约.md) / [平台流程](docs/08-业务流程与状态机/核心业务流程.md) |
 | 治理/验收 | [安全](docs/09-安全设计/安全设计.md) / [评估计费](docs/10-测试与验收/评估与治理设计.md) / [验收矩阵](docs/10-测试与验收/测试验收矩阵.md) |

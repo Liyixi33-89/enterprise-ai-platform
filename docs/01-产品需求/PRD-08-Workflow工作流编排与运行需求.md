@@ -721,7 +721,7 @@ run:view / run:create / run:cancel / run:resume / run:view_trace / run:replay
 | Usage 计量口径 | **PRD-10（未建档）** |
 | 节点输入输出数据保留期限 | **PRD-11（未建档）** |
 | Workflow DAG 执行算法 | **ADR-211（未建档）** |
-| 前端画布组件实现 | `前端技术与工程架构.md` |
+| 前端画布组件实现 | `ARCH-004-React前端应用架构.md` |
 | 条件表达式沙箱实现 | `DEC-WF-003` |
 
 ---
