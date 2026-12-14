@@ -27,7 +27,7 @@
 | **配套依据** | `06-数据库设计/数据字典.md` §2 §3 | `platform_outbox`/`platform_inbox`/`engine_outbox`/`engine_inbox` 字段与唯一约束、`engine_execution` | 已有表与约束，**无 Outbox 状态枚举** |
 | **配套依据** | `05-Python-AI架构/Workflow与异步任务设计.md` §3–§6 | Task 创建与 Outbox 同事务、双向事件、租约、恢复、重放 | 已有流程时序，**无 Outbox 状态机** |
 | **架构约束** | `02-系统架构/Java-Python职责边界.md` §3 §4 | Java 管 Task/Run、Python 管 Execution；数据归属；取消非事实 | 已有 |
-| **架构约束** | `02-系统架构/系统架构设计.md` §3 §4 | 组件边界、事务与事件一致性、manifest 与 checkpoint 归属 | 已有 |
+| **架构约束** | `02-系统架构/总体架构.md` §3 §4 | 组件边界、事务与事件一致性、manifest 与 checkpoint 归属 | 已有 |
 | **验收依据** | `10-测试与验收/测试验收矩阵.md` §2 | 管理与执行一致性、重复投递与幂等用例 | 已有场景，**未形成可执行用例** |
 
 补充依据：`04-Java后端架构/Java平台服务架构.md`（Java 侧 Outbox 职责：发布/运行/删除均与业务同事务）。

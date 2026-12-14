@@ -55,7 +55,7 @@
 | 来源文档 | 约束 |
 |---|---|
 | `Java-Python职责边界.md` | Java 管理集成配置、权限、任务、账本和审计；Python 执行 AI 能力 |
-| `系统架构设计.md` | React 只能访问 Java 公共 API |
+| `总体架构.md` | React 只能访问 Java 公共 API |
 | **`07-接口与事件契约/API契约.md`** | 公网 `/api/v1/**`，内部 Python `/internal/v1/**` |
 | `安全设计.md` | 服务身份、短期 Delegation、授权复核、SSRF 防护 |
 | **`02-系统架构/模块划分.md`** | Java **`platform-integration`** 为独立业务模块 |

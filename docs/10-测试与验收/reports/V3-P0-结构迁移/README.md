@@ -23,7 +23,7 @@
 
 ## 3. 引用同步
 
-7 个非治理文档自动更新路径并复验通过：`README.md`、`AGENTS.md`、`deploy/README.md`、`frontend/README.md`、`python-ai/README.md`、`scripts/README.md`、`docs/01-产品需求/PRD.md`、`docs/02-系统架构/系统架构设计.md`。
+7 个非治理文档自动更新路径并复验通过：`README.md`、`AGENTS.md`、`deploy/README.md`、`frontend/README.md`、`python-ai/README.md`、`scripts/README.md`、`docs/01-产品需求/PRD.md`、`docs/02-系统架构/总体架构.md`。
 
 三份治理文档属于审计快照，**故意不修改**其中指向旧目录的表格，以保持与原始审计结论一致；若需改口径，应在 V3-P0 正式修订时单独出修订记录。
 
@@ -300,7 +300,7 @@ ER 图同步补 `ai_approval → ai_approval_decision`（1:N）与 `ai_approval 
 
 | # | 目标文档 | 改动 | 依据 |
 |---|---|---|---|
-| 1 | `02-系统架构/系统架构设计.md` | 新增 §3.1「信任链：服务身份 → Delegation → Approval」，明确三者独立、缺一不可、权限只可收缩 | ADR-206/207 |
+| 1 | `02-系统架构/总体架构.md` | 新增 §3.1「信任链：服务身份 → Delegation → Approval」，明确三者独立、缺一不可、权限只可收缩 | ADR-206/207 |
 | 2 | `02-系统架构/Java-Python职责边界.md` | 新增 §3.1 唯一归属表（delegation 仅 Java 签发、Approval 仅 Java 存状态机、Manifest≠授权）；§4 补七态与不回滚规则；§6 禁止项补 3 条红线 | ADR-206/207 |
 | 3 | `09-安全设计/安全设计.md` | 重写身份段（严格 exp、收缩公式、Token 未冻结）；重写审批段（七态 + CAS + 双 UK）；补消费后崩溃/未知结果规则；新增 §7 验收清单 | ADR-206/207 |
 | 4 | `05-Python-AI架构/Agent工具与记忆设计.md` | 工具审批段改为以 Java 权威状态机为准，明确 Checkpoint 不是证据、READ 工具也需实时授权 | ADR-207 |
