@@ -13,7 +13,7 @@
 - SQLAlchemy模型与Alembic env存在，但versions为空，启动create_all不是正式迁移；没有完整Repository/pgvector/Worker/checkpoint。
 - 旧审批只检查非空token，身份HMAC尚不具备新delegation/严格exp/实时授权；不能用于高风险或企业私有资料。
 
-详细缺口/迁移真源：[现状与迁移](../docs/02-系统架构/现状与迁移.md)。完整目标：[Python执行架构](../docs/05-Python-AI架构/Python-AI架构.md)、[双服务职责](../docs/02-系统架构/Java-Python职责边界.md)。
+详细缺口/迁移真源：[现状与迁移](../docs/02-系统架构/现状与迁移.md)。完整目标：[Python执行架构 ARCH-003](../docs/05-Python-AI架构/ARCH-003-Python-AI-Engine详细架构.md)、[双服务职责](../docs/02-系统架构/Java-Python职责边界.md)。
 
 ## 原型单独验证（不是双服务验收）
 

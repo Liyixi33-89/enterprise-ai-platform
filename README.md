@@ -32,7 +32,7 @@ Java是平台业务管理与治理中心；Python是AI能力执行中心；React
 | 总体 | [总体架构 ARCH-001](docs/02-系统架构/总体架构.md) / [职责](docs/02-系统架构/Java-Python职责边界.md) / [模块](docs/02-系统架构/模块划分.md) |
 | 决策/状态 | [ADR 索引与摘要](docs/02-系统架构/架构决策记录.md) / [ADR-201 职责边界](docs/02-系统架构/ADR/ADR-201-Java-Platform与Python-AI-Engine权威职责边界.md) / [ADR-202 三进程部署](docs/02-系统架构/ADR/ADR-202-双后端模块化单体与三进程部署架构.md) / [ADR-203 双库隔离](docs/02-系统架构/ADR/ADR-203-PostgreSQL双数据库与pgvector数据隔离设计.md) / [ADR-206 mTLS与Delegation](docs/02-系统架构/ADR/ADR-206-mTLS服务身份与短期Delegation授权上下文设计.md) / [ADR-207 审批状态机](docs/02-系统架构/ADR/ADR-207-Approval审批状态机与一次性消费设计.md) / [ADR-208 可靠投递](docs/02-系统架构/ADR/ADR-208-PlatformTask与Outbox可靠消息投递设计.md) / [技术选型](docs/02-系统架构/技术选型.md) / [版本边界](docs/02-系统架构/版本基线.md) / [现状与迁移](docs/02-系统架构/现状与迁移.md) |
 | Java | [平台管理与治理架构](docs/04-Java后端架构/ARCH-002-Java-Platform详细架构.md) |
-| Python | [执行架构](docs/05-Python-AI架构/Python-AI架构.md) / [模型与Prompt](docs/05-Python-AI架构/模型网关与Prompt设计.md) / [文档RAG](docs/05-Python-AI架构/RAG与文档处理设计.md) |
+| Python | [执行架构](docs/05-Python-AI架构/ARCH-003-Python-AI-Engine详细架构.md) / [模型与Prompt](docs/05-Python-AI架构/模型网关与Prompt设计.md) / [文档RAG](docs/05-Python-AI架构/RAG与文档处理设计.md) |
 | 执行 | [Agent/Tool/Memory](docs/05-Python-AI架构/Agent工具与记忆设计.md) / [Workflow/Task](docs/05-Python-AI架构/Workflow与异步任务设计.md) |
 | 前端 | [工作区与复杂工作台](docs/03-前端架构/前端技术与工程架构.md) |
 | 数据 | [数据字典](docs/06-数据库设计/数据字典.md) / [双库ER](docs/06-数据库设计/ER图.md) |
