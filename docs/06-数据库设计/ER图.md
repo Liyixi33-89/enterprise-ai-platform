@@ -45,6 +45,8 @@ erDiagram
   sys_user o|--o{ ai_audit_log : actor
   sys_user ||--o{ ai_approval : decides
   ai_tool_version ||--o{ ai_approval : authorizes
+  ai_approval ||--o{ ai_approval_decision : records
+  ai_approval ||--o| ai_approval_consumption : consumed_by
   sys_tenant ||--o{ platform_outbox : owns
   sys_tenant ||--o{ platform_inbox : owns
 ```
@@ -87,6 +89,7 @@ engine_inbox与execution为按command/run的逻辑关联，正式约束按数据
 | ai_agent_version/ai_tool_version | agent_execution/tool_execution | 冻结绑定与实时授权；审批票据参数hash/一次消费 |
 | ai_workflow_version | workflow_execution | validate回执绑定definitionHash、原版本恢复 |
 | ai_conversation | conversation_context/engine_message/memory_record | Java所有权+保留/删除，Python存正文/上下文 |
+| ai_approval / ai_approval_decision / ai_approval_consumption | （仅 platform_db 内） | 决策与消费分离；一次性审批在 platform_db 内 CAS，不跨库 |
 | ai_evaluation_job | evaluation_result | dataset/version授权、结果摘要上报 |
 | ai_usage_record | engine_usage_event | callId/attempt至少一次去重入账，UNKNOWN可补报 |
 

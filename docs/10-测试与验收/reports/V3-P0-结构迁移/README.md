@@ -232,4 +232,64 @@ ADR-206 §8.1/§12.1 明确「是否使用 JWT、PASETO 或其他格式尚待选
 
 - ADR-204、ADR-205、ADR-207～ADR-213 独立记录未建。
 - §18 的四组验收（mTLS、Delegation、动态授权、审计）全部未执行，均为未勾选。
-- §20 列出的 10 项「必须同步更新」中，仅第 4 项（API 契约）本轮部分完成；其余 9 项（系统架构信任链、职责边界签发方、安全架构证书生命周期、Task/Execution 关联、Approval 区分、Tool 动态授权、Workflow 续期、运维轮换、测试规范）仍待办。
+- §20 列出的 10 项「必须同步更新」中，仅第 4 项（API 契约）本轮部分完成；其余 9 项（系统架构信任链、职责边界签发方、安全架构证书生命周期、Task/Execution 关联、Approval 区分、Tool 动态授权、Workflow 续期、运维轮换、测试规范）仍待办。## 14. ADR-207 建档入库（2026-12-14）
+
+| 项目 | 内容 |
+|---|---|
+| 来源 | 用户消息正文（Downloads 无对应文件，已核对） |
+| 目标 | `docs/02-系统架构/ADR/ADR-207-Approval审批状态机与一次性消费设计.md` |
+| 处理 | 按原正文建档；整理渲染残留；**技术内容未增删** |
+| 结果 | 30,950 B / 22 章 / 42 个代码围栏（偶数配对） |
+
+### 14.1 建档时修正的结构破损
+
+原正文有 2 处章节标题被拼接到上一行行尾：
+
+1. 第 9 章 `一次性消费与 CAS 并发控制` 被拼到第 8.2 节末行。
+2. 第 15 章 `数据库设计要求` 被拼到第 14.4 节末行。
+
+已修复并在决策历史登记。首个追加批次还遗漏了分隔，导致章节数统计为 20 而非 22，复检时发现并补齐。
+
+### 14.2 连带修正：数据字典的审批表结构（实质差异）
+
+原 `数据字典` §2 只有单表 `ai_approval`，字段为 `nonce/args_hash/status/consumed_at`，没有体现 ADR-207 的核心要求：
+
+- **决策与消费必须分离**（ADR-207 §4.4 / §3 决策 3）。
+- **消费需要独立幂等键与唯一约束**（§9.3 / §15.4）。
+- **需要 `payload_hash` 绑定操作参数**（§6.2 / §6.3）。
+- **需要 `manifest_hash`、`policy_version`、`consumption_mode`**（§6.2 / §7）。
+
+已按 ADR-207 §15 拆为三表：
+
+| 表 | 关键约束 |
+|---|---|
+| `ai_approval` | 补 `approver_id/resource_type/resource_id/platform_task_id/manifest_hash/payload_hash/policy_version/consumption_mode/row_version` |
+| `ai_approval_decision` | 新增；append-only，保留全部决策轨迹 |
+| `ai_approval_consumption` | 新增；`UK(tenant, approval_id)` 防重复消费 + `UK(tenant, idempotency_key)` 保证重试幂等 |
+
+这是表结构层面的实质修正，不是格式问题。原 `nonce` 单表设计无法表达「已批准但未消费」「重试返回原结果」这两个 ADR-207 明确要求的行为。
+
+### 14.3 连带修正：API 契约的审批接口
+
+原 `API契约` 写 `POST /api/v1/approvals/{id}/decide`，ADR-207 §14.2 用 `/{approvalId}/decision`。已统一为 `decision`，并补充：
+
+- 决策取值 `APPROVE/REJECT`、禁止重复决策、校验审批人权限。
+- 指向 ADR-207 作为设计真源（状态机七态、决策消费分离、hash 绑定、CAS 与幂等）。
+- 声明最终路径与请求 Schema **尚未冻结**，不作为已定接口。
+
+ER 图同步补 `ai_approval → ai_approval_decision`（1:N）与 `ai_approval → ai_approval_consumption`（1:1）关系。
+
+### 14.4 状态登记
+
+`CONFIRMED / DRAFT / NOT_VERIFIED / NOT_ACCEPTED / OPEN`，与正文一致。§19 的 12 条 `BLOCK-ADR207-*` 为文档自带临时编号，未并入 `BLOCK-V3`。
+
+### 14.5 验证
+
+文档门禁：43 份 Markdown，链接/JSON/ER/本库 ref/模块依赖/任务编号与 `docs/` 路径存在性全部通过；检查器 8 项自测通过；退出码 0。ER 表名与数据字典已通过自动交叉校验（新增两表已同时出现在两处）。
+
+### 14.6 未完成
+
+- ADR-204、205、208～213 独立记录未建。
+- §18 的五组验收（状态机、CAS 并发、业务绑定、LangGraph 集成、外部副作用）全部未执行。
+- §20 列出的 10 项同步检查中，本轮完成第 2、3、4 项（职责边界待评、API 契约、数据库文档）；其余（系统架构 Approval 模块、LangGraph 运行时、Workflow 审批节点、Tool 高风险审批、Run 生命周期、错误码字典、测试规范）仍待办。
+- §15.4 的唯一索引、隔离级别、软删除策略仍待 DB 评审（`BLOCK-ADR207-003`）。
