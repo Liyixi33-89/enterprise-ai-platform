@@ -15,18 +15,28 @@
 
 本 ADR 承接 ADR-206/207，确定 Java Platform 与 Python AI Engine 之间的任务派发、消息投递、执行回传和故障恢复边界。
 
-> **必须保留的既有设计**：Python AI Engine 的 Outbox 采用成熟五态设计（`PENDING/PUBLISHING/PUBLISHED/FAILED/SKIPPED` + Relay 租约抢占 + 事件类型命名契约），本 ADR 不重新发明。Java Platform 如需 Outbox，应在自己的 `platform_db` 独立设计，不能跨数据库共用 Outbox 表。
+> **依据来源声明**：本 ADR 的全部规范依据均来自 Enterprise AI Agent / RAG Platform 自身文档，见 §1.2 证据链。不引用外部项目的数据库结构、表名、字段或状态机作为本项目规范。
 >
-> ⚠️ **设计与源码边界（2026-12-14 核查后校正）**：本 ADR 原表述为「原 DB-04 §10.5 已定义 `evt_outbox_event`，必须保留」。核查确认该 `DB-04` 指 **`distributed-job-platform` 项目的 `DJMP-DB-04`**（`03-数据库设计/04-触发记录与执行实例表.md`，46K，980 行，含 §10.5 `evt_outbox_event` 二十字段与五态状态机），**不属于本仓库**。两者技术前提不同：
->
-> | 维度 | DJMP（源） | enterprise-ai-platform（目标） |
-> |---|---|---|
-> | 数据库 | MySQL | PostgreSQL（ADR-203） |
-> | 类型 | `DATETIME(3)` / `JSON` | `timestamptz` / `jsonb` |
-> | `aggregate_type` 取值 | `EXECUTION/JOB/MESSAGE/RECOVERY`（调度域） | `AGENT/RAG/WORKFLOW`（AI 执行域） |
-> | 表名 | `evt_outbox_event` | `engine_outbox`（《数据字典》§3） |
->
-> 因此：**沿用其设计模式，不搬其 DDL**。本仓库 Outbox 需在 `ai_engine_db` 以 PostgreSQL 重新建表，字段类型、`aggregate_type` 取值域、`topic_code` 映射均须按 AI 执行域重新设计。详见 §19.2。
+> Java Platform 如需 Outbox，在 `platform_db` 中独立设计；Python AI Engine 的 Outbox 在 `ai_engine_db` 中独立设计。两者不共用表，也不与任何外部项目共用。
+
+### 1.2 证据链（本项目唯一来源）
+
+| 层级 | 文件 | 本 ADR 采用的内容 | 该文件的既有程度 |
+|---|---|---|---|
+| **主契约** | `07-接口与事件契约/API契约.md` §5 §7 | Envelope 字段集、Command/Event 分类、消息安全约束 | 已有字段清单，**非机器可校验 Schema** |
+| **配套依据** | `06-数据库设计/数据字典.md` §2 §3 | `platform_outbox`/`platform_inbox`/`engine_outbox`/`engine_inbox` 字段与唯一约束、`engine_execution` | 已有表与约束，**无 Outbox 状态枚举** |
+| **配套依据** | `05-Python-AI架构/Workflow与异步任务设计.md` §3–§6 | Task 创建与 Outbox 同事务、双向事件、租约、恢复、重放 | 已有流程时序，**无 Outbox 状态机** |
+| **架构约束** | `02-系统架构/Java-Python职责边界.md` §3 §4 | Java 管 Task/Run、Python 管 Execution；数据归属；取消非事实 | 已有 |
+| **架构约束** | `02-系统架构/系统架构设计.md` §3 §4 | 组件边界、事务与事件一致性、manifest 与 checkpoint 归属 | 已有 |
+| **验收依据** | `10-测试与验收/测试验收矩阵.md` §2 | 管理与执行一致性、重复投递与幂等用例 | 已有场景，**未形成可执行用例** |
+
+补充依据：`04-Java后端架构/Java平台服务架构.md`（Java 侧 Outbox 职责：发布/运行/删除均与业务同事务）。
+
+**必须明确的三项缺口**（详见 §19.4）：本 ADR 定义的 Outbox 状态机、Relay 租约与抢占机制、Execution→Task 绑定字段，**在上述任何来源文件中均不存在**，属本 ADR 新提出，须评审后才可视为已确认。
+
+### 1.3 外部参考（非规范性）
+
+本节不构成设计依据，仅供方案比较。如未来确需参考外部项目的调度与消息实现经验，应另行登记并在评审中说明，**不得将其表结构、字段、事件类型或状态机写入本项目规范**。
 
 ### 1.1 关联决策
 
@@ -208,29 +218,27 @@ Execution（Python AI Engine · 实际执行实例）
 
 ## 6. Outbox 架构
 
-### 6.1 既有 Python Outbox 设计模式必须保留
+### 6.1 Python Outbox 的既有基础与本 ADR 的补充范围
 
-> 命名澄清：下文的 `evt_outbox_event` 是 **`distributed-job-platform` 项目（DJMP-DB-04 §10.5）** 的表名，不是本仓库的表名。本仓库对应表在《数据字典》中登记为 `engine_outbox`。
+**本项目已有的部分**（来源：《数据字典》§3 `engine_outbox`）：
 
-DJMP-DB-04 §10.5 定义了一套成熟的 Outbox 设计，其**模式**包括：
+- 表 `engine_outbox`，字段 `execution_id` / `event_type` / `schema_version` / `payload` / `status` / `available_at` / `lease`。
+- 归属约束：ref `engine_execution`；事件与业务同事务提交；ID 即 eventId。
 
-- 20 个字段（含 `claimed_by`、`lease_until`、`retry_count`、`next_retry_at`、`last_error_code`）。
-- 五状态状态机（`PENDING` / `PUBLISHING` / `PUBLISHED` / `FAILED` / `SKIPPED`）。
-- 多 Relay 条件抢占机制。
-- 租约过期回收。
-- 事件类型命名契约（`<聚合类型>_<动作>`，跨域唯一）。
-- `topic_code` 落点约束。
+**本项目已有的流程部分**（来源：`Workflow与异步任务设计` §3 时序）：
 
-**保留的是这套模式，不是它的 DDL。** 移植到本仓库时必须重新裁定：
+- Java 侧 `Task + manifest + Outbox` 单事务提交，再至少一次发送 `ExecuteRun`。
+- 重复 key 返回原 run，不重复执行。
 
-| 项 | DJMP 原值 | 本仓库需重新设计 |
+**本 ADR 新提出、尚无来源文件定义的部分**：
+
+| 项 | 现状 | 处理 |
 |---|---|---|
-| 数据库 | MySQL | PostgreSQL（`jsonb` 替 `JSON`，`timestamptz` 替 `DATETIME(3)`） |
-| `aggregate_type` | `EXECUTION/JOB/MESSAGE/RECOVERY` | AI 执行域取值，如 `AGENT/RAG/WORKFLOW/DOCUMENT` |
-| `event_type` | `EXECUTION_*` / `MESSAGE_*` 等调度语义 | AI 执行语义，须与 ADR-208 §15 消息清单对齐 |
-| `topic_code` | 对应 DJMP `msg_topic` | 本仓库无该表，需另行定义主题注册 |
+| Outbox 状态枚举（取值与转换规则） | 《数据字典》仅列出 `status` 字段名，**未定义取值** | 本 ADR §6.2 提出，标 `PROPOSED` |
+| Relay 租约与抢占机制 | 全项目无定义 | 本 ADR §6.4 提出，标 `PROPOSED` |
+| 死信与重放策略 | 全项目无定义 | 本 ADR §6.4 提出，标 `PROPOSED` |
 
-本 ADR 的工作是建立**本仓库**的跨服务可靠投递规范，并检查其与既有成熟模式的一致性，而不是推翻或照搬。
+**因此本 ADR 不宣称「保留既有设计」，也不宣称「照搬外部项目」。** 它是把本项目分散在数据字典、API 契约、Workflow 时序中的片段，补成一套可评审规范；新增部分明确标为待评审。
 
 ### 6.2 Java Platform Outbox
 
@@ -247,6 +255,36 @@ Java 在一个本地数据库事务中完成：
 
 这样可以保证：业务状态变化与待发送消息同时持久化。
 
+### 6.2.1 Outbox 状态机（`PROPOSED`，待评审）
+
+> 状态：**本 ADR 新提出**。《数据字典》仅登记 `status` 字段名，未定义取值；全项目无既有状态机定义。评审通过前不得视为已确认设计。
+
+| 状态 | 含义 | 终态 |
+|---|---|---|
+| `PENDING` | 事务已提交，待 Relay 抢占 | 否 |
+| `PUBLISHING` | 已被某 Relay 抢占，正在发布 | 否 |
+| `PUBLISHED` | Broker 已确认 | 是 |
+| `FAILED` | 达重试上限，转人工/告警 | 是 |
+| `SKIPPED` | 按规则跳过（如目标主题停用且策略允许丢弃） | 是 |
+
+合法转换：
+
+```text
+PENDING → PUBLISHING    （抢占成功，写 lease_owner + lease_until）
+PUBLISHING → PUBLISHED  （Broker 确认）
+PUBLISHING → PENDING    （发布失败，retry_count+1，写 available_at，清空 lease）
+PENDING → FAILED        （retry_count ≥ 上限）
+PENDING → SKIPPED       （按策略跳过）
+```
+
+禁止事项：
+
+- `PUBLISHED` 不得回退为 `PENDING`（会造成无意义重复发布）。
+- `FAILED` / `SKIPPED` 不得由 Relay 自动复活，需管理操作或人工重放。
+- `PUBLISHING` 不得只改状态而不清 `lease_until`（会残留租约）。
+
+与《数据字典》字段的映射见 §19.4：现有 `status`、`available_at`、`lease` 三字段**不足以表达**上述五态，缺少 `retry_count`、`lease_owner`、`last_error` 等；补齐属于 DDL 变更，须走迁移。
+
 ### 6.3 Outbox 投递流程
 
 1. **业务事务提交** — Task 状态与 Outbox 记录在同一数据库事务中提交。
@@ -255,7 +293,9 @@ Java 在一个本地数据库事务中完成：
 4. **记录发送结果** — 成功后更新 Outbox 状态；失败时按重试策略处理。
 5. **消费者去重** — 接收端通过 Inbox 识别重复消息。
 
-### 6.4 Relay 租约与并发控制
+### 6.4 Relay 租约与并发控制（`PROPOSED`，待评审）
+
+> 状态：**本 ADR 新提出**。全项目无既有 Relay 定义。评审前不得视为已确认设计。
 
 Relay 应具备：原子抢占、租约过期回收、租约持有者标识、Fencing Token 或等效防陈旧写入机制、发送失败重试、指数退避与随机抖动、最大重试次数、死信处理、可观测的积压指标。
 
@@ -268,6 +308,8 @@ Relay 应具备：原子抢占、租约过期回收、租约持有者标识、Fe
 | 发布成功、更新状态前崩溃 | 可能重复投递，由 Inbox 去重 |
 | 发布失败 | 按策略重试 |
 | 旧 Relay 租约失效后继续写入 | 使用 Fencing Token 拒绝陈旧更新 |
+
+> 现有《数据字典》的 `engine_outbox.lease` 是单字段，无法同时表达「持有者」与「到期时间」。若要落地本节的抢占与 Fencing，须把该字段拆为 `lease_owner` + `lease_until`，属 DDL 变更。
 
 ## 7. Inbox 消费设计
 
@@ -515,7 +557,7 @@ Worker A 恢复
 | `platform_outbox_event` | platform_db | Java 派发事件 | 实际登记名 `platform_outbox` |
 | `platform_inbox_message` | platform_db | 消费 Python 事件 | 实际登记名 `platform_inbox` |
 | `platform_task_attempt` | platform_db | Task 尝试记录，待确认 | **未登记** |
-| `evt_outbox_event`（DJMP 名）/ `engine_outbox`（本库名） | ai_engine_db | Python Outbox；沿用 DJMP-DB-04 §10.5 模式，PG 重新建表 | 本库登记名 `engine_outbox` |
+| `engine_outbox` | ai_engine_db | Python Outbox（本项目已登记） | 《数据字典》§3，字段 `execution_id/event_type/schema_version/payload/status/available_at/lease` |
 | `engine_inbox_message` | ai_engine_db | 消费 Java 命令 | 实际登记名 `engine_inbox` |
 | `engine_execution` | ai_engine_db | Execution | 已登记 |
 | `engine_execution_step` | ai_engine_db | Execution Step | 实际登记名 `engine_step` |
@@ -622,7 +664,7 @@ Worker A 恢复
 |---|---|---|
 | BLOCK-ADR208-001 | Run、Task、Execution 基数 | 业务模型及关联约束确认 |
 | BLOCK-ADR208-002 | Java Outbox 是否已有实现 | 核对 DB 文档与代码 |
-| BLOCK-ADR208-003 | Python Outbox 在 PG 落地一致性 | 按 DJMP §10.5 模式完成 `engine_outbox` DDL 并验证五态/租约/事件契约 |
+| BLOCK-ADR208-003 | Outbox 表字段不足以支撑状态机与租约 | 补齐 `retry_count`/`lease_owner`/`last_error` 等字段并通过 DDL 评审 |
 | BLOCK-ADR208-004 | Python Inbox 结构 | 完成 DDL 与唯一约束评审 |
 | BLOCK-ADR208-005 | Java Inbox 结构 | 完成 DDL 与唯一约束评审 |
 | BLOCK-ADR208-006 | Task 状态机 | 对照现有 PRD、DB、API |
@@ -640,28 +682,42 @@ Worker A 恢复
 
 需要同步核对：ADR-201（权威职责边界）、ADR-203（数据库隔离）、ADR-205（Manifest Hash）、ADR-206（Delegation）、ADR-207（Approval）、ADR-209（Provider Key）、ADR-211（Workflow）、ADR-212（Run API / SSE）、DB-01 至 DB-09（数据库设计）、对应 PRD/API 契约/事件契约/部署文档。
 
-特别是 DJMP-DB-04 §10.5（外部项目 `distributed-job-platform`），应作为**设计模式参考**，不是本仓库既有表基线，也不能在文档重构中当作本仓库文件引用。
+特别是本节 §1.2 证据链表中的 6 份文件，是本 ADR 的唯一规范来源，任何后续修订都须同步核对这些文件，不得引入外部项目的表结构或状态机。
 
 ### 19.2 建档时核实的实际差异（2026-12-14）
 
-建档时逐项核对本仓库，发现以下与本文所述的差异，**均登记在案、未擅自修改**：
+逐项核对本仓库，以下差异**均登记在案，未擅自改造来源文件**：
 
-| 项目 | 本文所述 | 本仓库实际 | 归入 |
+| 项目 | 本 ADR 表述 | 《数据字典》/《API契约》实际 | 归入 |
 |---|---|---|---|
-| DB-04 归属 | 视为本仓库既有文档 | 实为 **DJMP-DB-04**（`distributed-job-platform`，MySQL 调度域） | BLOCK-ADR208-003 |
-| Python Outbox 表名 | `evt_outbox_event` | `engine_outbox`（数据字典 §3） | BLOCK-ADR208-003 |
-| Python Inbox 表名 | `engine_inbox_message`，唯一约束 `(consumer_name, message_id)` | `engine_inbox`，`UK tenant,command,producer` | BLOCK-ADR208-004 |
-| Java Outbox 表名 | `platform_outbox_event` | `platform_outbox` | BLOCK-ADR208-002 |
-| Java Inbox 表名 | `platform_inbox_message` | `platform_inbox`，`UK tenant,event,producer` | BLOCK-ADR208-005 |
-| Task 尝试表 | `platform_task_attempt`（待确认） | **不存在** | BLOCK-ADR208-001 |
-| 消息 Envelope | 本文 §8.2 字段集 | 《API契约》§7 另一套字段集 | BLOCK-ADR208-008 |
-| 消息类型 | 本文 §15 共 10 种 | 《API契约》§7 共 12 种，粒度不同 | BLOCK-ADR208-008 |
+| Python Outbox 表名 | §14 用 `engine_outbox` | `engine_outbox`（§3）✅ 一致 | — |
+| Python Inbox 表名与唯一键 | §7.1 `(consumer_name, message_id)` | `engine_inbox`，`UK tenant,command,producer` | BLOCK-ADR208-004 |
+| Java Outbox 表名 | §6.2 建议 `platform_outbox_event` | `platform_outbox` | BLOCK-ADR208-002 |
+| Java Inbox 表名与唯一键 | §7.1 `(consumer_name, message_id)` | `platform_inbox`，`UK tenant,event,producer` | BLOCK-ADR208-005 |
+| Task 尝试表 | §14 `platform_task_attempt`（待确认） | **不存在** | BLOCK-ADR208-001 |
+| Outbox 状态枚举 | §6.2.1 五态 | **未定义**，仅有 `status` 字段名 | BLOCK-ADR208-003 |
+| Outbox 租约字段 | §6.4 需 `lease_owner` + `lease_until` | 仅单字段 `lease` | BLOCK-ADR208-003 |
+| 消息 Envelope | §8.2 字段集 | 《API契约》§7：`schemaVersion/eventId/commandId?/producer/type/tenantId/runId?/aggregateVersion/manifestHash/occurredAt/traceparent/payloadRef` | BLOCK-ADR208-008 |
+| 消息类型 | §15 共 10 种 | 《API契约》§7 共 12 种，粒度不同 | BLOCK-ADR208-008 |
+| Execution→Task 绑定 | §4「必须绑定唯一 Task」 | `engine_execution` 仅 `run_id`，**无 `platform_task_id`** | BLOCK-ADR208-001 |
 
 处理原则：
 
-1. **DB-04 不是本仓库文档**，属跨项目引用。§6.1 已改为「沿用 DJMP 的设计模式，在 PG 重新实现」，不是「保留既有表」。
-2. 表名差异属命名未收敛，DDL 冻结时必须统一为一套，不允许长期并存。
-3. `BLOCK-ADR208-003` 的关闭条件相应改为：**在 `ai_engine_db` 完成 PG 版 Outbox DDL，并按 DJMP §10.5 模式逐项验证五态转换、租约抢占、事件类型契约。**
+1. **命名与字段差异**属未收敛项，DDL/契约冻结时必须统一为一套，不允许长期并存。
+2. **本 ADR 新增内容**（状态机、Relay 租约、死信重放）已标 `PROPOSED`，评审前不视为已确认。
+3. **来源缺失项**（Execution→Task 字段、Outbox 状态枚举）不得用外部项目填补，须由本项目数据库设计评审决定。
+
+### 19.4 三项必须显式登记的来源缺失
+
+以下三项在本 ADR §1.2 证据链的**任何来源文件中都不存在**，是本 ADR 新提出或暴露的缺口：
+
+| # | 缺口 | 性质 | 影响 | 登记 |
+|---|---|---|---|---|
+| 1 | Outbox 状态机（五态及转换） | 本项目无定义，本 ADR 提出 | 无状态机则 Relay 无法判定抢占/重试/终态 | BLOCK-ADR208-003 |
+| 2 | Relay 租约与抢占机制 | 本项目无定义，本 ADR 提出 | 多 Relay 并发会重复发布；`lease` 单字段不足以表达持有者+到期 | BLOCK-ADR208-009 |
+| 3 | `engine_execution.platform_task_id` | **字段缺失** | §4 的「Execution 必须绑定唯一 Task」在数据层不成立；只能靠 `run_id` 间接推导 | BLOCK-ADR208-001 |
+
+第 3 项尤其重要：本 ADR §4 声称「一个 Execution 必须绑定唯一 Task」，但《数据字典》`engine_execution` 只有 `run_id`，**没有 `platform_task_id`**。这意味着当「一个 Run 对应多个 Task」时，无法从 Execution 反查是哪个 Task 产生的。该缺口不是文档措辞问题，是**数据模型缺口**，须在 `06-数据库设计/表设计/` 评审时决定是补字段还是限定「一个 Run 仅一个 Task」。
 
 ### 19.3 未建档 ADR 对本 ADR 的影响
 
@@ -688,7 +744,7 @@ ADR-208 §1.1 关联的 204/205/209/210/211/212 全部尚未建档（核查见 [
 9. 外部副作用结果未知时进入 `UNKNOWN`。
 10. Worker 和 Relay 必须防止租约过期后的陈旧写入。
 11. Approval、Delegation 和 Manifest 校验不能被消息机制绕过。
-12. 既有 Python Outbox 设计模式（DJMP-DB-04 §10.5）必须保留其模式语义并进行跨库移植一致性核查。
+12. 本 ADR 的全部规范依据来自本项目 6 份文件（§1.2 证据链），不引用外部项目的表结构、字段或状态机。
 
 **状态汇总：**
 
@@ -709,4 +765,4 @@ ADR-208 §1.1 关联的 204/205/209/210/211/212 全部尚未建档（核查见 [
 | V2.0-DUAL 阶段 | 确认 Java/Python 职责分离与至少一次投递原则 |
 | 2026-12-14 | 形成 ADR-208 初稿，明确三实体分离、Outbox/Inbox、重投≠重试、UNKNOWN 与 Fencing |
 | 2026-12-14 | 文档入库建档；整理渲染残留（状态图转代码块），内容未增删；新增 §19.2 记录本仓库实际差异 |
-| 2026-12-14 | 依赖核查后校正：原「DB-04 §10.5 已定义 evt_outbox_event，必须保留」经核实为跨项目引用（属 distributed-job-platform / MySQL），改为「沿用 DJMP 设计模式、在 PG 重新实现」；同步修订 §6.1、§19.1、§19.2、BLOCK-ADR208-003 关闭条件与决策摘要第 12 条，新增 §19.3 |
+| 2026-12-14 | 依赖核查后校正：原「DB-04 §10.5 已定义 evt_outbox_event，必须保留」经核实为**跨项目引用**（属 distributed-job-platform / MySQL），已从正文**完全移除**；改为 §1.2 本项目证据链（API契约/数据字典/Workflow/职责边界/系统架构/测试矩阵）+ §1.3 非规范性外部参考；新增 §6.2.1 状态机与 §6.4 Relay 均标 `PROPOSED`；新增 §19.4 三项来源缺失（含 `engine_execution` 缺 `platform_task_id`） |
