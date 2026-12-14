@@ -59,7 +59,11 @@ enterprise-ai-platform/
 
 ## 开工顺序与验证
 
-从任务M0.1记录可复现基线/安全负例与修复检查器，M0.2增建Java与Python路径映射，M1身份/两库/manifest/delegation，M2可靠Task/SSE，再逐域迁移模型/Prompt→文档/RAG→Agent/Tool→Workflow/Memory→治理部署。
+> ⚠️ **当前所处阶段：第二阶段【系统架构设计】。**
+> 项目顺序已由 [PLAN-001 项目建设阶段与治理计划](docs/00-项目治理/PLAN-001-项目建设阶段与治理计划.md) 裁定为九阶段：产品需求 → 系统架构 → 数据库 → API 契约 → 业务流程 → 测试验收 → 部署运维 → **项目治理与基线（第八阶段）** → 正式开发。
+> **现在应先完成设计文档，不开始编码。** 下文 M0～M7 属于**第九阶段（正式开发）**的技术依赖顺序，不是当前阶段任务。
+
+第九阶段正式开发时，从任务M0.1记录可复现基线/安全负例与修复检查器，M0.2增建Java与Python路径映射，M1身份/两库/manifest/delegation，M2可靠Task/SSE，再逐域迁移模型/Prompt→文档/RAG→Agent/Tool→Workflow/Memory→治理部署。
 
 现有 `scripts/verify.py` 仍引用旧backend/Maven；不要据此宣称全栈PASS。现有文档检查器不扫描python-ai，需M0.1更新。单独原型命令/边界见 [脚本说明](scripts/README.md)。缺环境BLOCKED、未运行NOT_RUN，不跳过后整体PASS。
 
