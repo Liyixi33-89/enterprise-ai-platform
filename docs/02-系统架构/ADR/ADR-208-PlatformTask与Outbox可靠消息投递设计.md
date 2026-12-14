@@ -700,6 +700,15 @@ Worker A 恢复
 
 需要同步核对：ADR-201（权威职责边界）、ADR-203（数据库隔离）、ADR-205（Manifest Hash）、ADR-206（Delegation）、ADR-207（Approval）、ADR-209（Provider Key）、ADR-211（Workflow）、ADR-212（Run API / SSE）、DB-01 至 DB-09（数据库设计）、对应 PRD/API 契约/事件契约/部署文档。
 
+**ARCH 系列（2026-12-14 新增）**：
+
+| 文档 | 与本文关系 |
+|---|---|
+| `ARCH-001` 总体架构 | §6.3、§9 引用本文的 Outbox/Inbox 与可靠性设计 |
+| `ARCH-002` Java Platform | §8 Outbox/Inbox 实现，§7.2 表所有权 |
+| `ARCH-003` Python AI Engine | §16.4/§16.5 Inbox 三重区分与 Outbox Relay |
+| **`ARCH-005` 双后端通信与事件架构** | **§2 定义 Outbox/Inbox 归属（物理表归基础设施组件，不归业务模块）；本文 §6 的机制由该归属承载**。⚠️ **Outbox/Inbox 归属以 ARCH-005 §2.1 为准** |
+
 特别是本节 §1.2 证据链表中的 6 份文件，是本 ADR 的唯一规范来源，任何后续修订都须同步核对这些文件，不得引入外部项目的表结构或状态机。
 
 ### 19.2 建档时核实的实际差异（2026-12-14）

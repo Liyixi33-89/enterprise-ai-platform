@@ -481,7 +481,9 @@ platform-module/
 | Tool | `ai_tool_config`、`ai_tool_version`、`ai_approval` |
 | Workflow | `ai_workflow_config`、`ai_workflow_version` |
 | Conversation | `ai_conversation` |
-| **Task** | `platform_task` |`r`n| **`platform-outbox`（基础设施，非业务模块）** | `platform_outbox` — **唯一写方**；各业务模块经 `OutboxPort` 写入（见 ARCH-005 §2.1） |`r`n| **`platform-inbox`（基础设施，非业务模块）** | `platform_inbox` — **唯一写方**；各业务模块经 `InboxPort` 写入 |
+| **Task** | `platform_task` |
+| **`platform-outbox`（基础设施，非业务模块）** | `platform_outbox` — **唯一写方**；各业务模块经 `OutboxPort` 写入（见 ARCH-005 §2.1） |
+| **`platform-inbox`（基础设施，非业务模块）** | `platform_inbox` — **唯一写方**；各业务模块经 `InboxPort` 写入 |
 | Evaluation | `ai_evaluation_dataset`、`ai_evaluation_job` |
 | Billing | `ai_usage_record` |
 | Audit | `ai_audit_log` |
