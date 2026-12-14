@@ -26,7 +26,7 @@
 | ③ 跨租户访问 | 仅标 `△` | **新增 §4 Break-glass 临时访问流程** |
 | ④ Python 不感知角色 | 仅有倾向 | **正式写入 §5**，含 Delegation 字段 |
 | ⑤ L3 独立表 | 标为缺口 | **指定 `sys_data_access_grant`**（见 §6） |
-| ⑥ action 枚举 | 未定义 | **指向动作词汇表 §7**（16 个受控动作） |
+| ⑥ action 枚举 | 未定义 | **已迁移到 `AUTH-SPEC-001` §4/§14**（`resource_type:operation`，16 个全大写动作已废弃） |
 
 ---
 
@@ -302,43 +302,60 @@ PRD-01 §7 PB-ROLE-001 定义 7 个内置角色，与本文一致。
 
 ---
 
-## 7. 动作词汇表（决策⑥）
+## 7. 动作词汇表（决策⑥，已于 2026-12-14 修订）
 
-### 7.1 16 个受控动作
+### 7.1 已废弃：16 个全大写通用动作
 
-| 动作 | 含义 |
+> ⚠️ **本节原内容已废弃，不再作为动作定义使用。**
+>
+> 原 16 个动作（`VIEW` / `CREATE` / `UPDATE` / `DELETE` / `USE` / `PUBLISH` / `EXECUTE` / `CANCEL` / `APPROVE` / `REVOKE` / `RESTORE` / `EXPORT` / `READ_CONTENT` / `READ_SENSITIVE_CONTENT` / `READ_TRACE_CONTENT` / `MANAGE`）存在三个问题：
+>
+> 1. **与资源类型解耦**——`VIEW` 无法表达「查看 prompt」还是「查看 document」。
+> 2. **`MANAGE` 语义笼统**——无法判断是否隐含删除、发布或授权。
+> 3. **各业务 PRD 因此各自造了专用前缀**（`PROMPT_*`、`KB_*`、`DOC_*`），造成命名体系扩散。
+>
+> **统一动作定义已迁移到 [`AUTH-SPEC-001`](AUTH-SPEC-001-统一权限动作与授权模型规范.md) §4 与 §14。**
+
+### 7.2 现行动作模型（引用 AUTH-SPEC-001）
+
+**命名格式**：`resource_type:operation`
+
+**示例**：
+
+```text
+prompt:view         vs  prompt:view_content      ← 元数据 / 正文分离
+document:view       vs  document:download        ← 查看 / 下载分离
+generation:build    vs  generation:publish       ← 构建 / 发布分离
+retrieval:test      vs  retrieval:execute        ← 测试 / 生产分离
+```
+
+**本矩阵「L4 操作权限」列的动作对应关系**：
+
+| 原 L4 表述 | 现行动作示例 |
 |---|---|
-| `VIEW` | 查看功能或资源元数据 |
-| `CREATE` | 创建 |
-| `UPDATE` | 修改 |
-| `DELETE` | 删除 |
-| `USE` | 使用已授权资源 |
-| `PUBLISH` | 发布 |
-| `EXECUTE` | 执行 |
-| `CANCEL` | 取消 |
-| `APPROVE` | 审批 |
-| `REVOKE` | 撤销授权或发布 |
-| `RESTORE` | 恢复 |
-| `EXPORT` | 导出 |
-| `READ_CONTENT` | 读取业务正文 |
-| `READ_SENSITIVE_CONTENT` | 读取敏感业务正文 |
-| `READ_TRACE_CONTENT` | 读取含业务正文的 Trace |
-| `MANAGE` | 管理资源配置 |
+| 创建/编辑配置 | `prompt:create` / `knowledge_base:update` / `agent:update` … |
+| 发布 | `prompt:publish` / `generation:publish` / `agent:publish` … |
+| 删除资源 | `document:delete` / `knowledge_base:delete` … |
+| 撤销授权 | `knowledge_base:manage_acl` / `role:revoke` / `permission:revoke` |
+| 审批高风险操作 | 不属 Action，由 **Approval Ticket** 承载（AUTH-SPEC-001 §10.3） |
+| 取消/恢复运行 | `workflow:cancel` / `workflow:resume` |
+| 死信重放 | `run:*` 系列（待 PRD-08 定义） |
 
-### 7.2 两条关键限制
+### 7.3 两条关键限制（保留，语义不变）
 
-1. **`MANAGE` 不能隐式包含** `READ_CONTENT`、`READ_SENSITIVE_CONTENT`、`READ_TRACE_CONTENT`。
-2. **`VIEW` 不能隐式代表** `READ_CONTENT`。
+1. **管理类动作不能隐式包含读取类动作**——如 `knowledge_base:update` 不含 `document:view_content`。
+2. **元数据查看不代表正文读取**——`prompt:view` ≠ `prompt:view_content`；`document:view` ≠ `document:view_content`。
 
 > 这两条是整个权限模型的安全底线：**能管理 ≠ 能读内容**。
 
-### 7.3 存储建议
+### 7.4 存储建议
 
-- 词汇表由**权限设计文档统一维护**，不散落在代码里。
+- 词汇表由 **AUTH-SPEC-001 Action Registry 统一维护**，不散落在代码里，也不由各业务 PRD 自行定义。
 - 数据库**不建议**用 PostgreSQL 原生 `ENUM` 固化，以便后续扩展与迁移。
 - 建议存为 `VARCHAR` + 应用层校验 + 契约 CI 校验词表。
+- 动作注册信息需含 `risk_level` / `requires_audit` / `requires_approval` / `delegation_allowed`（AUTH-SPEC-001 §5.1）。
 
-### 7.4 `sys_resource_acl.subject_type` 建议支持
+### 7.5 `sys_resource_acl.subject_type` 建议支持
 
 `USER` / `ROLE` / `DEPARTMENT` / `GROUP` / `SERVICE`
 
@@ -392,3 +409,4 @@ PRD-01 §7 PB-ROLE-001 定义 7 个内置角色，与本文一致。
 |---|---|---|
 | V0.1 | 2026-12-14 | 建立；7 角色 × 4 层初稿 |
 | V1.0 | 2026-12-14 | 按 DEC-PRD-002 落地六项决策：角色改名、Break-glass 流程、Python 不感知角色、`sys_data_access_grant`、16 动作词汇表、OPS 10 项数据边界 |
+| V1.2 | 2026-12-14 | **动作词汇表迁移到 AUTH-SPEC-001**：16 个全大写通用动作废弃，改用 `resource_type:operation`；L4 操作权限列补动作映射；决策⑥摘要同步 |

@@ -565,36 +565,41 @@
 
 #### PRD01-014：操作权限控制
 
-平台需要支持以下常见操作类型：
+> ⚠️ **2026-12-14 修订**：本节动作定义已统一到 [`AUTH-SPEC-001`](AUTH-SPEC-001-统一权限动作与授权模型规范.md)。
+> 原 16 个全大写通用动作（`VIEW`/`CREATE`/.../`MANAGE`）**已废弃**，不再作为独立动作集使用。
+> 现采用 `resource_type:operation` 命名，动作由 AUTH-SPEC-001 的 Action Registry 统一注册。
 
-| 操作 | 说明 |
-|---|---|
-| `VIEW` | 查看资源基本信息 |
-| `CREATE` | 创建资源 |
-| `UPDATE` | 修改资源 |
-| `DELETE` | 删除资源 |
-| `USE` | 使用资源 |
-| `PUBLISH` | 发布资源 |
-| `EXECUTE` | 执行资源 |
-| `CANCEL` | 取消执行 |
-| `APPROVE` | 审批操作 |
-| `REVOKE` | 撤销授权 |
-| `RESTORE` | 恢复资源 |
-| `EXPORT` | 导出数据 |
-| `READ_CONTENT` | 读取业务正文 |
-| `READ_SENSITIVE_CONTENT` | 读取敏感正文 |
-| `READ_TRACE_CONTENT` | 读取 Trace 中的受保护内容 |
-| `MANAGE` | 管理资源 |
+平台的操作权限必须通过 **AUTH-SPEC-001 统一 Action Registry** 表达，不得自行定义动作词汇。
+
+**动作命名格式**：`resource_type:operation`（小写 + 冒号 + snake_case）
+
+**平台与本域相关动作（摘自 AUTH-SPEC-001 §14.1）**：
+
+| Action Code | 说明 | 风险 |
+|---|---|---|
+| `platform:view` | 查看平台信息 | LOW |
+| `tenant:view` / `tenant:create` / `tenant:update` / `tenant:disable` / `tenant:delete` | 租户管理 | LOW~CRITICAL |
+| `user:view` / `user:create` / `user:update` / `user:disable` | 用户管理 | LOW~HIGH |
+| `role:view` / `role:create` / `role:update` / `role:grant` / `role:revoke` | 角色管理 | LOW~CRITICAL |
+| `permission:grant` / `permission:revoke` | 权限授予/撤销 | CRITICAL / HIGH |
+| `audit:view` | 查看审计 | MEDIUM |
 
 **业务规则**：
 
-- `VIEW` 不自动包含 `READ_CONTENT`。
-- `MANAGE` 不自动包含 `READ_CONTENT`。
-- `EXPORT` 必须单独评估数据范围和敏感级别。
-- `APPROVE` 不能自动授予被审批操作本身的执行权限。
-- `READ_SENSITIVE_CONTENT` 必须具有独立授权依据。
-- `READ_TRACE_CONTENT` 不能自动获得原始业务资源的访问权。
-- 权限词汇表必须统一维护，**不能由不同模块自行发明冲突动作**。
+- **禁止使用 `manage` 表达笼统管理权**（原 `MANAGE` 动作已废弃）。
+- `VIEW` 不再隐含于任何动作；查看元数据与读取正文是两个独立动作（如 `document:view` vs `document:view_content`）。
+- `EXPORT` 不再作为通用动作，改为具体资源的独立动作（如 `audit:view` 受数据范围约束）。
+- `APPROVE` 不再作为通用动作，审批能力由 AUTH-SPEC-001 §10.3 的 Approval Ticket 机制承载。
+- 权限词汇表由 **AUTH-SPEC-001 统一维护**，本 PRD 与各业务 PRD 只引用、不新增。
+- 新增动作必须先说明「为什么现有 Action 不适用」（AUTH-SPEC-001 §15.5）。
+
+**验收标准**：
+
+- 不存在 `MANAGE`、`VIEW`、`EXPORT` 等无资源限定的通用动作。
+- 未在 Action Registry 注册的动作不能被授予或执行。
+- 只拥有 `document:view` 的用户不能读取正文（需 `document:view_content`）。
+- 只有 `role:grant` 不能自动获得比自身更高的权限授予能力。
+- 未知动作代码必须拒绝，而不是默认允许。
 
 ### 8.3 资源级授权
 

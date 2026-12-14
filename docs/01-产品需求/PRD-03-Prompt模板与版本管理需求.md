@@ -3,7 +3,7 @@
 | 属性 | 内容 |
 |---|---|
 | 文档编号 | PRD-03 |
-| 文档版本 | V1.0-DRAFT |
+| 文档版本 | V1.1-DRAFT |
 | 所属项目 | Enterprise AI Agent / RAG Platform |
 | 需求域 | Prompt Management & Prompt Engine |
 | 优先级 | P0 / P1 / P2 |
@@ -441,9 +441,33 @@ Prompt: customer-service-answer
 
 ### 10.3 Hash 规则
 
-至少覆盖：Message Role、Message Order、Template Content、Variable Schema、Default Values、Template Engine Version、Model Binding Reference、Model Parameter Profile、Budget Policy Reference。
+> ⚠️ **2026-12-14 补充**：本节明确区分 **Prompt Config Hash** 与 **Run Manifest Hash** 两层职责，避免相互覆盖。
+
+#### 10.3.1 两类 Hash 的职责
+
+| Hash | 负责什么 | 包含内容 | 不含 |
+|---|---|---|---|
+| **Prompt Config Hash** | Prompt 配置内容的完整性 | 消息结构、模板正文、变量 Schema、默认值、Template Engine Version | Model Version、参数配置、预算、秘密、运行时输入 |
+| **Run Manifest Hash** | 本次运行配置快照的完整性 | Prompt Config Hash、Model Version ID、参数配置、预算策略版本、其他冻结配置 | 用户授权、运行时输入、RAG 检索结果、秘密 |
+
+#### 10.3.2 六条关键规则
+
+1. **Prompt Config Hash 不包含 Provider Key 等秘密。**
+2. **Model Version 自身的版本与配置 Hash 由 PRD-02 管理**，本 PRD 不重复定义。
+3. **Run Manifest 引用 Prompt Config Hash 和 Model Version，不重复定义模型版本。**
+4. **运行时用户输入和 RAG 检索结果不属于 Prompt Config Hash。**
+5. **Run Manifest 冻结配置，不冻结用户授权。**
+6. **Python 收到配置快照后必须验证对应 Hash。**
+
+#### 10.3.3 Prompt Config Hash 必须覆盖
+
+Message Role、Message Order、Template Content、Variable Schema、Default Values、Template Engine Version。
+
+#### 10.3.4 规范化要求
 
 具体规范化算法和字段序列化规则由技术设计统一确定。**相同规范化配置应得到相同 Hash。**
+
+> 双层 Hash 的关系：`Run Manifest Hash` **包含** `Prompt Config Hash`，后者是前者的组成部分之一，不是并列关系。
 
 ### 10.4 版本不可变
 
@@ -677,27 +701,49 @@ Run 级预算应汇总**所有模型调用，包括重试调用的实际费用**
 
 ### 15.1 权限动作
 
-| 权限 | 说明 |
-|---|---|
-| `PROMPT_VIEW` | 查看 Prompt |
-| `PROMPT_CREATE` | 创建 Prompt |
-| `PROMPT_UPDATE` | 修改草稿 |
-| `PROMPT_COPY` | 复制 Prompt |
-| `PROMPT_TEST` | 执行测试 |
-| `PROMPT_PUBLISH` | 发布版本 |
-| `PROMPT_DISABLE` | 停用 |
-| `PROMPT_ROLLBACK` | 回滚 |
-| `PROMPT_USE` | 生产运行使用 |
-| `PROMPT_ARCHIVE` | 归档 |
-| `PROMPT_DELETE` | 删除草稿或允许删除的资源 |
-| `PROMPT_VIEW_TRACE` | 查看调用记录 |
-| `PROMPT_VIEW_CONTENT` | 查看敏感模板或运行内容 |
+> ⚠️ **2026-12-14 修订**：本节原 13 个 `PROMPT_*` 动作**已废弃**，统一到 [`AUTH-SPEC-001`](AUTH-SPEC-001-统一权限动作与授权模型规范.md) §14.3 的 `prompt:*` 命名。
+
+| Action Code | 说明 | 风险 |
+|---|---|---|
+| `prompt:view` | 查看 Prompt 元数据 | LOW |
+| `prompt:view_content` | 查看模板正文 | MEDIUM |
+| `prompt:create` | 创建 Prompt | LOW |
+| `prompt:update` | 修改草稿 | MEDIUM |
+| `prompt:copy` | 复制 Prompt | LOW |
+| `prompt:test` | 执行测试 | MEDIUM |
+| `prompt:publish` | 发布版本 | HIGH |
+| `prompt:disable` | 停用 | HIGH |
+| `prompt:rollback` | 回滚发布引用 | HIGH |
+| `prompt:use` | 生产运行使用 | MEDIUM |
+| `prompt:archive` | 归档 | LOW |
+| `prompt:delete` | 删除允许删除的草稿 | HIGH |
+| `prompt:view_trace` | 查看调用 Trace | MEDIUM |
+
+**新旧映射（逐项核对，非机械替换）**：
+
+| 原动作 | 现动作 | 说明 |
+|---|---|---|
+| `PROMPT_VIEW` | `prompt:view` + `prompt:view_content` | **原一个动作被拆为两个**：元数据查看与正文查看分离 |
+| `PROMPT_CREATE` | `prompt:create` | 一一对应 |
+| `PROMPT_UPDATE` | `prompt:update` | 一一对应 |
+| `PROMPT_COPY` | `prompt:copy` | 一一对应 |
+| `PROMPT_TEST` | `prompt:test` | 一一对应 |
+| `PROMPT_PUBLISH` | `prompt:publish` | 一一对应 |
+| `PROMPT_DISABLE` | `prompt:disable` | 一一对应 |
+| `PROMPT_ROLLBACK` | `prompt:rollback` | 一一对应 |
+| `PROMPT_USE` | `prompt:use` | 一一对应 |
+| `PROMPT_ARCHIVE` | `prompt:archive` | 一一对应 |
+| `PROMPT_DELETE` | `prompt:delete` | 一一对应 |
+| `PROMPT_VIEW_TRACE` | `prompt:view_trace` | 一一对应 |
+| `PROMPT_VIEW_CONTENT` | `prompt:view_content` | 一一对应 |
+
+> **`PROMPT_VIEW` 的拆分是本次迁移唯一的语义变化**：原先「查看 Prompt」隐含可看正文，现在必须显式授予 `prompt:view_content`。这提高了安全性，但会影响已有角色配置的迁移。
 
 ### 15.2 权限边界
 
-**必须区分**：查看 Prompt 元数据 / 查看模板正文 / 修改草稿 / 测试模型 / 发布版本 / 在生产 Run 中使用 / 查看测试输入输出 / 查看运行 Trace。
+**必须区分**：查看 Prompt 元数据（`prompt:view`）/ 查看模板正文（`prompt:view_content`）/ 修改草稿（`prompt:update`）/ 测试模型（`prompt:test`）/ 发布版本（`prompt:publish`）/ 在生产 Run 中使用（`prompt:use`）/ 查看测试输入输出 / 查看运行 Trace（`prompt:view_trace`）。
 
-- **拥有 `PROMPT_VIEW` 不代表拥有 `PROMPT_TEST` 或 `PROMPT_PUBLISH`。**
+- **拥有 `prompt:view` 不代表拥有 `prompt:test` 或 `prompt:publish`。**
 - **拥有调用记录查看权限不代表自动有权查看完整用户输入、RAG 证据或模型输出。**
 
 ### 15.3 运行授权
@@ -935,7 +981,7 @@ Prompt 自动优化、基于评估的版本推荐、自动生成、质量评分�
 | 12 | 测试输入和输出的默认留存周期 | 待定（见 PRD-01 数据生命周期） |
 | 13 | 是否需要 Prompt A/B 测试和质量评估 | 建议 P1 |
 | 14 | 是否支持租户间受控共享 Prompt | 建议 P2（模板市场） |
-| 15 | 是否允许 Prompt 使用者读取模板正文 | 待定（涉及 `PROMPT_VIEW_CONTENT`） |
+| 15 | 是否允许 Prompt 使用者读取模板正文 | 待定（涉及 `prompt:view_content` 的授予策略） |
 
 ---
 
@@ -1000,15 +1046,15 @@ Prompt 自动优化、基于评估的版本推荐、自动生成、质量评分�
 
 **结论**：PRD-03 与既有架构约定**无冲突**，且在多处更严格（错误码分类、Hash 边界、模板安全禁止项）。
 
-### 25.3 需要注意的 3 处新增
+### 25.3 需要注意的 3 处新增（2026-12-14 修订后状态）
 
-| # | 新增内容 | 说明 |
+| # | 新增内容 | 状态 |
 |---|---|---|
-| 1 | **13 个 `PROMPT_*` 权限动作** | 与 PRD-01 的 16 个通用动作**并存**，需明确是「通用动作的领域特化」还是「独立动作集」 |
-| 2 | **10 个渲染错误码** | 需并入 API 契约 §9 错误码字典 |
-| 3 | **Prompt Hash 与运行 Manifest Hash 的双 Hash 结构** | 属新概念，ADR-205（Manifest，未建档）需覆盖 |
+| 1 | ~~13 个 `PROMPT_*` 权限动作~~ | ✅ **已解决**：迁移到 `AUTH-SPEC-001` §14.3 的 `prompt:*`，见 §15.1 |
+| 2 | **10 个渲染错误码** | ⏳ 待并入 API 契约 §9 错误码字典 |
+| 3 | **Prompt Hash 与 Manifest Hash 双层结构** | ✅ **已明确**：见 §10.3.1 职责表与六条规则；ADR-205 建档时需覆盖 |
 
-**第 1 项是当前最需澄清的**：PRD-01 定义了 `VIEW/CREATE/UPDATE/.../MANAGE` 16 个通用动作，PRD-03 又定义了 13 个 `PROMPT_*` 专用动作。两者关系未定义——是「PROMPT_VIEW = VIEW + resource_type=PROMPT」还是独立体系，会影响权限表设计。
+**原第 1 项的问题已消解**：PRD-01 的 16 个通用动作与本章的 `PROMPT_*` 曾并存且关系未定义；现两者统一为 `AUTH-SPEC-001` 的 `resource_type:operation` 模型，`PROMPT_*` 全部废弃。
 
 ---
 
@@ -1017,3 +1063,4 @@ Prompt 自动优化、基于评估的版本推荐、自动生成、质量评分�
 | 版本 | 日期 | 变更 |
 |---|---|---|
 | V1.0 | 2026-12-14 | 建立；70 条需求（P0 58 / P1 8 / P2 4）、20 条 AC、15 项待评审；新增 §25 与既有文档核对，指出 3 处新增需澄清 |
+| V1.1 | 2026-12-14 | 按 AUTH-SPEC-001 修订：§15.1 的 13 个 `PROMPT_*` 全部废弃改为 `prompt:*` 并附逐项映射表（`PROMPT_VIEW` 拆为 `view`+`view_content`）；§10.3 补双 Hash 职责划分（Prompt Config Hash vs Run Manifest Hash，六条规则）；§25.3 状态更新 |

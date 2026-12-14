@@ -3,7 +3,7 @@
 | 属性 | 内容 |
 |---|---|
 | 文档编号 | PRD-04 |
-| 版本 | V1.0-DRAFT |
+| 版本 | V1.1-DRAFT |
 | 所属项目 | Enterprise AI Agent / RAG Platform |
 | 需求域 | Knowledge Base & Document Management |
 | 状态 | 需求草案，待产品评审 |
@@ -21,7 +21,7 @@
 - 文档解析、清洗、切片和元数据提取。
 - Embedding 模型配置与向量索引构建。
 - 文档处理任务和处理状态管理。
-- 文档版本与索引版本管理。
+- 文档版本与 Generation（数据代次）管理。
 - 知识检索与权限过滤。
 - 文档访问控制和数据隔离。
 - 文档处理失败、重试和恢复。
@@ -43,7 +43,7 @@ Java 是知识库和文档配置的**管理权威**，负责：
 - 文档元数据、文档版本和处理任务管理。
 - 文件上传授权和存储引用管理。
 - 解析配置、切片配置、Embedding 配置管理。
-- 知识库发布和索引版本管理。
+- 知识库发布和 Generation 版本管理。
 - 文档处理任务创建、调度和状态汇总。
 - 知识检索授权与访问范围校验。
 - 审计、生命周期和删除流程管理。
@@ -86,7 +86,7 @@ Python 是文档处理和知识检索的**执行引擎**，负责：
 | Processing Execution | Python 实际处理执行记录 |
 | Chunk | 文档切片，是向量化和检索的基本内容单元 |
 | Embedding | 将文本映射为向量的表示 |
-| Index Version | 一组具有明确配置和构建状态的索引版本 |
+| Generation | 一次知识库索引构建所形成的**完整数据代次**（原称 Index Version，2026-12-14 统一为 Generation） |
 | Retrieval Profile | 检索策略配置，定义检索方式和参数 |
 | Metadata | 文档或切片的结构化属性 |
 | ACL | 文档及知识库访问控制规则 |
@@ -96,11 +96,26 @@ Python 是文档处理和知识检索的**执行引擎**，负责：
 1. 一个知识库可以包含多个文档。
 2. 一个文档可以存在多个 Document Version。
 3. 一个 Document Version 可以产生多个 Chunk。
-4. 一个 Document Version 可以参与多个 Index Version 的构建。
-5. 一个知识库可以存在多个索引版本，但**同一时刻只能有一个明确的生产检索版本**。
-6. **文档内容版本与索引版本是不同概念。**
+4. 一个 Document Version 可以参与多个 Generation 的构建。
+5. 一个知识库可以存在多个 Generation，但**同一时刻只能有一个 Active Generation**。
+6. **文档内容版本与 Generation 是不同概念。**
 7. **文档处理任务不等于 Python 执行记录。**
 8. **文档删除不等于数据库记录标记删除**，必须覆盖文件、切片、向量和缓存等数据。
+9. **【2026-12-14 明确】一个 Document 只属于一个 Knowledge Base（P0 约束）**。
+
+### 3.2 文档归属约束（P0）
+
+> 2026-12-14 裁定：当前数据模型 `ai_document.kb_id` 为单值，PRD 不得保留一个尚未落实的数据模型能力作为开放决策。
+
+| # | 约束 |
+|---|---|
+| 1 | **一个 Document 只属于一个 Knowledge Base。** |
+| 2 | Document Version 继承所属 Knowledge Base。 |
+| 3 | Chunk 继承 Document 和 Knowledge Base 的归属。 |
+| 4 | 同一份内容可以在不同 KB 中**分别创建独立文档**，但不是同一个 Document 同时属于多个 KB。 |
+| 5 | **跨 KB 复用文档不纳入 P0。** |
+
+> 未来若需多 KB 共享，须作为**独立需求评审**，涉及关联表、权限继承、删除语义、索引构建和租户隔离，**不能只修改 `kb_id` 字段**。
 
 ---
 
@@ -117,15 +132,60 @@ Python 是文档处理和知识检索的**执行引擎**，负责：
 
 ### 4.1 权限动作
 
-至少支持：
+> ⚠️ **2026-12-14 修订**：原 `KB_*` / `DOC_*` / `INDEX_*` / `RETRIEVAL_*` 前缀已废弃，统一到 [`AUTH-SPEC-001`](AUTH-SPEC-001-统一权限动作与授权模型规范.md) §14.4 的 `resource_type:operation` 命名。
 
-`KB_VIEW` / `KB_CREATE` / `KB_UPDATE` / `KB_DELETE` / `KB_PUBLISH` / `KB_MANAGE_ACL`
-`DOC_VIEW` / `DOC_UPLOAD` / `DOC_UPDATE` / `DOC_DELETE` / `DOC_REPROCESS` / `DOC_DOWNLOAD`
-`RETRIEVAL_TEST` / `RETRIEVAL_USE` / `INDEX_MANAGE`
+| Action Code | 说明 | 风险 |
+|---|---|---|
+| `knowledge_base:view` | 查看知识库 | LOW |
+| `knowledge_base:create` | 创建知识库 | LOW |
+| `knowledge_base:update` | 修改知识库 | MEDIUM |
+| `knowledge_base:disable` | 停用知识库 | HIGH |
+| `knowledge_base:delete` | 删除知识库 | CRITICAL |
+| `knowledge_base:manage_acl` | 管理知识库 ACL | HIGH |
+| `document:view` | 查看文档元数据 | LOW |
+| `document:view_content` | 查看完整文档内容 | MEDIUM |
+| `document:upload` | 上传文档 | LOW |
+| `document:update` | 创建文档新版本 | MEDIUM |
+| `document:delete` | 删除文档 | HIGH |
+| `document:download` | 下载原始文件 | MEDIUM |
+| `document:reprocess` | 重新处理文档 | MEDIUM |
+| `generation:view` | 查看 Generation | LOW |
+| `generation:build` | 构建 Generation | MEDIUM |
+| `generation:validate` | 验证 Generation | MEDIUM |
+| `generation:publish` | 发布 Generation | HIGH |
+| `generation:rollback` | 回滚 Generation | HIGH |
+| `generation:delete` | 清理 Generation | HIGH |
+| `retrieval:test` | 测试检索 | MEDIUM |
+| `retrieval:execute` | 执行生产检索 | MEDIUM |
+| `retrieval:view_trace` | 查看检索 Trace | MEDIUM |
+
+**新旧映射（逐项核对，非机械替换）**：
+
+| 原动作 | 现动作 | 说明 |
+|---|---|---|
+| `KB_VIEW` | `knowledge_base:view` | 一一对应 |
+| `KB_CREATE` | `knowledge_base:create` | 一一对应 |
+| `KB_UPDATE` | `knowledge_base:update` | 一一对应 |
+| `KB_DELETE` | `knowledge_base:delete` | 一一对应 |
+| `KB_PUBLISH` | **拆为** `knowledge_base:update` + `generation:publish` | 原语义混淆了「改知识库配置」与「发布索引代次」 |
+| `KB_MANAGE_ACL` | `knowledge_base:manage_acl` | 一一对应 |
+| `DOC_VIEW` | **拆为** `document:view` + `document:view_content` | 元数据/正文分离 |
+| `DOC_UPLOAD` | `document:upload` | 一一对应 |
+| `DOC_UPDATE` | `document:update` | 一一对应 |
+| `DOC_DELETE` | `document:delete` | 一一对应 |
+| `DOC_REPROCESS` | `document:reprocess` | 一一对应 |
+| `DOC_DOWNLOAD` | `document:download` | 一一对应 |
+| `INDEX_MANAGE` | **拆为** `generation:build` / `validate` / `publish` / `rollback` / `delete` | **原笼统动作被拆为 5 个具体动作** |
+| `RETRIEVAL_TEST` | `retrieval:test` | 一一对应 |
+| `RETRIEVAL_USE` | `retrieval:execute` | 一一对应 |
+
+> **两处语义拆分必须注意**：
+> 1. `INDEX_MANAGE` 拆为 5 个动作——原动作同时隐含构建、校验、发布、回滚、清理，风险等级差异极大（MEDIUM vs HIGH）。
+> 2. `KB_PUBLISH` 被消解——「发布」在知识库域应指 `generation:publish`（发布代次），不是「发布知识库配置」。
 
 权限必须**同时考虑**：租户范围、知识库范围、文档范围、用户或用户组、操作类型、资源状态。
 
-**拥有知识库查看权限，不代表自动拥有其中所有文档的下载权限。**
+**拥有 `knowledge_base:view` 不代表自动拥有其中所有文档的 `document:download` 权限。**
 
 ---
 
@@ -176,7 +236,7 @@ Python 是文档处理和知识检索的**执行引擎**，负责：
 
 支持修改：名称和描述、访问控制规则、文档处理默认配置、默认检索策略、运营管理属性。
 
-**会影响索引结果的配置修改，应创建新的索引构建版本，不得静默覆盖当前生产索引。**
+**会影响检索结果的配置修改，应创建新的 Generation，不得静默覆盖当前 Active Generation。**
 
 ---
 
@@ -186,7 +246,17 @@ Python 是文档处理和知识检索的**执行引擎**，负责：
 
 **首期支持格式**：PDF / DOCX / DOC / TXT / Markdown / HTML / CSV
 
-**扩展支持**：XLSX / PPTX / 图片 OCR / 扫描版 PDF OCR
+**扩展支持**：XLSX / PPTX / 图片 OCR（P1）/ 扫描版 PDF OCR（**P1**）
+
+> ⚠️ **2026-12-14 OCR 优先级统一**：OCR 明确列为 **P1**，P0 仅支持**可提取文本的 PDF**。
+
+| 能力 | 优先级 | 说明 |
+|---|---|---|
+| 普通文本 PDF | **P0** | 能直接提取文本 |
+| 扫描版 PDF **上传** | P0 | 允许上传和保存原文件 |
+| 扫描版 PDF **OCR 解析** | **P1** | OCR 未启用时，明确提示「不支持解析该文档」 |
+| 图片 OCR | P1 | 扩展解析能力 |
+| 表格结构 OCR | P2 | 后续增强 |
 
 **上传要求**：
 
@@ -309,7 +379,7 @@ Python 处理流程：
 
 可预览：切片总数、每个切片内容、切片长度、重叠区域、来源文档、原文位置、元数据、切片配置。
 
-**预览结果不能自动写入生产索引。**---
+**预览结果不能自动写入 Active Generation。**---
 
 ## 9. Embedding 与向量索引
 
@@ -325,13 +395,15 @@ Python 处理流程：
 
 **Python 负责**：获取待向量化 Chunk → 调用授权的 Embedding 模型版本 → 获取向量 → 校验向量维度和有效性 → 写入目标索引 → 记录处理事实和结果。
 
-**Java 负责**：Embedding 模型版本授权、知识库配置、处理任务管理、索引版本状态、处理结果汇总。
+**Java 负责**：Embedding 模型版本授权、知识库配置、处理任务管理、Generation 状态、处理结果汇总。
 
-### 9.3 索引版本
+### 9.3 Generation（数据代次）
 
-必须记录：Index Version ID、Knowledge Base ID、Document Version 范围、Chunking Config Hash、Embedding Model Version、Embedding Config Hash、向量维度、索引构建状态、创建时间、完成时间、构建统计。
+> **术语说明**：原「Index Version」已统一为 **Generation**（2026-12-14）。Generation 不是简单的索引文件版本号，而是具有明确构建配置、文档范围、Embedding 版本、构建状态和发布关系的一代知识数据。
 
-### 9.4 索引状态
+必须记录：Generation ID、Knowledge Base ID、Document Version 范围、Chunking Config Hash、Embedding Model Version、Embedding Config Hash、向量维度、构建状态、创建时间、完成时间、构建统计。
+
+### 9.4 Generation 状态
 
 | 状态 | 说明 |
 |---|---|
@@ -339,27 +411,27 @@ Python 处理流程：
 | `BUILDING` | 构建中 |
 | `VALIDATING` | 构建后校验 |
 | `READY` | 构建成功，可供发布 |
-| `ACTIVE` | 当前生产索引 |
+| `ACTIVE` | 当前 Active Generation |
 | `FAILED` | 构建失败 |
 | `RETIRED` | 已退出生产 |
 | `DELETING` | 清理中 |
 | `DELETED` | 清理完成 |
 
-### 9.5 索引切换
+### 9.5 Generation 切换
 
 **必须满足**：
 
-1. 新索引构建成功。
+1. 新 Generation 构建成功。
 2. 向量维度符合要求。
 3. 文档覆盖范围符合预期。
-4. 索引数据完整性检查通过。
+4. 数据完整性检查通过。
 5. **权限过滤能力可用。**
 6. 检索冒烟测试通过。
-7. 用户具备发布权限。
+7. 用户具备 `generation:publish` 权限。
 
-切换应采用明确的**生产索引指针**或等效机制。
+切换应采用明确的 **Active Generation 指针**（对应数据字典 `active_generation_id`）或等效机制。
 
-**不能因为新索引构建开始就提前将生产流量切换过去。** 旧索引保留期限由生命周期策略决定。
+**不能因为新 Generation 构建开始就提前将生产流量切换过去。** 旧 Generation 保留期限由生命周期策略决定。
 
 ---
 
@@ -372,7 +444,7 @@ Python 处理流程：
 
 ### 10.2 检索参数
 
-查询文本、Knowledge Base ID、Top K、相似度阈值、元数据过滤条件、检索策略、指定索引版本（仅测试或授权场景）、Rerank 配置。
+查询文本、Knowledge Base ID、Top K、相似度阈值、元数据过滤条件、检索策略、指定 Generation（仅测试或授权场景）、Rerank 配置。
 
 **参数必须经过范围和权限校验。**
 
@@ -401,7 +473,7 @@ Python 处理流程：
 
 ### 10.5 检索缓存
 
-缓存 Key 必须包含足以区分以下维度的信息：租户、知识库、索引版本、检索配置、用户或授权范围、查询内容或其安全 Hash。
+缓存 Key 必须包含足以区分以下维度的信息：租户、知识库、Generation、检索配置、用户或授权范围、查询内容或其安全 Hash。
 
 **权限变化、文档撤权、知识库停用和删除必须使相关缓存失效或在读取时重新校验。**
 
@@ -512,11 +584,11 @@ Java 维护业务任务状态，Python 维护实际执行事实。需要区分�
 
 ### 15.1 知识库列表
 
-展示：名称、类型、文档数量、当前索引版本、状态、创建人、创建时间、更新时间。支持搜索、筛选、分页和状态管理。
+展示：名称、类型、文档数量、Active Generation、状态、创建人、创建时间、更新时间。支持搜索、筛选、分页和状态管理。
 
 ### 15.2 知识库详情
 
-包含：基本信息、文档列表、处理任务、索引版本、检索配置、Embedding 配置、成员权限、操作审计。
+包含：基本信息、文档列表、处理任务、Generation、检索配置、Embedding 配置、成员权限、操作审计。
 
 ### 15.3 文档管理
 
@@ -524,7 +596,7 @@ Java 维护业务任务状态，Python 维护实际执行事实。需要区分�
 
 ### 15.4 索引管理
 
-支持：创建索引构建任务、查看构建进度、查看构建错误、查看索引版本、执行索引验证、发布索引、回滚到允许使用的历史索引版本、清理旧索引。
+支持：创建索引构建任务、查看构建进度、查看构建错误、查看 Generation、执行构建校验、发布 Generation、回滚到允许使用的历史 Generation、清理旧 Generation。
 
 ### 15.5 检索测试工作台
 
@@ -556,11 +628,11 @@ Java 维护业务任务状态，Python 维护实际执行事实。需要区分�
 
 ### P0：首期必须实现
 
-知识库创建/修改/停用、租户隔离、知识库和文档权限、PDF/DOCX/TXT/Markdown/HTML 基础解析、文档版本管理、固定长度和递归切片、Embedding 模型版本绑定、向量索引构建、索引发布和生产版本切换、向量检索、**检索 ACL 前置过滤**、文档删除和清理流程、任务状态/失败处理/幂等、检索测试工作台、基础审计和可观测性。
+知识库创建/修改/停用、租户隔离、知识库和文档权限、PDF/DOCX/TXT/Markdown/HTML 基础解析、文档版本管理、固定长度和递归切片、Embedding 模型版本绑定、Generation 构建、Generation 发布和 Active Generation 切换、向量检索、**检索 ACL 前置过滤**、文档删除和清理流程、任务状态/失败处理/幂等、检索测试工作台、基础审计和可观测性。
 
 ### P1：增强能力
 
-OCR、CSV/XLSX/PPTX 解析、关键词检索、混合检索、Rerank、语义切片、多知识库联合检索、高级元数据过滤、自动索引切换策略、更细粒度的文档授权。
+OCR、CSV/XLSX/PPTX 解析、关键词检索、混合检索、Rerank、语义切片、多知识库联合检索、高级元数据过滤、自动 Generation 切换策略、更细粒度的文档授权。
 
 ### P2：后续扩展
 
@@ -586,7 +658,7 @@ OCR、CSV/XLSX/PPTX 解析、关键词检索、混合检索、Rerank、语义切
 | AC-12 | 文档进入 DELETING 后立即禁止访问；清理全部必要数据后才进入 DELETED |
 | AC-13 | 不同租户不能通过任何业务接口、检索接口或缓存访问彼此数据 |
 | AC-14 | 文档中的恶意指令不能提升用户权限或直接触发未经授权的工具调用 |
-| AC-15 | 新索引构建失败时，**现有生产索引保持可用，不发生未经授权的自动切换** |
+| AC-15 | 新 Generation 构建失败时，**现有 Active Generation 保持可用，不发生未经授权的自动切换** |
 
 ---
 
@@ -620,11 +692,11 @@ OCR、CSV/XLSX/PPTX 解析、关键词检索、混合检索、Rerank、语义切
 | PRD04-024 | Embedding 模型版本绑定 | P0 |
 | PRD04-025 | Embedding 向量生成 | P0 |
 | PRD04-026 | 向量维度校验 | P0 |
-| PRD04-027 | 索引版本管理 | P0 |
+| PRD04-027 | Generation 管理 | P0 |
 | PRD04-028 | 索引构建 | P0 |
 | PRD04-029 | 索引构建验证 | P0 |
-| PRD04-030 | 索引发布 | P0 |
-| PRD04-031 | 索引切换 | P0 |
+| PRD04-030 | Generation 发布 | P0 |
+| PRD04-031 | Generation 切换 | P0 |
 | PRD04-032 | 向量检索 | P0 |
 | PRD04-033 | Top K 配置 | P0 |
 | PRD04-034 | 相似度阈值 | P0 |
@@ -665,10 +737,10 @@ OCR、CSV/XLSX/PPTX 解析、关键词检索、混合检索、Rerank、语义切
 |---|---|---|
 | 1 | 首期最大文件大小及单批上传数量 | 待定 |
 | 2 | 文档版本默认保留期限 | 待定（见 PRD-01 数据生命周期） |
-| 3 | 是否允许同一文档同时属于多个知识库 | **当前模型为「文档属于单一 KB」**（`ai_document.kb_id`），多 KB 需新设计 |
+| 3 | ~~是否允许同一文档同时属于多个知识库~~ | ✅ **已裁定 P0 单 KB**（见 §3.2）；多 KB 共享需独立评审 |
 | 4 | 文档更新后是否默认自动构建新索引 | 建议「手动确认后切换」（§6.3） |
 | 5 | 旧索引默认保留数量和回滚窗口 | 待定 |
-| 6 | 首期是否支持 OCR | 原文列 P1，但 §6.1「扩展支持」含 OCR —— **两处需统一** |
+| 6 | 首期是否支持 OCR | ✅ **已裁定：OCR 为 P1**，P0 仅支持可提取文本的 PDF（见 §6.1） |
 | 7 | 向量数据库具体选型及多租户隔离方式 | 已定 pgvector（ADR-203），隔离方式待细化 |
 | 8 | 是否允许跨知识库联合检索 | 列 P1 |
 | 9 | 用户自定义元数据字段数量及过滤限制 | 待定 |
@@ -676,7 +748,7 @@ OCR、CSV/XLSX/PPTX 解析、关键词检索、混合检索、Rerank、语义切
 | 11 | 文档删除在备份中的最终清理周期 | 待定 |
 | 12 | 是否需要文档来源连接器（对象存储/企业网盘/网页抓取） | 未规划，建议 P2 |
 
-> **第 6 项是一处内部不一致**：§6.1 把「扫描版 PDF OCR」列入「扩展支持」，§17 的 P1 清单也含「OCR」，但 §7.2 的「首期至少支持」不含 OCR。三处表述指向同一问题但层级不同，需明确「OCR 是 P1 还是 P0」。
+> ~~**第 6 项是一处内部不一致**~~：**已解决**（2026-12-14）——OCR 统一为 P1，§6.1 / §7.2 / §17 三处已对齐，且补充了「OCR 未启用时明确提示不支持解析」的验收行为。
 
 ---
 
@@ -714,19 +786,23 @@ OCR、CSV/XLSX/PPTX 解析、关键词检索、混合检索、Rerank、语义切
 | 检索必须 tenant/ACL/有效 generation/document version **前置**过滤 | 数据字典 §4、ADR-203 §6.6、PRD §7 | ✅ §10.4 一致，且明确「事后过滤不算完整方案」 |
 | 删除先撤权，Python 异步清理后 ACK | PRD §7、ADR-203 §8.4 | ✅ §6.4 一致（10 步流程） |
 | 不同 profile 维度不混索引 | 数据字典 §3、ADR-203 §6.4 | ✅ §9.1 一致 |
-| 新 generation 构建 READY 后 Java 控制面激活 | 职责边界 §5 | ✅ §9.5「生产索引指针」一致 |
+| 新 generation 构建 READY 后 Java 控制面激活 | 职责边界 §5 | ✅ §9.5「Active Generation 指针」一致 |
 | 引用只能来自本次 evidence map | PRD §7 | ✅ §10.3 一致（本 PRD 未展开引用，属 PRD-05） |
 | Python 不拥有配置与发布决定权 | 职责边界 §1 | ✅ §2.2 一致 |
 
 **结论**：PRD-04 与既有架构**无冲突**，且 `acl_projection` 字段已为 ACL 前置过滤提供了数据基础。
 
-### 22.3 需要注意的 3 处差异
+### 22.3 已完成的差异收敛（2026-12-14 修订后）
 
-| # | 项 | 既有文档 | PRD-04 | 建议 |
-|---|---|---|---|---|
-| 1 | **术语「Index Version」vs「generation」** | 数据字典、职责边界、ADR-203 统一用 **generation** | 本文用 **Index Version** | 需统一。建议以数据字典 `generation` 为准，PRD-04 加注「Index Version ≡ generation」 |
-| 2 | 文档归属 | `ai_document.kb_id` 单值 | §20-3 提问「是否允许多 KB」 | 当前模型为单 KB，若要多 KB 需改表 |
-| 3 | OCR 优先级 | 本文 §6.1 扩展支持 / §7.2 首期不含 / §17 P1 | 三处不一致 | 需统一为 P1 |
+| # | 项 | 原差异 | 处理 |
+|---|---|---|---|
+| 1 | **术语「Index Version」vs「generation」** | 本文用 Index Version，数据字典等用 generation | ✅ **已统一为 Generation**（全文替换，含概念表/§9.3/§9.5/§10.5/§15/§17/§19/AC-15） |
+| 2 | 文档归属 | `ai_document.kb_id` 单值，本文曾作开放决策 | ✅ **已裁定 P0 单 KB**（新增 §3.2 约束） |
+| 3 | OCR 优先级 | 三处表述不一致 | ✅ **已统一为 P1**（§6.1 补优先级表） |
+| 4 | **权限动作命名** | 15 个 `KB_*`/`DOC_*`/`INDEX_*`/`RETRIEVAL_*` | ✅ **已迁移到 `AUTH-SPEC-001`**（§4.1 附逐项映射，`INDEX_MANAGE` 拆为 5 个动作） |
+
+> **术语对照**：`Index Version` = `Generation` = 数据字典的 `generation_id` / `active_generation_id`。
+> 相关概念：Generation Build（构建过程）/ Generation Switch（代次切换）/ Generation Rollback（代次回滚）。
 
 ### 22.4 与 PRD-03 的接口
 
@@ -752,3 +828,4 @@ OCR、CSV/XLSX/PPTX 解析、关键词检索、混合检索、Rerank、语义切
 | 版本 | 日期 | 变更 |
 |---|---|---|
 | V1.0 | 2026-12-14 | 建立；60 条需求（P0 48 / P1 10 / P2 2）、15 条 AC、12 项待评审；新增 §22 与数据字典核对（9 项对应、3 项差异） |
+| V1.1 | 2026-12-14 | 按用户裁定与 AUTH-SPEC-001 修订：①全文 Index Version → Generation（14 处替换）；②新增 §3.2 单 KB 约束（P0）；③OCR 统一 P1 并补优先级表；④15 个 KB_*/DOC_*/INDEX_*/RETRIEVAL_* 迁移到 resource:action 并附逐项映射（INDEX_MANAGE 拆为 5 个动作）；§20 待评审项 3、6 标记已裁定 |
