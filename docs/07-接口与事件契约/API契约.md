@@ -103,3 +103,45 @@ ExecuteRun、CancelRun、ResumeRun、ProcessDocument、DeleteDocument、Activate
 ## 8. 生成与兼容
 
 Java Springdoc与Python FastAPI各产OpenAPI，共享Error/SSE/manifest Schema真源后生成前端TS；Python内部契约不让浏览器随意调用。共享正负fixtures覆盖版本/审批/幂等/UNKNOWN/租户/事件乱序。接口改动先登记schemaVersion/ADR并迁移消费者，不用文档替换自动修改原型源码。
+## 9. 错误码字典（身份 / 审批 / 执行）
+
+统一结构：`{error:{code,message,details},traceId}`。以下为语义定义，具体常量的唯一真源待契约代码落库后生成；此处只固定**分类与含义**，避免各模块自造近似字符串。
+
+### 身份与授权（ADR-206）
+
+| code | HTTP | 含义 | 客户端处置 |
+|---|---|---|---|
+| `UNAUTHORIZED` | 401 | 缺少有效凭证或用户身份校验失败 | 重新登录 |
+| `SERVICE_IDENTITY_REJECTED` | 403 | mTLS 服务身份不在白名单/证书无效 | 不可重试，运维排障 |
+| `DELEGATION_INVALID` | 403 | 签名/issuer/audience/scope 校验失败 | 不可重试 |
+| `DELEGATION_EXPIRED` | 403 | 已过 `exp`（含时钟偏差）；不得当作可重试 | 重新申请授权 |
+| `DELEGATION_SCOPE_EXCEEDED` | 403 | 请求操作超出 delegation 允许范围 | 不可重试 |
+| `ACCESS_DENIED` | 403 | 用户当前权限不足 | 不可重试 |
+| `ACCESS_REVOKED` | 403 | 执行期间权限被撤销 | 停止后续输出 |
+
+### 审批（ADR-207）
+
+| code | HTTP | 含义 |
+|---|---|---|
+| `APPROVAL_NOT_FOUND` | 404 | 审批不存在或调用方无权查看 |
+| `APPROVAL_STATE_INVALID` | 409 | 当前状态不允许该操作（如对 `REJECTED` 再次批准） |
+| `APPROVAL_EXPIRED` | 409 | 已过期，不可消费，需重新申请 |
+| `APPROVAL_REVOKED` | 409 | 已撤销，不可消费 |
+| `APPROVAL_ALREADY_CONSUMED` | 409 | 一次性审批已被消费；不同幂等键再次消费被拒 |
+| `APPROVAL_BINDING_MISMATCH` | 409 | `tenantId`/`resourceId`/`runId`/`manifestHash`/`payloadHash`/action 任一不符 |
+| `APPROVAL_NOT_PERMITTED` | 403 | 审批人无对应审批权限（含自审批被禁止的场景） |
+| `APPROVAL_DECISION_DUPLICATED` | 409 | 重复决策同一审批 |
+
+幂等语义：相同 `Idempotency-Key` 重复请求返回**原消费结果**（成功仍是 200/原 body），不返回 `APPROVAL_ALREADY_CONSUMED`。该错误码只用于**不同**幂等键的二次消费。
+
+### 执行与外部副作用
+
+| code | HTTP | 含义 |
+|---|---|---|
+| `RUN_BUDGET_EXCEEDED` | 429 | 轮次/工具次数/Token/deadline 超限 |
+| `TOOL_RESULT_UNKNOWN` | 202 | 已发出但结果无法确认，进入核验（非错误终态） |
+| `TOOL_SCHEMA_INVALID` | 422 | 工具入参或出参不符合 Schema |
+| `UPSTREAM_UNAVAILABLE` | 503 | 依赖服务/供应商不可用 |
+| `UPSTREAM_TIMEOUT` | 504 | 依赖调用超时 |
+
+`TOOL_RESULT_UNKNOWN` 用 202 而不是 5xx，是为了明确表达「状态未知、需核验」而非「失败可重试」；客户端不得据此自动重发写操作。

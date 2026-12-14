@@ -30,7 +30,11 @@ ModelGateway解析原生tool call，增量arguments累积为完整JSON，经Tool
 
 WRITE需稳定logicalCallId+业务幂等key、argsHash、外部结果查询；没有契约不得自动执行。先登记intent再发请求，超时不知是否成功→UNKNOWN→WAITING，不能把异常改FAILED后重放。
 
-APPROVAL_REQUIRED由Java签发票据、一次性CAS消费，绑定tenant/user/run/toolVersion/action/argsHash/expiry。LangGraphresume只可带已验证消费回执，非空token/模型“同意”不够。消费后宕机复用原logicalCall结果，不重新扣款/外发。
+APPROVAL_REQUIRED 由 Java 保存七态权威状态机（`PENDING/APPROVED/REJECTED/EXPIRED/REVOKED/CONSUMED/CANCELLED`），一次性消费走 `platform_db` 原子 CAS，绑定 tenant/user/run/toolVersion/action/`manifestHash`/`payloadHash`/expiry 并校验审批人权限。详见 [ADR-207](../02-系统架构/ADR/ADR-207-Approval审批状态机与一次性消费设计.md)。
+
+LangGraph resume 只可携带已验证的消费回执；非空 token、「模型同意」、Checkpoint 中的 `approval_status` 都不构成审批证据。消费后宕机复用原 logicalCall 结果，不重新扣款/外发；消费成功但外部结果未知时进入核验，不再次消费也不盲目重发。
+
+READ 工具的调用同样需要有效 delegation 与实时授权，工具目录不等于授权清单。
 
 HTTP/MCP/只读SQL适配器都受出口白名单、TLS、DNS/重定向/响应大小、超时、参数白名单约束；禁止任意SQL/Shell/代码沙箱。MCP发现工具需Java审核版本，不动态扩大本地权限。
 

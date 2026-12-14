@@ -51,7 +51,15 @@ Outbox PENDING/SENDING/SENT/DEAD，relay lease到期可抢占；inbox用于重�
 
 ## 5. 恢复、重跑、审批
 
-已SUCCESS节点复用结果，未完成纯节点按预算新attempt；Tool使用原logicalCall/业务key，不确定结果UNKNOWN使实例WAITING。审批等待调用Java真实票据消费，不把interrupt本身当批准。
+已SUCCESS节点复用结果，未完成纯节点按预算新attempt；Tool使用原logicalCall/业务key，不确定结果UNKNOWN使实例WAITING。
+
+审批节点的权威状态在 Java（ADR-207）：Python 提交审批申请 → 保存 checkpoint → 停止推进，Java 审批人决策后 Python **必须成功消费**才可恢复。`interrupt` 本身不是批准，Checkpoint 里的审批状态也不是证据。
+
+审批相关不可逾越的边界：
+
+- 审批已消费但外部写结果未知 → 进入核验，不再次消费、不盲目重发。
+- 审批已消费但 Worker 崩溃 → Approval 不回滚为 `APPROVED`，凭消费记录与执行幂等键判定。
+- 审批过期或撤销后，历史 Checkpoint 不能用于绕过检查恢复执行，须重新申请。
 
 恢复原run沿checkpoint，整体重跑产生新run，含写Tool的业务key/再授权须明确，首版禁止盲重跑。Java取消/恢复/裁决都是经过授权的控制意图；Python负责执行事实并回报，乱序投影按eventSeq忽略旧状态。
 

@@ -40,12 +40,26 @@ Java不得实现另一套LLM/Agent/RAG以“备用”；Python不得独立发布
 
 MQ是双向的受控命令/结果通道，不再是旧版单向商品同步。
 
+### 3.1 身份与审批的唯一归属
+
+| 机制 | 唯一权威 | 不可替代 | 设计真源 |
+|---|---|---|---|
+| 服务身份 | 证书体系（mTLS） | 不能代替用户授权 | ADR-206 |
+| Delegation | **仅 Java 可签发** | 不能代替审批；不能扩大用户权限 | ADR-206 |
+| Approval | **仅 Java 保存状态机** | 决策≠消费，消费≠执行成功 | ADR-207 |
+| Manifest | Java 冻结版本 | 不等于授权凭据 | ADR-205（**未建档**，见下） |
+
+Python 不得签发 delegation、不得自行修改 Approval 状态、不得以本地 Checkpoint 的 `approval_status` 作为审批证据。Java 不得代替 Python 判定执行终态。
+
+**已知文档缺口**：ADR-205（Manifest/版本发布/Hash 与校验回执协议）被 ADR-201/202/203/206/207 与需求追踪矩阵 TR-004/008/012/017 引用，但独立记录尚未建档。当前 Manifest 语义暂以本文 §3.1 与《系统架构设计》§3 的摘要为准；建档时须回写此处并解除「未建档」标记。同类缺口还有 ADR-204、ADR-208～ADR-213。
+
 ## 4. 状态与副作用
 
 - Java `platform_task` 状态是执行投影加控制意图，不作为第二执行状态机。拒绝、未接收、排队可记；接收后的执行终态由Python事件/核验决定。
 - 取消是cancelRequested，Python确认CANCELED前不能显示已取消；超deadline由执行层终止/核验，不靠Java切终态掩盖仍运行。
 - 复用已SUCCESS工具结果；UNKNOWN请求外部结果查询或经Java核验审批，不能从头重跑Agent/Workflow。
-- 高风险审批由Java保存与CAS一次消费；LangGraph interrupt只代表等待，不代表批准。
+- 高风险审批由Java保存七态状态机（PENDING/APPROVED/REJECTED/EXPIRED/REVOKED/CONSUMED/CANCELLED），一次性消费走数据库原子CAS；LangGraph interrupt只代表等待，不代表批准，Checkpoint 不是审批证据。
+- 审批消费成功但 Worker 崩溃时，Approval 不回滚为 APPROVED，凭消费记录与执行幂等键判定；外部写结果未知时不重复消费、不盲目重发。
 
 ## 5. 元数据生命周期
 
@@ -55,6 +69,6 @@ Java文档DELETING立即阻止授权/检索可见集合；Python异步清向量/
 
 ## 6. 禁止项
 
-禁止跨库读写、裸role/Header授权、任意秘密下载、客户端造审批token、模型修改URL/Key/预算、前端直接访问Python内网入口、共享执行table、无证明自动重试外部写、用SQLAlchemy create_all当正式迁移。
+禁止跨库读写、裸role/Header授权、任意秘密下载、客户端造审批token、Python签发delegation、模型修改URL/Key/预算、前端直接访问Python内网入口、共享执行table、无证明自动重试外部写、以Checkpoint替代审批权威、把已消费Approval回滚为APPROVED、用SQLAlchemy create_all当正式迁移。
 
 当前原型并未达到这些约束；具体缺口唯一登记在 [现状与迁移](现状与迁移.md)，不以旧单测数量证明生产安全。
