@@ -112,6 +112,21 @@
 
 ### 3.2 待裁定的三种 P0 方案
 
+> ## ✅ 已裁定（2026-12-14）：采用方案 A —— P0 支持 11 型
+>
+> **裁定来源**：用户决策；记录于 `00-项目治理/DEC-TECH-001` §一。
+>
+> **11 型**：`START` / `END` / `LLM` / `RAG` / `TOOL` / `CONDITION` / `AGENT` / `PARALLEL` / `MERGE` / `HUMAN_APPROVAL` / `TRANSFORM`
+>
+> **必须同步**：`总 PRD §4` L50「六型」、`Workflow与异步任务设计.md` L9、`ADR-211` 均需更新为 11 型。
+>
+> **必须补齐**：新增 5 型各自的「协议 + 预算」（`AGENT` 调用协议 / `PARALLEL` fan-out / `MERGE` 汇合 / `HUMAN_APPROVAL` 与 ADR-207 一次性消费绑定 / `TRANSFORM` 映射）。
+> ⚠️ **`HUMAN_APPROVAL` 风险最高**：它是会阻塞的持久化等待态，未完成协议前高风险 Tool 在 Workflow 内仍须禁用。
+>
+> **待确认**：设计文档 L11 已含「变量 literal/ref、JSON Schema、支配关系」，若变量引用足以跨节点传值，则 `TRANSFORM` 可能冗余（实际 10 型）。
+>
+> `DEC-WF-002` 可关闭。
+
 | 方案 | P0 节点范围 | 优点 | 风险 |
 |---|---|---|---|
 | **A（本 PRD 原定）** | 11 型（含 AGENT/PARALLEL/MERGE/APPROVAL/TRANSFORM） | 功能完整，一步到位 | 首版工作量最大；AGENT 节点依赖 PRD-06 稳定 |
@@ -550,7 +565,7 @@ Workflow Execution / Node Execution / Node Execution Attempt / Workflow Runtime 
 | 编号 | 决策主题 | 状态 | 备注 |
 |---|---|---|---|
 | `DEC-WF-001` | Workflow 图定义的规范格式 | `OPEN` | 数据字典已有 `definition_json` + `ui_metadata_json` 分列，方向已定 |
-| `DEC-WF-002` | **首版节点类型最终范围** | **`OPEN`（关键）** | **见 §3.2 三方案，建议 C（9 型）** |
+| `DEC-WF-002` | **首版节点类型最终范围** | **`CLOSED`（2026-12-14 裁定）** | **采用方案 A：11 型 P0**（见 §3.2） |
 | `DEC-WF-003` | 条件表达式语言和安全沙箱 | `OPEN` | 需与 PRD-06 预算控制对齐 |
 | `DEC-WF-004` | 节点输入输出 Schema 统一规范 | `OPEN` | |
 | `DEC-WF-005` | 并行节点汇合策略 | `OPEN` | 若并行推 P1 则随之后延 |
