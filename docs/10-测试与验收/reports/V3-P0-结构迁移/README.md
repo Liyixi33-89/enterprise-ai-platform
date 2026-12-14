@@ -333,4 +333,62 @@ ER 图同步补 `ai_approval → ai_approval_decision`（1:N）与 `ai_approval 
 
 - ADR-204、205、208～213 独立记录未建（缺口已登记，不再静默）。
 - 上述所有 §7 安全验收、§4.1 测试专项、§3.1 部署轮换流程**均未执行**，只是写入了待验证清单。
-- 错误码字典仅固定分类语义，常量与 OpenAPI 枚举未生成。
+- 错误码字典仅固定分类语义，常量与 OpenAPI 枚举未生成。## 16. ADR-208 建档入库（2026-12-14）
+
+| 项目 | 内容 |
+|---|---|
+| 来源 | 用户消息正文 |
+| 目标 | `docs/02-系统架构/ADR/ADR-208-PlatformTask与Outbox可靠消息投递设计.md` |
+| 处理 | 按原正文建档；状态图/流程图转代码块；**技术内容未增删** |
+| 结果 | 28,264 B / 19 章 / 14 个代码围栏（偶数配对） |
+
+### 16.1 建档时修正的结构破损
+
+2 处章节标题被拼接到上一行行尾：第 6 章（Outbox 架构）、第 14 章（数据模型职责建议）。已修复。
+
+### 16.2 关键核实：ADR-208 的既有依据在本仓库不存在
+
+ADR-208 通篇以「原 DB-04 §10.5 已定义 `evt_outbox_event`」为前提，并把它列为核心保留项。核实现状：
+
+| 本文所述 | 本仓库实际 |
+|---|---|
+| `docs/06-数据库设计/DB-04`，含 §10.5 | **不存在**。该目录仅有《数据字典》《ER图》 |
+| Python Outbox：`evt_outbox_event` | `engine_outbox`（数据字典 §3） |
+| Python Inbox：`engine_inbox_message`，UK `(consumer_name, message_id)` | `engine_inbox`，UK `tenant,command,producer` |
+| Java Outbox：`platform_outbox_event` | `platform_outbox` |
+| Java Inbox：`platform_inbox_message` | `platform_inbox`，UK `tenant,event,producer` |
+| `platform_task_attempt` | **不存在** |
+
+处理方式：
+
+- **不修改表名**。ADR-208 的核心约束是「保留既有 Python Outbox，不重新发明」，若擅自把 `engine_outbox` 改名为 `evt_outbox_event`，反而违背该约束本身。
+- 新增 §19.2 把 8 项差异逐条列表，并映射到对应 `BLOCK-ADR208-*` 编号作为关闭条件。
+- 明确要求：DDL/契约冻结时二者必须收敛为一套，**不允许长期并存两套命名**。
+
+这是「文档基线缺失」而不是「命名笔误」，所以按缺口登记而非直接改齐。
+
+### 16.3 另一处冲突：消息 Envelope 与消息类型
+
+| 项目 | ADR-208 §8.2 / §15 | 《API契约》§7 |
+|---|---|---|
+| Envelope | `message_id/event_id/message_type/schema_version/aggregate_version/correlation_id/causation_id/trace_id` | `schemaVersion/eventId/commandId?/producer/type/tenantId/runId?/aggregateVersion/manifestHash/occurredAt/traceparent/payloadRef` |
+| 命令 | `ExecutionStartCommand` 等 3 种 | `ExecuteRun/CancelRun/ResumeRun/...` 7 种 |
+| 事件 | `Execution*Event` 7 种 | `RunStatusChanged/UsageMeasured/...` 5 种 |
+
+两套并存会导致生产者与消费者实现各自照文档做、互不兼容。已在 ADR 内标注需合并（`BLOCK-ADR208-008`），本轮**未擅自统一**——因为 ADR-208 的类型族更细（区分 Created/Started/Succeeded 等），而现有契约更贴合 Run 粒度，合并方向应由契约评审决定，不是建档时单方面裁定。
+
+### 16.4 状态登记
+
+`CONFIRMED`（架构原则）/ `DRAFT` / `NOT_VERIFIED` / `NOT_ACCEPTED` / `OPEN`，未升级。§19 的 15 条 `BLOCK-ADR208-*` 为文档自带临时编号，未并入 `BLOCK-V3`。
+
+### 16.5 验证
+
+文档门禁：44 份 Markdown，链接/JSON/ER/本库 ref/模块依赖/任务编号与 `docs/` 路径存在性全部通过；检查器 8 项自测通过；退出码 0。
+
+### 16.6 未完成
+
+- ADR-204、205、209～213 独立记录未建。
+- §18 的 15 条验收（AT-208-001..015）全部未执行。
+- §19 的 15 条 BLOCK 全部 OPEN，无责任人、无关闭日期。
+- §19.2 的 8 项命名差异未收敛（需契约/DDL 评审）。
+- DB-04 文档本身仍需补齐或正式声明废止——目前 ADR-208 引用了一个本仓库不存在的文档。
