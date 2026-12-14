@@ -481,7 +481,7 @@ platform-module/
 | Tool | `ai_tool_config`、`ai_tool_version`、`ai_approval` |
 | Workflow | `ai_workflow_config`、`ai_workflow_version` |
 | Conversation | `ai_conversation` |
-| **Task** | `platform_task`、`platform_outbox`、`platform_inbox` |
+| **Task** | `platform_task` |`r`n| **`platform-outbox`（基础设施，非业务模块）** | `platform_outbox` — **唯一写方**；各业务模块经 `OutboxPort` 写入（见 ARCH-005 §2.1） |`r`n| **`platform-inbox`（基础设施，非业务模块）** | `platform_inbox` — **唯一写方**；各业务模块经 `InboxPort` 写入 |
 | Evaluation | `ai_evaluation_dataset`、`ai_evaluation_job` |
 | Billing | `ai_usage_record` |
 | Audit | `ai_audit_log` |
@@ -490,7 +490,7 @@ platform-module/
 **说明**：
 
 1. 表名是**现有数据字典中的设计对象**，不代表完整 DDL 已完成。
-2. ⚠️ **Outbox / Inbox 的归属需进一步明确**（见 §24.2）：当前 `platform_outbox`/`platform_inbox` 列为 Task 模块所有，但 **Audit、Billing、Approval 等模块也可能需要写 Outbox**。
+2. ✅ **Outbox / Inbox 归属已裁定**（`ARCH-005` §2.1）：**物理表由 `platform-outbox` / `platform-inbox` 基础设施组件维护，不归任何业务模块**；各业务模块经 `OutboxPort` / `InboxPort` 写入，不直接操作表。理由：Audit / Billing / Approval 也需发事件，若表归 Task，其他模块要么绕道（违反模块边界）、要么直写 Task 的表（违反表所有权）。
 3. 具体外键、复合唯一键、索引和字段以**数据库设计文档**为准。
 4. Python 数据表不属于 Java 模块。
 
@@ -1002,19 +1002,22 @@ Python 不可用 / MQ 不可用 / Relay 宕机 / 重复消息 / 消息乱序 / �
 
 > **登记为 `DEP-PRD-108`。** 若确需改为 9 态精简版，须同步修订 `ADR-208 §5.1` 与 `SPEC-STATE-001` 第 2 项，不能只在 ARCH-002 单方面改。
 
-### 24.2 ⚠️ Outbox / Inbox 归属未明确
+### 24.2 ✅ Outbox / Inbox 归属已裁定（`ARCH-005` §2.1）
 
-**用户稿 §7.2** 将 `platform_outbox`/`platform_inbox` 列为 **Task 模块**所有。
+**原问题**：用户稿 §7.2 将 `platform_outbox`/`platform_inbox` 列为 **Task 模块**所有，但 `Audit`、`Billing`、`Approval` 等模块也需写 Outbox。若只有 Task 能写，其他模块要么绕道（违反模块边界），要么直接操作 Task 的表（违反表所有权）。
 
-**问题**：`Audit`、`Billing`、`Approval` 等模块也可能需要写 Outbox 事件。若只有 Task 能写，其他模块要么绕道（违反模块边界），要么直接操作 Task 的表（违反表所有权）。
+**裁定（`ARCH-005` §2.1，2026-12-14）**：采用**方案 A**。
 
-**用户稿 §24 也自认这是待落实项**：「Outbox / Inbox 的统一基础设施归属，避免多个模块直接写同一套表。」
+| 层 | 归属 |
+|---|---|
+| **物理表** | `platform_outbox` / `platform_inbox` 在 `platform_db`，由 **`platform-outbox` / `platform-inbox` 基础设施组件**唯一维护，**不归任何业务模块** |
+| **代码入口** | 业务模块只经 `OutboxPort` / `InboxPort` 写入，**禁止直接操作表** |
+| **事件语义** | 归属产生该事件的业务模块（`agent.published` 归 Agent，`usage.reported` 归 Billing）|
 
-**处理建议**（待 ARCH-005 定）：
-- 方案 A：Outbox 作为 `platform-common` 或独立 `platform-outbox` 基础设施组件，各模块通过 `OutboxPort` 写入，**表由基础设施拥有，不归任一业务模块**。
-- 方案 B：每模块独立 Outbox 表（`ai_agent_outbox` 等），实现简单但表数量多。
+**不采用方案 B**（每模块独立 Outbox 表）的原因：表数量膨胀 + Relay 需对每张表重复实现抢占/租约逻辑。**保留为备选**，若单表成为热点再拆分。
 
-> **本文暂按用户稿标注 Task 归属，但明确标记「待 ARCH-005 裁定」。** 登记 `DEP-PRD-109`。
+> `platform-outbox` / `platform-inbox` 是**基础设施组件**，不承载业务规则，**不进入 §6.1 业务依赖图**。
+> `DEP-PRD-109` 已闭环。
 
 ### 24.3 ⚠️ Security 与业务模块依赖方向
 
