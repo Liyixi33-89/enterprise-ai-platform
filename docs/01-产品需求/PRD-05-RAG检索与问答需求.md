@@ -3,7 +3,7 @@
 | 属性 | 内容 |
 |---|---|
 | 文档编号 | PRD-05 |
-| 版本 | V1.1-DRAFT |
+| 版本 | V1.2-DRAFT |
 | 所属项目 | Enterprise AI Agent / RAG Platform |
 | 需求领域 | Retrieval / Context Assembly / Citation / RAG QA |
 | 依赖文档 | PRD-01、PRD-02、PRD-03、PRD-04、AUTH-SPEC-001 |
@@ -587,47 +587,59 @@ Java 输出权限复查
 
 ### 9.0 接口状态总览
 
+> ⚠️ **V1.2 更新**：按 `DEC-RAG-001` 决策⑥，接口由 10 个收敛为 **6 个**（已有 2 + 新增 4）。原 8 个提案中撤销 4 个。
+
 | 接口 | 状态 |
 |---|---|
-| `POST /api/v1/knowledge-bases/{id}/search` | ✅ **已有契约**（API契约.md 第 30 行） |
-| `POST /internal/v1/retrievals` | ✅ **已有契约**（API契约.md 第 54 行） |
-| `POST /api/v1/knowledge-bases/{id}/search/test` | ⏳ **新增提案** |
-| `GET /api/v1/retrievals/{retrievalRunId}` | ⏳ **新增提案** |
-| `GET /api/v1/retrievals/{retrievalRunId}/trace` | ⏳ **新增提案** |
-| `GET /api/v1/retrievals/{retrievalRunId}/evidence` | ⏳ **新增提案** |
-| `GET /api/v1/retrievals/{retrievalRunId}/context` | ⏳ **新增提案** |
-| `GET /internal/v1/retrievals/{id}` | ⏳ **新增提案** |
-| `GET /internal/v1/retrievals/{id}/trace` | ⏳ **新增提案** |
-| `POST /internal/v1/retrievals/{id}/verify` | ⏳ **新增提案** |
+| `POST /api/v1/knowledge-bases/{id}/search`（含 `mode: "test"`） | ✅ **已有契约**（增加 mode 字段） |
+| `POST /internal/v1/retrievals` | ✅ **已有契约** |
+| `GET /api/v1/retrievals/{retrievalRunId}` | ⏳ **新增提案**（保留） |
+| `GET /api/v1/retrievals/{retrievalRunId}/trace` | ⏳ **新增提案**（分层裁剪，见下） |
+| `GET /internal/v1/retrievals/{retrievalRunId}` | ⏳ **新增提案**（含 Trace） |
+| `POST /internal/v1/retrievals/{retrievalRunId}/verify` | ⏳ **新增提案**（保留） |
+| ~~`POST /knowledge-bases/{id}/search/test`~~ | ❌ **撤销**：合并进 `/search` 的 `mode` 字段 |
+| ~~`GET /retrievals/{id}/evidence`~~ | ❌ **撤销**：合并进 `/trace`，按权限填充 |
+| ~~`GET /retrievals/{id}/context`~~ | ❌ **撤销**：合并进 `/trace`，按权限填充 |
+| ~~`GET /internal/v1/retrievals/{id}/trace`~~ | ❌ **撤销**：合并进内部详情 |
+
+### 9.0.1 `/trace` 分层裁剪响应（对应 §4.4 三层权限）
+
+> **服务端按权限决定填充哪些字段**，而非用不同接口区分——保持**单一授权检查点**。
+
+```jsonc
+{
+  "traceMetadata": { /* L1：retrieval:view_trace 即可 */ },
+  "context":       { /* L2：需 Context 访问授权，否则字段省略 */ },
+  "documents":     [ /* L3：需 document:view_content + ACL，否则仅 ID */ ]
+}
+```
+
+**禁止**：客户端用 query 参数「请求更高权限的字段」；字段填充必须由服务端根据授权结果决定。
 
 ### 9.1 公网 Java API
 
 | Method | Path | 用途 | 状态 |
 |---|---|---|---|
-| POST | `/api/v1/knowledge-bases/{kbId}/search` | 执行检索 | ✅ 已有 |
-| POST | `/api/v1/knowledge-bases/{kbId}/search/test` | 执行调试检索 | ⏳ 新增提案 |
-| GET | `/api/v1/retrievals/{retrievalRunId}` | 查询检索执行记录 | ⏳ 新增提案 |
-| GET | `/api/v1/retrievals/{retrievalRunId}/trace` | 查询检索 Trace | ⏳ 新增提案 |
-| GET | `/api/v1/retrievals/{retrievalRunId}/evidence` | 查询授权范围内的 Evidence | ⏳ 新增提案 |
-| GET | `/api/v1/retrievals/{retrievalRunId}/context` | 查询授权范围内的 Context | ⏳ 新增提案 |
+| POST | `/api/v1/knowledge-bases/{kbId}/search` | 执行检索（`mode: "execute"` / `"test"`） | ✅ 已有（加 mode） |
+| GET | `/api/v1/retrievals/{retrievalRunId}` | 查询检索执行记录（元数据） | ⏳ 新增提案 |
+| GET | `/api/v1/retrievals/{retrievalRunId}/trace` | 查询检索 Trace（**分层裁剪**） | ⏳ 新增提案 |
 
 **所有公网请求必须经过 Java。浏览器不得直接访问 Python 内部检索 API。**
 
-**新增接口约束**：
+**约束**：
 
-1. 上述 ⏳ 接口**不是当前已确认的 API**。
-2. 是否全部需要独立接口由 **API 设计阶段确认**。
-3. **Context 和原文必须通过 Java 授权代理。**
-4. 不允许前端直连 Python 内部 API。
-5. **不能因为增加调试 API 而扩大原有资源授权范围。**
+1. ⏳ 接口**不是当前已确认的 API**，需 API 契约评审。
+2. **Context 和原文必须通过 Java 授权代理。**
+3. 不允许前端直连 Python 内部 API。
+4. **不能因为增加调试 API 而扩大原有资源授权范围。**
+5. `mode: "test"` 校验 `retrieval:test`；`mode: "execute"` 校验 `retrieval:execute`。
 
 ### 9.2 Python 内部 API
 
 | Method | Path | 用途 | 状态 |
 |---|---|---|---|
 | POST | `/internal/v1/retrievals` | 执行检索 Pipeline | ✅ 已有 |
-| GET | `/internal/v1/retrievals/{retrievalRunId}` | 查询内部执行状态 | ⏳ 新增提案 |
-| GET | `/internal/v1/retrievals/{retrievalRunId}/trace` | 获取执行 Trace | ⏳ 新增提案 |
+| GET | `/internal/v1/retrievals/{retrievalRunId}` | 查询内部执行状态 + Trace | ⏳ 新增提案 |
 | POST | `/internal/v1/retrievals/{retrievalRunId}/verify` | 执行引用核验或补充核验 | ⏳ 新增提案 |
 
 Python 内部 API **必须验证 Java 签发的 Delegation**。客户端不能直接传入可信 Tenant、ACL 或授权结论。
@@ -852,7 +864,37 @@ Retrieval Record ID / Tenant ID / Knowledge Base ID / Generation ID / Retrieval 
 6. **Generation 切换不能导致单次检索混用多个 Generation。**
 7. **ACL 投影延迟不能造成越权。**
 8. **激活事件未被执行侧可靠应用和确认前，不能假定新 Generation 已可检索。**
-9. **不能因投影延迟回退到不再有效的旧授权范围。**---
+9. **不能因投影延迟回退到不再有效的旧授权范围。**
+
+### 12.4.1 投影状态机与可检索判定（`DEC-RAG-001` ⑤）
+
+**执行侧投影五态**（Python `ai_engine_db`）：
+
+| 投影状态 | 含义 | 是否可检索 |
+|---|---|---|
+| `NOT_APPLIED` | 尚未应用激活 | ❌ |
+| `APPLYING` | 应用中 | ❌ |
+| `APPLIED` | 已确认应用 | ✅（且需 Java 指针匹配） |
+| `APPLY_FAILED` | 应用失败 | ❌ |
+| `STALE` | 曾应用但已失效（被新代次取代） | ❌ |
+
+**可检索判定（两个条件必须同时成立）**：
+
+```text
+可检索(G) = (Java.active_generation_id == G) AND (Python.projection_state(G) == APPLIED)
+```
+
+**三条协议级约束**：
+
+| # | 约束 |
+|---|---|
+| A | **激活命令幂等**：同 `activation_epoch` 重复投递不重复应用 |
+| B | **乱序丢弃**：`epoch` 小于当前已知值的命令必须丢弃 |
+| C | **超时 fail-closed**：确认超时**不回退旧 Generation**，而是拒绝新检索 + 告警 |
+
+> **为什么超时不回退？** 旧 Generation 可能绑定已撤销的授权范围。回退等于「用过期授权继续服务」，比拒绝服务更危险。**宁可短暂不可用，不可越权可用。**
+
+**禁止**：不得因 `APPLY_FAILED` 自动回退到上一个 `STALE` 代次；必须人工/自动修复后重新应用。---
 
 ## 13. 测试与验收
 
@@ -975,13 +1017,13 @@ Retrieval Record ID / Tenant ID / Knowledge Base ID / Generation ID / Retrieval 
 | `DEC-RAG-012` | 多跳检索 | P2 |
 | `DEC-RAG-013` | 授权权威 | Java |
 | `DEC-RAG-014` | 执行引擎 | Python |
-| `DEC-RAG-015` | **Retrieval Profile 管理归属** | **OPEN**（未定是否 Java 独立版本化资源） |
-| `DEC-RAG-016` | **独立 Retrieval Record 的状态与保留期限** | **OPEN** |
-| `DEC-RAG-017` | **Evidence Map 是否需持久化完整映射** | **OPEN**（当前仅保证运行时映射 + `evidence_ids` 关联） |
-| `DEC-RAG-018` | **Context 是否需持久化，采用何种受控存储** | **OPEN**（当前用 `context_ref`） |
-| `DEC-RAG-019` | **Generation 激活确认与检索投影状态的精确协议** | **OPEN**（§12.4 已定原则，细协议待定） |
-| `DEC-RAG-020` | **新增调试 API 的最终接口形态** | **OPEN**（§9 已标 8 个为新增提案） |
-| `DEC-RAG-021` | **Query / Context / Evidence 的具体留存期限** | **OPEN** |
+| `DEC-RAG-015` | Retrieval Profile 管理归属 | ✅ **CONFIRMED**：KB 默认参数 + `retrieval_record.profile` 运行快照，**不建版本化实体**（`DEC-RAG-001` ①） |
+| `DEC-RAG-016` | 独立 Retrieval Record 的状态与保留期限 | ✅ **CONFIRMED**：`execution_id` 为 NULL，复用 §6.1 十一态，**不进平台通用任务状态机**（`DEC-RAG-001` ②） |
+| `DEC-RAG-017` | Evidence Map 是否持久化完整映射 | ✅ **CONFIRMED**：只存引用指针（`evidence_ids` + Citation 元数据），**不存正文副本**（`DEC-RAG-001` ③） |
+| `DEC-RAG-018` | Context 是否持久化 | ✅ **CONFIRMED**：只存 `context_ref` + `context_hash` + Token 数，**不存全文**（`DEC-RAG-001` ④） |
+| `DEC-RAG-019` | Generation 激活与投影协议 | ✅ **CONFIRMED**：投影五态（`NOT_APPLIED`/`APPLYING`/`APPLIED`/`APPLY_FAILED`/`STALE`）+ 双条件判定 + **超时 fail-closed 不回退**（`DEC-RAG-001` ⑤） |
+| `DEC-RAG-020` | 新增调试 API 最终形态 | ✅ **CONFIRMED**：8 → 4（公网 2 + 内部 2），`/search/test` 合并进 `/search`，Evidence/Context 合并进 `/trace` 分层裁剪（`DEC-RAG-001` ⑥） |
+| `DEC-RAG-021` | Query / Context / Evidence 留存期限 | ✅ **CONFIRMED**：按七级分类 + 策略驱动，**不设固定天数**；L3 Query 原文可配置不存储；审计留存不等于正文留存（`DEC-RAG-001` ⑦） |
 
 ### 15.2 待确认事项
 
@@ -1205,3 +1247,4 @@ Retrieval Record ID / Tenant ID / Knowledge Base ID / Generation ID / Retrieval 
 |---|---|---|
 | V1.0 | 2026-12-14 | 建立；104 条需求（10 个分类）、18 条 AC、16 项越权测试、13 项故障注入、12 项待确认；新增 §18 与既有文档核对（**发现测试矩阵 RAG-01/02/03 与 PRD-05 核心条款完全对应，指标数字一致**） |
 | V1.1 | 2026-12-14 | 二轮审查合并 9 项修订（`RAG-REV-001`~`009`）：①新增 §4.1 双 Profile 对照表；②新增 §4.2 Record vs Execution；③新增 §4.3 Evidence Map 运行规则；④新增 §4.4 三级权限；⑤§9 区分已有/新增 API（仅 2 个已有）；⑥新增 §10.3.1 不新增表；⑦§11.4 补 9 类留存；⑧§12.4 改 Generation 激活 10 步协议；⑨修订 13 条需求表述；新增 `DEC-RAG-015`~`021` 七项 OPEN 待决策；**104 条编号全部稳定** |
+| V1.2 | 2026-12-14 | 按 `DEC-RAG-001` 落实七项决策：`DEC-RAG-015`~`021` 全部 `OPEN` → `CONFIRMED`；API 由 10 收敛为 6（撤销 4 个，`/search/test` 并入 `mode`，Evidence/Context 并入 `/trace` 分层裁剪）；新增 §9.0.1 分层响应与 §12.4.1 投影五态；**七项决策合计新增表 = 0** |

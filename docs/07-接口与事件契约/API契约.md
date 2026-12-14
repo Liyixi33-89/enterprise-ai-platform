@@ -27,7 +27,9 @@ V2.0目标契约，未实现接口不得宣称可用。现有Python `/api/v1/ai/
 | POST / GET | /api/v1/knowledge-bases、/knowledge-bases/{id}/documents | KB元数据/ACL，multipart上传→对象隔离→202documentVersionId/taskId |
 | GET | /api/v1/documents/{id}、/content、/chunks | 状态投影；内容/chunk走Java鉴权代理原文/engine，无永久URL |
 | POST / DELETE | /api/v1/documents/{id}/reindex、/api/v1/documents/{id} | 202任务，DELETING立即撤权，完成需Python ACK |
-| POST | /api/v1/knowledge-bases/{id}/search | query/topK/filter，Java权限→Python，返回检索/evidence/timings/Context受限详情 |
+| POST | /api/v1/knowledge-bases/{id}/search | query/topK/filter/**mode(execute\|test)**，Java权限→Python，返回检索/evidence/timings/Context受限详情；test校验`retrieval:test` |
+| GET | /api/v1/retrievals/{retrievalRunId} | 检索记录元数据；校验`retrieval:view_trace`+租户+运行归属 |
+| GET | /api/v1/retrievals/{retrievalRunId}/trace | **分层裁剪**：traceMetadata(L1)/context(L2)/documents(L3)，服务端按授权填充字段，不接受客户端指定层级 |
 | POST | /api/v1/ai/runs | agentVersionId/workflowVersionId（二选一）、conversationId?、input；202runId/taskId/eventsUrl |
 | GET | /api/v1/ai/runs/{runId} | Java实时代理/核验engine状态与投影seq，输出受权限与脱敏 |
 | GET | /api/v1/ai/runs/{runId}/events | SSE观察原run，Last-Event-ID；不创建/取消运行 |
@@ -51,7 +53,9 @@ resource只允许白名单prompts/agents/tools/workflows/models，动态路径�
 | GET | /internal/v1/executions/{runId} | 实际status/checkpoint摘要/lastEventSeq/resultRef；资源授权 |
 | GET | /internal/v1/executions/{runId}/events | 持久事件续传，Java代理不改eventId/type/payload语义 |
 | POST | /internal/v1/executions/{runId}/cancel、/resume | commandId/授权/deadline，重复不重复恢复；结果不确定时WAITING |
-| POST | /internal/v1/retrievals | query/KB/profile/generation/filter/授权上下文，返回真正证据/Context/阶段timings |
+| POST | /internal/v1/retrievals | query/KB/profile/generation/filter/授权上下文，返回真正证据/Context/阶段timings；**独立检索 executionId 为 NULL** |
+| GET | /internal/v1/retrievals/{retrievalRunId} | 内部执行状态+Trace（合并）；校验Delegation |
+| POST | /internal/v1/retrievals/{retrievalRunId}/verify | 引用补充核验；引用仅限本次 Evidence Map |
 | POST | /internal/v1/providers/test | modelVersion/secretLeaseRef/限额；不接受任意BaseURL |
 | GET | /internal/v1/reconciliation | 有界cursor/type/runId列表，返回event/usage/删除ACK等事实以补投影 |
 
