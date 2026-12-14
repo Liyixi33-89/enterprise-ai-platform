@@ -547,7 +547,7 @@ Java 侧：
 ```text
 platform_db transaction
     ├── INSERT platform_task
-    └── INSERT platform_outbox_event
+    └── INSERT platform_outbox
               ↓
          Outbox Relay
               ↓
@@ -562,10 +562,10 @@ MQ command
 Python Worker
     ↓
 ai_engine_db transaction
-    ├── INSERT inbox_event
-    ├── UPDATE execution
-    ├── INSERT execution_event
-    └── INSERT engine_outbox_event
+    ├── INSERT engine_inbox
+    ├── UPDATE engine_execution
+    ├── INSERT engine_event
+    └── INSERT engine_outbox
               ↓
          Outbox Relay
               ↓

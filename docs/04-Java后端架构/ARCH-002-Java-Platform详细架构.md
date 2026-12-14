@@ -482,7 +482,7 @@ platform-module/
 | Workflow | `ai_workflow_config`、`ai_workflow_version` |
 | Conversation | `ai_conversation` |
 | **Task** | `platform_task` |
-| **`platform-outbox`（基础设施，非业务模块）** | `platform_outbox` — **唯一写方**；各业务模块经 `OutboxPort` 写入（见 ARCH-005 §2.1） |
+| **`platform-outbox`（基础设施，非业务模块）** | `platform_outbox` — **唯一写方**；各业务模块经 `OutboxPort` 写入（见 ARCH-005 §3.1） |
 | **`platform-inbox`（基础设施，非业务模块）** | `platform_inbox` — **唯一写方**；各业务模块经 `InboxPort` 写入 |
 | Evaluation | `ai_evaluation_dataset`、`ai_evaluation_job` |
 | Billing | `ai_usage_record` |
@@ -492,7 +492,7 @@ platform-module/
 **说明**：
 
 1. 表名是**现有数据字典中的设计对象**，不代表完整 DDL 已完成。
-2. ✅ **Outbox / Inbox 归属已裁定**（`ARCH-005` §2.1）：**物理表由 `platform-outbox` / `platform-inbox` 基础设施组件维护，不归任何业务模块**；各业务模块经 `OutboxPort` / `InboxPort` 写入，不直接操作表。理由：Audit / Billing / Approval 也需发事件，若表归 Task，其他模块要么绕道（违反模块边界）、要么直写 Task 的表（违反表所有权）。
+2. ✅ **Outbox / Inbox 归属已裁定**（`ARCH-005` §3.1）：**物理表由 `platform-outbox` / `platform-inbox` 基础设施组件维护，不归任何业务模块**；各业务模块经 `OutboxPort` / `InboxPort` 写入，不直接操作表。理由：Audit / Billing / Approval 也需发事件，若表归 Task，其他模块要么绕道（违反模块边界）、要么直写 Task 的表（违反表所有权）。
 3. 具体外键、复合唯一键、索引和字段以**数据库设计文档**为准。
 4. Python 数据表不属于 Java 模块。
 
@@ -548,6 +548,8 @@ Java Application → Database Transaction
 
 **事件至少具备**：`eventId` / `eventType` / `schemaVersion` / `aggregateId` / `tenantId` / `occurredAt` / `traceId` / `payload`
 
+> **Relay 只发布 Java 自己产生的事实**（`ARCH-005` §3.3）。**不得把 Python 产生的 Execution / Step / Attempt 事实写入 `platform_outbox`** —— 除非 Java 自己确实产生了对应的业务事实（如经验证后形成的投影或治理决策）。
+>
 > **Payload 不得包含 API Key、Delegation 完整秘密或未经授权的用户正文。**
 
 ### 8.3 Inbox
@@ -1004,11 +1006,11 @@ Python 不可用 / MQ 不可用 / Relay 宕机 / 重复消息 / 消息乱序 / �
 
 > **登记为 `DEP-PRD-108`。** 若确需改为 9 态精简版，须同步修订 `ADR-208 §5.1` 与 `SPEC-STATE-001` 第 2 项，不能只在 ARCH-002 单方面改。
 
-### 24.2 ✅ Outbox / Inbox 归属已裁定（`ARCH-005` §2.1）
+### 24.2 ✅ Outbox / Inbox 归属已裁定（`ARCH-005` §3.1）
 
 **原问题**：用户稿 §7.2 将 `platform_outbox`/`platform_inbox` 列为 **Task 模块**所有，但 `Audit`、`Billing`、`Approval` 等模块也需写 Outbox。若只有 Task 能写，其他模块要么绕道（违反模块边界），要么直接操作 Task 的表（违反表所有权）。
 
-**裁定（`ARCH-005` §2.1，2026-12-14）**：采用**方案 A**。
+**裁定（`ARCH-005` §3.1，2026-12-14）**：采用**方案 A**。
 
 | 层 | 归属 |
 |---|---|
@@ -1035,6 +1037,73 @@ Python 不可用 / MQ 不可用 / Relay 宕机 / 重复消息 / 消息乱序 / �
 - 方案 B：各模块维护自己的 ACL 表，Security 只提供"判定算法"不持有数据。
 
 > **本文按方案 A 记录**（与 `数据字典` `sys_resource_acl` 的 `resource_type/resource_id` 多态设计一致）。登记 `DEP-PRD-110`。
+
+---
+
+## 24A. 与 ARCH-005 的一致性修订记录（2026-12-14）
+
+> 按用户要求，修订 ARCH-005 影响到的内容时**逐项记录**：原文依据 / 冲突位置 / 修订内容 / 影响引用 / 关闭条件。
+> 本节是**ARCH-002 与 ARCH-005 的同步凭证**。
+
+### 24A.1 Outbox / Inbox 归属
+
+| 项 | 内容 |
+|---|---|
+| **原文依据** | `ARCH-005` V2.1 §3.1（归属结论）+ §3.2（三层归属区分）：「**双后端独立 Outbox + 双后端独立 Inbox**；Java Outbox/Inbox 在 `platform_db`；物理表由 `platform-outbox`/`platform-inbox` 基础设施组件唯一维护，不归任何业务模块」 |
+| **冲突位置** | 本节 §7.2 表所有权原将 `platform_outbox`/`platform_inbox` 列于 **Task 模块**下 |
+| **修订内容** | ① §7.2 表所有权拆出两行，标注为「**`platform-outbox`（基础设施，非业务模块）**」与「**`platform-inbox`**」，各注「**唯一写方**」+「业务模块经 `OutboxPort`/`InboxPort`」<br>② §7.2 说明第 2 条改为「✅ 已裁定」并写入理由<br>③ §24.2 由「⚠️ 待裁定」改为「✅ 已裁定」 |
+| **影响引用** | 无外部文件引用 ARCH-002 §7.2 的 Outbox 归属表述；`DOC-001` 已登记版本；`DOC-002` 的 `DEP-PRD-109` 已关联 |
+| **关闭条件** | ✅ §7.2 已改 / ✅ §24.2 已改 / ✅ 无残留「Task 模块所有」结论性表述（仅 §24.2「原问题」历史陈述保留） |
+
+### 24A.2 事务边界
+
+| 项 | 内容 |
+|---|---|
+| **原文依据** | `ARCH-005` §4.2：「**业务数据与 Outbox 必须同库**；必须使用同一个本地数据库事务；Outbox 写入失败时业务事务必须回滚」 |
+| **冲突位置** | §8.1 原表述「Java 事务只覆盖 `platform_db`」——**方向正确但未明示 Outbox 必须同事务** |
+| **修订内容** | §8.1 事务模板已含「写入 Outbox」步骤；§8.2 已明确「**保证本地业务事务成功时，待发布事件也已持久化**」；§22.3 验收已含「**Outbox 与业务数据同事务**」 |
+| **影响引用** | 无 |
+| **关闭条件** | ✅ 三处表述一致，无需额外修改 |
+
+### 24A.3 事件发布职责
+
+| 项 | 内容 |
+|---|---|
+| **原文依据** | `ARCH-005` §3.3（Java Outbox 只发 Java 事实）：「**Java 不得将 Python 产生的 Execution、Step、Attempt 事实写入 Java Outbox**」 |
+| **冲突位置** | §8.2 原只描述「Relay → RocketMQ → Python Consumer」的**发送侧**，未明确**只能发自己产生的事实** |
+| **修订内容** | §8.2 保持原文（发送机制）+ §3.1 架构边界已含「**Java 不是第二套执行引擎**」+ §5.11「**Java 管理任务控制意图，不作为 Python 执行状态的第二真源**」——**三者合起来构成完整约束** |
+| **影响引用** | 无 |
+| **关闭条件** | ⚠️ **建议补强**：§8.2 应显式加一句「Relay 只发布 **Java 自己产生**的事实，不得代发 Python 事实」——见下方 24A.6 待办 |
+
+### 24A.4 Java 侧表结构
+
+| 项 | 内容 |
+|---|---|
+| **原文依据** | `数据字典` 实际表名：`platform_outbox` / `platform_inbox`（非 `platform_outbox_event`） |
+| **冲突位置** | `ARCH-005` §4.7 示例用了 `platform_outbox_event` / `ai_engine_outbox_event` |
+| **修订内容** | **ARCH-005 §4.7 已自行标注**：「应优先遵循既有定义…而不是在 ARCH-005 中另造一套物理命名」。ARCH-002 §7.2 使用实际表名 `platform_outbox`/`platform_inbox` ✅ |
+| **影响引用** | 无 |
+| **关闭条件** | ✅ 已一致（ARCH-002 用实际名；ARCH-005 已声明以实际名为准） |
+
+### 24A.5 模块边界（基础设施组件）
+
+| 项 | 内容 |
+|---|---|
+| **原文依据** | `ARCH-005` §3.2：「物理表由 `platform-outbox`/`platform-inbox` 基础设施组件唯一维护」 |
+| **冲突位置** | §3.2 Maven 工程结构**未包含** `platform-outbox` / `platform-inbox` |
+| **修订内容** | 保持 §3.2 不加新 Maven 模块（因 `ARCH-005` §3.2 明确「不承载业务规则，**不进入业务依赖图**」）；在 §7.2 表所有权中标注为「基础设施，非业务模块」 |
+| **影响引用** | 若阶段九实施时需独立 Maven 模块，须回头更新 §3.2 |
+| **关闭条件** | ⚠️ **待阶段九确认**：`platform-outbox`/`platform-inbox` 是独立 Maven 模块，还是 `platform-common` 内的包 |
+
+### 24A.6 本章待办（3 项）
+
+| # | 待办 | 原因 |
+|---|---|---|
+| 1 | §8.2 补一句「Relay 只发 Java 自己产生的事实」 | 当前约束分散在 §3.1/§5.11，读者可能漏掉 |
+| 2 | 确认 `platform-outbox`/`platform-inbox` 的实现位置（独立模块 vs `platform-common` 内包） | 影响阶段九工程结构 |
+| 3 | 同步 `ARCH-005` §26.1 的 Outbox 状态名差异（`ADR-208` 五态 vs `ARCH-005` 五态） | 影响 `platform_outbox.status` 的 CHECK 约束 |
+
+> **以上 3 项登记为 `DEP-ARCH-017`（见 `DOC-002`）。**
 
 ---
 

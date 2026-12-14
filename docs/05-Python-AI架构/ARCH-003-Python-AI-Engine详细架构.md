@@ -75,7 +75,7 @@
 |---|---|
 | API Server | 处理内部请求和执行入口 |
 | Worker | 处理耗时 AI 任务 |
-| **Outbox Relay** | 发送执行结果和 Usage 事件（见 ARCH-005 §2.1 归属） |
+| **Outbox Relay** | 发送执行结果和 Usage 事件（见 ARCH-005 §3.1 归属） |
 | Scheduler | 租约过期、超时和恢复扫描 |
 | 可选 Evaluation Worker | 隔离评估负载 |
 
@@ -1021,8 +1021,25 @@ Java Draft → Java Structural/Resource Validation → Freeze Version + Hash
 
 **Python 在本地数据库事务中提交**：Execution 状态 / Step / Checkpoint / Event / Outbox。**Relay 独立发送消息。**
 
-> **Relay 归属与租约见 `ARCH-005` §2.1 与 `数据字典` §4.4**（`lease_owner`/`lease_until`/`fencing_token`/`retry_count`/`last_error`）。
+> **Relay 归属与租约见 `ARCH-005` §3.1 与 `数据字典` §4.4**（`lease_owner`/`lease_until`/`fencing_token`/`retry_count`/`last_error`）。
 > **至少一次投递是基础保证，不承诺端到端 exactly-once。**
+
+> ### ⭐ Python Relay 的发布职责边界（与 `ARCH-002` §8.2 对称）
+>
+> **Python Outbox Relay 只发布 Python 自己产生的执行事实**（`ARCH-005` §3.4）。
+>
+> | 允许写入 `engine_outbox` | 禁止写入 `engine_outbox` |
+> |---|---|
+> | Execution 状态变化 | ❌ 租户 / 用户 / 权限变更（Java 事实） |
+> | Step / Attempt 执行结果 | ❌ 计费 / 审批决策（Java 事实） |
+> | Document 解析 / Generation 构建结果 | ❌ Agent / Workflow **配置发布**（Java 事实） |
+> | Tool 执行结果 | |
+> | **Provider Usage 原始事实** | |
+> | Evaluation 结果 | |
+>
+> **Python 不得将 Java 产生的业务事实写入 Python Outbox** —— 否则 Python 就变成了 Java 事实的第二个发布源。
+>
+> **Python 也不得直接写 `platform_outbox`**（跨库写入，`ARCH-005` §3.7 红线）。
 
 ---
 
@@ -1366,6 +1383,63 @@ Worker 执行中宕机 / MQ 重复投递 / 消息乱序 / Outbox Relay 宕机 / 
 > 理由：`数据字典` 是**表结构唯一真源**（`DOC-001`）。若架构文档使用不同表名，阶段三 DDL 会出现两套命名。
 
 **登记 `DEP-PRD-114`**。
+
+---
+
+## 24A. 与 ARCH-005 的一致性修订记录（2026-12-14）
+
+> 与 `ARCH-002` §24A 对称。逐项记录：原文依据 / 冲突位置 / 修订内容 / 影响引用 / 关闭条件。
+
+### 24A.1 Outbox / Inbox 归属
+
+| 项 | 内容 |
+|---|---|
+| **原文依据** | `ARCH-005` V2.1 §3.1：「**双后端独立 Outbox + 双后端独立 Inbox**；**Python Outbox/Inbox 在 `ai_engine_db`**；物理表由基础设施组件唯一维护，不归任何业务模块」 |
+| **冲突位置** | §15.2 实体表已列 `engine_outbox`/`engine_inbox`，但**未说明归属**；§16.5 原只写「Relay 独立发送消息」 |
+| **修订内容** | ① §2.3 进程架构已标「Outbox Relay（见 ARCH-005 §3.1 归属）」<br>② §16.5 补「**Python Relay 的发布职责边界**」表（允许/禁止写入 `engine_outbox`）<br>③ §16.5 补「**Python 不得直接写 `platform_outbox`**」跨库红线 |
+| **影响引用** | 无外部引用 |
+| **关闭条件** | ✅ 已补；✅ 表名用实际名 `engine_outbox`/`engine_inbox` |
+
+### 24A.2 `engine_outbox` 是否需要保留 ⭐
+
+> **用户明确要求核对此点。**
+
+| 项 | 内容 |
+|---|---|
+| **结论** | **必须保留，不可合并到 `platform_outbox`。** |
+| **依据 1** | `ARCH-005` §3.7 红线第 3 条：「**两个后端共用一个 Outbox 表** → 破坏本地事务边界」 |
+| **依据 2** | `ARCH-005` §4.2：「**业务数据与 Outbox 必须同库**」。Python 的业务数据（Execution/Step/Checkpoint）在 `ai_engine_db`，因此 Outbox **必须在同一库** |
+| **依据 3** | `ADR-203` §7.1「禁止直接跨库读取」+ §4.3 两库边界 |
+| **若合并的后果** | ①Python 需跨库写 `platform_db` → 违反 `ADR-203`；②Python 的本地事务无法覆盖远程库 → **Outbox 与业务数据失去原子性**，这正是 Outbox 模式要解决的核心问题 |
+| **状态** | ✅ **保留确认**，无需修改 |
+
+### 24A.3 事件生产与消费职责
+
+| 项 | 内容 |
+|---|---|
+| **原文依据** | `ARCH-005` §3.4（Python Outbox 只发 Python 事实）+ §3.6（Python Inbox 消费 Java 命令） |
+| **冲突位置** | §16.2 结果事件清单与 §16.1 命令清单**方向正确**，但未标注「不得反向」 |
+| **修订内容** | §16.5 新增边界表，明确 6 类允许 / 4 类禁止 |
+| **影响引用** | 无 |
+| **关闭条件** | ✅ 已补 |
+
+### 24A.4 与 ARCH-002 的冲突消除
+
+| 项 | 内容 |
+|---|---|
+| **潜在冲突** | ARCH-002 §7.2 曾把 `platform_outbox`/`platform_inbox` 列为 Task 模块；ARCH-003 若也把 `engine_outbox` 列为某模块，会形成**两侧不对等** |
+| **实际状态** | ARCH-003 §15.2 未指定模块归属，仅列「分类 → 表名」；§16.5 现明确由基础设施组件维护 |
+| **两侧对称性** | ✅ **已对称**：ARCH-002 §7.2 与 ARCH-003 §16.5 都改为「基础设施组件维护，业务模块经 Port 写入」 |
+| **关闭条件** | ✅ 无冲突 |
+
+### 24A.5 本章待办（2 项）
+
+| # | 待办 | 原因 |
+|---|---|---|
+| 1 | `engine_outbox`/`engine_inbox` 在 Python 侧的**实现位置**（`infrastructure/messaging` 内 vs 独立包） | 对齐 ARCH-002 §24A.6 待办 2 |
+| 2 | Outbox 状态名以 `ADR-208` 五态为准后，`engine_outbox.status` 的 CHECK 约束须相应调整 | 同 `DEP-ARCH-011` |
+
+> **登记为 `DEP-ARCH-018`（见 `DOC-002`）。**
 
 ---
 
