@@ -40,7 +40,7 @@ V2.0目标契约，未实现接口不得宣称可用。现有Python `/api/v1/ai/
 | POST / GET | /api/v1/evaluations、/usage/summary、/audit-logs | Java任务与报表、唯一账本/币种分组、脱敏审计 |
 | POST | /api/v1/approvals/{approvalId}/decision | 审批人决策（APPROVE/REJECT），不接受模型自行批准；校验审批人权限，禁止重复决策 |
 
-审批相关契约以 [ADR-207](../02-系统架构/ADR/ADR-207-Approval审批状态机与一次性消费设计.md) 为设计真源：状态机（`PENDING/APPROVED/REJECTED/EXPIRED/REVOKED/CONSUMED/CANCELLED`）、决策与消费分离、绑定 `manifestHash`/`payloadHash`、一次性 CAS 消费与幂等键。最终路径与请求 Schema 待 API 契约冻结时确认，此处不作为已冻结接口。
+审批相关契约以 [ADR-207](../02-系统架构/ADR/ADR-207-Approval审批状态机与一次性消费设计.md) 为设计真源：状态机（`PENDING/APPROVED/REJECTED/EXPIRED/REVOKED/CONSUMED/CANCELED`）、决策与消费分离、绑定 `manifestHash`/`payloadHash`、一次性 CAS 消费与幂等键。最终路径与请求 Schema 待 API 契约冻结时确认，此处不作为已冻结接口。
 
 resource只允许白名单prompts/agents/tools/workflows/models，动态路径不允许任意表名。debug先保存草稿版本再创建授权debug Run，不直接从浏览器传执行Key或临时权限。
 

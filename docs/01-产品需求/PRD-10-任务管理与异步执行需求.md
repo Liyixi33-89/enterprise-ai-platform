@@ -12,7 +12,7 @@
 | 依赖文档 | PRD-01~09、AUTH-SPEC-001、ADR-206、ADR-207、**ADR-208** |
 
 > ⚠️ **建档时发现三处与既有设计的冲突**：
-> 1. **Task 状态命名不一致**（ADR-208 用 `SUCCEEDED`/`CANCELLED`/`CREATED`，本 PRD 原定 `SUCCESS`/`CANCELED`/`ACCEPTED`）—— 见 §20.1
+> 1. **Task 状态命名不一致**（ADR-208 用 `SUCCEEDED`/`CANCELED`/`CREATED`，本 PRD 原定 `SUCCESS`/`CANCELED`/`ACCEPTED`）—— 见 §20.1
 > 2. **Outbox 表字段不足**（ADR-208 已登记 `BLOCK-ADR208-003`）—— 见 §20.2
 > 3. **三实体关系未冻结**（ADR-208 §4 表格标「待确认」）—— 见 §20.3
 
@@ -882,7 +882,7 @@ Java 平台架构 / Python AI 架构 / 消息架构 / 数据字典 / ER 图 / AP
 
 | 来源 | 状态集合 |
 |---|---|
-| **ADR-208 §5.1** | `CREATED` / `READY` / `DISPATCHING` / `DISPATCHED` / `RUNNING` / `WAITING_APPROVAL` / `RETRY_WAIT` / **`SUCCEEDED`** / `FAILED` / `CANCEL_REQUESTED` / **`CANCELLED`** / `UNKNOWN` / **`DEAD_LETTER`** |
+| **ADR-208 §5.1** | `CREATED` / `READY` / `DISPATCHING` / `DISPATCHED` / `RUNNING` / `WAITING_APPROVAL` / `RETRY_WAIT` / **`SUCCEEDED`** / `FAILED` / `CANCEL_REQUESTED` / **`CANCELED`** / `UNKNOWN` / **`DEAD_LETTER`** |
 | **本 PRD §7.1** | `ACCEPTED` / `DISPATCH_PENDING` / `DISPATCHED` / `QUEUED` / `RUNNING` / `WAITING` / `RETRY_WAITING` / `CANCEL_REQUESTED` / **`SUCCESS`** / `FAILED` / **`CANCELED`** / `TIMEOUT` / `UNKNOWN` / `REJECTED` / `EXPIRED` |
 
 **逐项差异**：
@@ -898,23 +898,26 @@ Java 平台架构 / Python AI 架构 / 消息架构 / 数据字典 / ER 图 / AP
 | 等待审批 | `WAITING_APPROVAL` | `WAITING` | PRD 泛化 |
 | 等待重试 | `RETRY_WAIT` | `RETRY_WAITING` | 命名差异 |
 | 取消请求 | `CANCEL_REQUESTED` | `CANCEL_REQUESTED` | ✅ 一致 |
-| 成功 | **`SUCCEEDED`** | **`SUCCESS`** | ⚠️ 命名差异 |
+| 成功 | **`SUCCESS`** | **`SUCCESS`** | ✅ **已统一**（`SPEC-STATE-001`） |
 | 失败 | `FAILED` | `FAILED` | ✅ 一致 |
-| 已取消 | **`CANCELLED`** | **`CANCELED`** | ⚠️ 双 L vs 单 L |
+| 已取消 | **`CANCELED`** | **`CANCELED`** | ✅ **已统一**（`SPEC-STATE-001`） |
 | 未知 | `UNKNOWN` | `UNKNOWN` | ✅ 一致 |
 | 死信 | `DEAD_LETTER` | （未列，归入 §6.5 TASK-REQ-070） | 归属差异 |
 | 超时 | （无） | `TIMEOUT` | PRD 新增 |
 | 拒绝 | （无） | `REJECTED` | PRD 新增 |
 | 过期 | （无） | `EXPIRED` | PRD 新增 |
 
-**这已经是第三处状态命名冲突**（前两处：PRD-08 Workflow Run、PRD-06 Agent Run）。
+**本冲突已裁定（`SPEC-STATE-001`，2026-12-14）**：
 
-**建议**：以 **ADR-208 为准**（正式 ADR，且已与 DB 文档核对过），本 PRD 状态集合作为「业务视角超集」保留语义，但**状态 code 需与 ADR-208 对齐**。特别是：
+> **全平台统一为 `SUCCESS` 与 `CANCELED`（单 L）。** ADR-208 的 `SUCCEEDED` / `CANCELLED` 已全部改齐。
 
-- `SUCCESS` → `SUCCEEDED`（或反向统一 ADR-208）
-- `CANCELED` / `CANCELLED` 必须全项目统一（**当前 PRD-06/08/09 用单 L，ADR-207 审批用双 L，ADR-208 Task 用双 L**）
+**剩余仍存在的差异**是**状态集合范围**（不是拼写）：
 
-已登记 `TASK-DEC-016` 与 `DEP-PRD-054`。
+- ADR-208 有 `CREATED`/`READY`/`DISPATCHING`/`DEAD_LETTER`，本 PRD 有 `QUEUED`/`TIMEOUT`/`REJECTED`/`EXPIRED`。
+- 这是**「业务视角超集」与「实现视角核心集」**的关系，属 `TASK-DEC-001`（状态集合范围）的裁定范围，**不影响拼写一致性**。
+
+**第三处状态命名冲突至此收敛**（前两处：PRD-08 Workflow Run、PRD-06 Agent Run）。
+完整状态机总表见 `SPEC-STATE-001` §4。
 
 ### 20.2 ⚠️ Outbox 表字段不足（ADR-208 已登记）
 

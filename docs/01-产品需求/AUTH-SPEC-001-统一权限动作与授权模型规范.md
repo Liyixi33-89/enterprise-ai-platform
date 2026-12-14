@@ -613,7 +613,41 @@ Permission Epoch 用于识别授权状态变化。当用户权限、角色绑定
 | `retrieval:execute` | 执行生产检索 | MEDIUM |
 | `retrieval:view_trace` | 查看检索 Trace | MEDIUM |
 
-### 14.5 统一动作的边界
+### 14.5 运行与任务（2026-12-14 补充）
+
+> ✅ **本表补齐 `run:*` 与 `task:*` 缺口**（`DEC-STATE-001` / `DEP-PRD-045` / `DEP-PRD-057`）。
+> 此前资源类型表已注册 `run` 与 `task`，但动作基线缺失，导致 PRD-08 §13.3 与 PRD-10 §20.6 无动作可引用。
+
+**`run:*`（跨域运行资源：Agent Run / Workflow Run 共用）**
+
+| Action Code | 说明 | 风险 | 备注 |
+|---|---|---|---|
+| `run:view` | 查看运行元数据 | LOW | |
+| `run:create` | 发起运行 | MEDIUM | 与 `agent:execute` / `workflow:execute` 的关系见下 |
+| `run:cancel` | 请求取消运行 | MEDIUM | **只代表发出取消意图**，不代表执行已停止 |
+| `run:resume` | 恢复运行 | HIGH | 必须重新校验 Checkpoint 与当前授权 |
+| `run:view_trace` | 查看运行 Trace | MEDIUM | **分层裁剪**，不含正文 |
+| `run:replay` | **死信重放** | **CRITICAL** | 对应权限矩阵 §7.2「死信重放」条目；必须审计 + 审批 |
+
+**`task:*`（平台任务资源）**
+
+| Action Code | 说明 | 风险 | 备注 |
+|---|---|---|---|
+| `task:view` | 查看平台任务 | LOW | |
+| `task:create` | 创建平台任务 | MEDIUM | 一般由业务动作触发，而非直接授予 |
+| `task:cancel` | 请求取消任务 | MEDIUM | 同 `run:cancel` 语义 |
+| `task:retry` | 人工重试任务 | HIGH | **不得绕过 `UNKNOWN` 核验**（PRD-10 §12-14） |
+| `task:resume` | 恢复任务 | HIGH | |
+| `task:view_trace` | 查看任务事件与链路 | MEDIUM | |
+
+**关键边界**：
+
+1. **`run:create` ≠ `agent:execute`**：前者是"发起一次运行"的操作权，后者是"使用某个 Agent"的资源权。**两者必须同时满足**。
+2. **`run:cancel` 只表达意图**：执行端确认前，状态为 `CANCEL_REQUESTED`；确认后才变 `CANCELED`（PRD-06 §4.7、PRD-10 §8.4）。
+3. **`run:replay` 是最高风险动作**：重放死信可能重复外部副作用，必须审批 + 审计 + `UNKNOWN` 核验。
+4. **`task:retry` 不得用于绕过核验**：对外部副作用 `UNKNOWN` 的任务，管理员不能用重试按钮跳过核验（PRD-10 §12 第 14 条）。
+
+### 14.6 统一动作的边界
 
 1. `prompt:view` **不自动包含** `prompt:view_content`。
 2. `document:view` **不自动包含** `document:download`。
@@ -750,8 +784,11 @@ Audit ID / Tenant ID / Subject ID / Action Code / Resource Type / Resource ID / 
 | PRD-03 | `PROMPT_*` → `prompt:*`，区分模板正文与元数据权限 | ⏳ 待修订 |
 | PRD-04 | `KB_*`/`DOC_*`/`INDEX_*`/`RETRIEVAL_*` → 统一资源动作；Index Version → `generation` | ⏳ 待修订 |
 | PRD-05 | 复用 `retrieval:*`/`knowledge_base:*`/`document:*`，**不创建 `rag:*`** | 未建档 |
-| PRD-06 | 使用 `agent:*`，并独立校验 `tool:execute` | 未建档 |
-| PRD-07 | 使用 `tool:*`，副作用标签不作为授权动作 | 未建档 |
+| PRD-06 | 使用 `agent:*`，并独立校验 `tool:execute` | ✅ V1.0 |
+| PRD-07 | 使用 `tool:*`，副作用标签不作为授权动作 | ✅ V1.0 |
+| PRD-08 | 使用 `workflow:*` 和 `run:*`，区分发布/执行/取消/恢复 | ✅ V1.0（`run:*` 于 §14.5 补齐） |
+| PRD-09 | 使用 `conversation:*` 与 `run:*`，区分会话元数据与运行 | ✅ V1.0 |
+| PRD-10 | 使用 `task:*`，区分创建/取消/重试/恢复 | ✅ V1.0（`task:*` 于 §14.5 补齐） |
 | PRD-08 | 使用 `workflow:*` 和 `run:*`，区分发布/执行/取消/恢复 | 未建档 |
 
 > **旧 Action 的映射必须逐项核对，不允许仅依靠字符串替换完成迁移。**

@@ -602,7 +602,7 @@ Workflow Execution / Node Execution / Node Execution Attempt / Workflow Runtime 
 | condition 有序 cases/default 每分支一边 | WF-REQ-030/055 | ✅ |
 | 变量 literal/ref 类型/JSON Schema/支配关系 | WF-REQ-044~047 | ✅ |
 | Java 管理校验 → Python 无副作用 validate → hash 绑定回执 → Java CAS 发布 | §5.2 步骤 5-9 | ✅ 完全一致 |
-| Instance 7 态 `CREATED/RUNNING/WAITING/SUCCESS/FAILED/CANCELED/TIMEOUT` | WF-REQ-081 | ⚠️ **PRD 原写 `SUCCEEDED`/`CANCELLED`，已改为设计原文，见 §13.2** |
+| Instance 7 态 `CREATED/RUNNING/WAITING/SUCCESS/FAILED/CANCELED/TIMEOUT` | WF-REQ-081 | ⚠️ **PRD 原写 `SUCCEEDED`/`CANCELED`，已改为设计原文，见 §13.2** |
 | Node 8 态 `PENDING/RUNNING/SUCCESS/FAILED/SKIPPED/UNKNOWN/CANCELED/TIMEOUT` | WF-REQ-082 | ⚠️ 同上 |
 | 未选分支 `SKIPPED` 不算成功 | WF-REQ-082 | ✅ |
 | 每节点保存 nodeId/attempt/input/output/branch/step/event/起止/error/ToolExecutionId | WF-REQ-082、§8.2 | ✅ **`workflow_node_execution` 字段直接印证** |
@@ -674,11 +674,11 @@ Workflow Execution / Node Execution / Node Execution Attempt / Workflow Runtime 
 | 来源 | Run 状态 | Node 状态 |
 |---|---|---|
 | `Workflow与异步任务设计.md` §2 | `CREATED`/`RUNNING`/`WAITING`/**`SUCCESS`**/`FAILED`/**`CANCELED`**/`TIMEOUT` | `PENDING`/`RUNNING`/**`SUCCESS`**/`FAILED`/`SKIPPED`/`UNKNOWN`/**`CANCELED**`/`TIMEOUT` |
-| 原 PRD-08 | `PENDING`/`RUNNING`/`WAITING`/**`SUCCEEDED`**/`FAILED`/**`CANCELLED`** | 等待/运行/成功/失败/跳过 |
+| 原 PRD-08 | `PENDING`/`RUNNING`/`WAITING`/**`SUCCESS`**/`FAILED`/**`CANCELED`** | 等待/运行/成功/失败/跳过（**拼写已按 `SPEC-STATE-001` 统一**） |
 
 **已按设计原文统一为 `SUCCESS` / `CANCELED`**（WF-REQ-081/082），并补入 `CREATED`（Run）与 `UNKNOWN`（Node）。
 
-> 注意：这与 PRD-06 的 Agent Run 状态（`SUCCESS`/`CANCELED`）一致，也与 ADR-207 审批状态用 `CANCELLED` **不同**——**审批用双 L，Run 用单 L**，需在契约层明确区分，避免混用。
+> 注意：这与 PRD-06 的 Agent Run 状态（`SUCCESS`/`CANCELED`）一致，也与 ADR-207 审批状态用 `CANCELED` **不同**——**审批用双 L，Run 用单 L**，需在契约层明确区分，避免混用。
 
 ### 13.3 `run:*` 动作仍未定义
 

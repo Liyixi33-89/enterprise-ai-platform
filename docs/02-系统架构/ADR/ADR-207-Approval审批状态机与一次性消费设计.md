@@ -131,13 +131,13 @@ Approval 状态必须由 Java Platform 管理，不能由 Python Runtime 自行�
 | `EXPIRED` | 审批已过期 | 否 |
 | `REVOKED` | 审批已撤销 | 否 |
 | `CONSUMED` | 一次性审批已消费 | 否 |
-| `CANCELLED` | 审批申请已取消 | 否 |
+| `CANCELED` | 审批申请已取消 | 否 |
 
 说明：
 
 - `APPROVED` 不是最终执行成功状态。
 - `CONSUMED` 表示审批授权已被一次业务尝试取得，不代表外部操作成功。
-- `REJECTED`、`EXPIRED`、`REVOKED`、`CANCELLED`、`CONSUMED` 均为终态。
+- `REJECTED`、`EXPIRED`、`REVOKED`、`CANCELED`、`CONSUMED` 均为终态。
 - 如果业务需要重新审批，应创建新的 Approval，不得复活旧记录。
 
 ### 5.2 状态转换
@@ -150,7 +150,7 @@ PENDING ──批准──> APPROVED ──原子消费──> CONSUMED
 REJECTED           REVOKED
 
 PENDING/APPROVED ──超时──> EXPIRED
-PENDING ──取消──> CANCELLED
+PENDING ──取消──> CANCELED
 ```
 
 ### 5.3 合法状态转换
@@ -160,7 +160,7 @@ PENDING ──取消──> CANCELLED
 | `PENDING` | `APPROVED` | 有权审批人批准 |
 | `PENDING` | `REJECTED` | 有权审批人拒绝 |
 | `PENDING` | `EXPIRED` | 超过审批截止时间 |
-| `PENDING` | `CANCELLED` | 发起方或有权主体取消 |
+| `PENDING` | `CANCELED` | 发起方或有权主体取消 |
 | `APPROVED` | `CONSUMED` | Java 原子消费成功 |
 | `APPROVED` | `REVOKED` | 有权主体撤销 |
 | `APPROVED` | `EXPIRED` | 超过授权有效期 |

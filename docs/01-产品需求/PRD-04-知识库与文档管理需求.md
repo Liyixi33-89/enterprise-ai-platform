@@ -506,7 +506,7 @@ Python 处理流程：
 
 Java 维护业务任务状态，Python 维护实际执行事实。需要区分：
 
-`PENDING` / `QUEUED` / `RUNNING` / `SUCCEEDED` / `FAILED` / `CANCEL_REQUESTED` / `CANCELLED` / `UNKNOWN`
+`PENDING` / `QUEUED` / `RUNNING` / `SUCCESS` / `FAILED` / `CANCEL_REQUESTED` / `CANCELED` / `UNKNOWN`
 
 ### 12.3 幂等要求
 

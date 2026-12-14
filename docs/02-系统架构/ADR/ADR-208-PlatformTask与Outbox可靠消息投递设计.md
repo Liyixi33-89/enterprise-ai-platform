@@ -174,10 +174,10 @@ Execution（Python AI Engine · 实际执行实例）
 | `RUNNING` | Python 已开始执行 |
 | `WAITING_APPROVAL` | 等待审批 |
 | `RETRY_WAIT` | 等待业务重试 |
-| `SUCCEEDED` | Task 执行成功 |
+| `SUCCESS` | Task 执行成功 |
 | `FAILED` | Task 执行失败 |
 | `CANCEL_REQUESTED` | 已请求取消 |
-| `CANCELLED` | 已确认取消 |
+| `CANCELED` | 已确认取消 |
 | `UNKNOWN` | 结果无法确定 |
 | `DEAD_LETTER` | 超出自动恢复策略，进入死信处理 |
 
@@ -191,10 +191,10 @@ Execution（Python AI Engine · 实际执行实例）
 | `QUEUED` | 等待 Worker |
 | `RUNNING` | 正在执行 |
 | `WAITING_APPROVAL` | 等待审批 |
-| `SUCCEEDED` | 执行成功 |
+| `SUCCESS` | 执行成功 |
 | `FAILED` | 执行失败 |
 | `CANCEL_REQUESTED` | 收到取消请求 |
-| `CANCELLED` | 执行已取消 |
+| `CANCELED` | 执行已取消 |
 | `UNKNOWN` | 执行结果无法确定 |
 
 ### 5.3 必须区分三种状态
@@ -480,7 +480,7 @@ Java 收到后：
 
 ### 12.1 取消是 Command，不是事实
 
-Java 发出取消命令，仅表示用户或系统提出了取消请求。Python 收到后，需要检查执行状态并尝试取消。最终结果可能是：`CANCELLED`、`SUCCEEDED`、`FAILED`、`UNKNOWN`。
+Java 发出取消命令，仅表示用户或系统提出了取消请求。Python 收到后，需要检查执行状态并尝试取消。最终结果可能是：`CANCELED`、`SUCCESS`、`FAILED`、`UNKNOWN`。
 
 例如用户取消时，外部 Tool 已经执行完成，Python 才收到取消请求。此时不能简单地把成功事实改写为取消成功。
 
@@ -592,7 +592,7 @@ Worker A 恢复
 | Python → Java | `ExecutionWaitingApprovalEvent` |
 | Python → Java | `ExecutionSucceededEvent` |
 | Python → Java | `ExecutionFailedEvent` |
-| Python → Java | `ExecutionCancelledEvent` |
+| Python → Java | `ExecutionCanceledEvent` |
 | Python → Java | `ExecutionUnknownEvent` |
 
 消息名称为建议契约，最终必须与现有事件类型清单核对，避免重复命名或语义冲突。

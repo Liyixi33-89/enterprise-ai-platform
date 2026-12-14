@@ -58,7 +58,7 @@ Python 不得签发 delegation、不得自行修改 Approval 状态、不得以�
 - Java `platform_task` 状态是执行投影加控制意图，不作为第二执行状态机。拒绝、未接收、排队可记；接收后的执行终态由Python事件/核验决定。
 - 取消是cancelRequested，Python确认CANCELED前不能显示已取消；超deadline由执行层终止/核验，不靠Java切终态掩盖仍运行。
 - 复用已SUCCESS工具结果；UNKNOWN请求外部结果查询或经Java核验审批，不能从头重跑Agent/Workflow。
-- 高风险审批由Java保存七态状态机（PENDING/APPROVED/REJECTED/EXPIRED/REVOKED/CONSUMED/CANCELLED），一次性消费走数据库原子CAS；LangGraph interrupt只代表等待，不代表批准，Checkpoint 不是审批证据。
+- 高风险审批由Java保存七态状态机（PENDING/APPROVED/REJECTED/EXPIRED/REVOKED/CONSUMED/CANCELED），一次性消费走数据库原子CAS；LangGraph interrupt只代表等待，不代表批准，Checkpoint 不是审批证据。
 - 审批消费成功但 Worker 崩溃时，Approval 不回滚为 APPROVED，凭消费记录与执行幂等键判定；外部写结果未知时不重复消费、不盲目重发。
 
 ## 5. 元数据生命周期

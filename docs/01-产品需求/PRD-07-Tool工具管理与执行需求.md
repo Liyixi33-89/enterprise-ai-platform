@@ -238,7 +238,7 @@ MCP（Model Context Protocol）Tool 的特征：
 | TOOL-REQ-072 | P0 | 结果校验 | 执行后使用 **Output Schema** 校验结果 |
 | TOOL-REQ-073 | P0 | 结果脱敏 | 对敏感字段执行脱敏后再进入普通日志或 Trace |
 | TOOL-REQ-074 | P0 | 错误分类 | 区分认证失败、权限失败、参数错误、网络错误、超时和远端业务错误 |
-| TOOL-REQ-075 | P0 | 调用状态 | 支持 `PENDING`/`RUNNING`/`SUCCEEDED`/`FAILED`/`UNKNOWN` 等状态语义 |
+| TOOL-REQ-075 | P0 | 调用状态 | 支持 `PENDING`/`RUNNING`/`SUCCESS`/`FAILED`/`UNKNOWN` 等状态语义 |
 | TOOL-REQ-076 | P0 | 幂等支持 | 对声明支持幂等的工具传递**稳定幂等键** |
 | TOOL-REQ-077 | P0 | **未知结果处理** | 外部副作用结果未知时进入 `UNKNOWN`，**不允许自动盲目重试** |
 | TOOL-REQ-078 | P0 | 重试策略 | 仅对**明确可安全重试**的失败执行受控重试 |
@@ -528,7 +528,7 @@ Tool Call / Tool Execution Attempt / Tool Execution Result / Tool Execution Even
 
 | 维度 | ADR-207 | PRD-07 | 一致性 |
 |---|---|---|---|
-| 审批状态 | 7 态（`PENDING/APPROVED/REJECTED/EXPIRED/REVOKED/CONSUMED/CANCELLED`） | 未列状态机（引用 ADR） | ✅ 一致，PRD 不重复定义 |
+| 审批状态 | 7 态（`PENDING/APPROVED/REJECTED/EXPIRED/REVOKED/CONSUMED/CANCELED`） | 未列状态机（引用 ADR） | ✅ 一致，PRD 不重复定义 |
 | 参数绑定 | **`payload_hash`** | 原写 `argsHash` | ⚠️ **命名不一致，已在 TOOL-REQ-085 统一为 `payload_hash`** |
 | 一次性消费 | CAS 原子消费 | TOOL-REQ-087 | ✅ 一致 |
 | 审批权威 | Java | TOOL-REQ-086 | ✅ 一致 |

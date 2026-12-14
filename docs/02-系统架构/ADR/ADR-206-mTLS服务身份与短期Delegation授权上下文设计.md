@@ -294,7 +294,11 @@ P_delegation ⊆ P_user ∩ P_resource ∩ P_operation
 
 以下是建议的 Delegation 逻辑字段，不是最终 JWT Claim Schema。
 
-> ⚠️ **2026-12-14 修订（DEC-AUTH-001）**：本节为**全平台 Delegation 字段唯一真源**。
+> ⚠️ **2026-12-14 修订（DEC-AUTH-001 / DEC-AUTH-002）**：本节为**全平台 Delegation 字段唯一真源**。
+>
+> **命名风格裁定（`DEC-AUTH-002`）**：Delegation Token 内部**统一使用 `snake_case`**。
+> API 契约 §79 使用的 camelCase（`tenantId`/`runId`/`allowedActions`/`resourceScopes`/`authEpoch`）**必须在传输层显式声明映射**，不能靠约定俗成——否则 Java ↔ Python 跨语言解析会失败或静默丢字段。
+>
 > 原表缺少 **`auth_epoch` / `permission_epoch`** —— 缺失将导致撤权后旧 Delegation 仍可用（越权窗口）。已补入。
 > `resource_type` + `resource_id` 单资源模型**无法表达检索类多资源授权**（一次检索需 KB + 文档集合），已扩展为 `resources` 数组。原单资源字段保留为兼容说明。
 
