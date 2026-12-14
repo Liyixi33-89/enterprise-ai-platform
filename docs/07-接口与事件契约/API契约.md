@@ -70,7 +70,11 @@ resource只允许白名单prompts/agents/tools/workflows/models，动态路径�
 
 ## 5. 信任上下文与票据
 
-服务通道mTLS + 签名短期JWT/JWS delegation：iss/aud/sub/tenantId/userId/runId/manifestHash/allowedActions/resourceScopes/authEpoch/iat/exp/jti。Java签发，Python验证签名/issuer/audience与**当前时间不得≥exp**，只给iat小幅clock skew；两者撤权复查。当前HMAC原型不是已满足此协议。
+服务通道采用 mTLS + 短期签名 delegation。逻辑字段：iss/aud/sub/tenantId/userId/runId/manifestHash/allowedActions/resourceScopes/authEpoch/iat/nbf/exp/jti。Java 是唯一签发权威，Python 验证签名、issuer、audience、scope，且**当前时间不得≥exp**，只给 iat 小幅 clock skew；两端都做撤权复查。
+
+> Token 具体格式（JWT / PASETO / 其他）与签名算法、密钥管理方案**尚未冻结**，见 [ADR-206](../02-系统架构/ADR/ADR-206-mTLS服务身份与短期Delegation授权上下文设计.md) 与 `BLOCK-ADR206-003/005`。本节描述的是必须满足的校验语义，不是已选定的 Token 技术方案。当前 HMAC 原型不满足此协议。
+
+delegation 不得扩大用户权限（`P_delegation ⊆ P_user ∩ P_resource ∩ P_operation`），长任务须向 Java 重新授权而非延长旧 Token。
 
 审批票据由Java创建，绑定user/run/toolVersion/规范化argsHash/action/nonce/expiry，消费原子且可审计。LangGraph interrupt/resume和用户聊天“同意”均不能直接变批准。消费后崩溃通过logicalCallId/external业务键恢复，不重新发副作用请求。
 
