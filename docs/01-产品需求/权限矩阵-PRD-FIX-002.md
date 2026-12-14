@@ -227,7 +227,8 @@ PRD-01 §7 PB-ROLE-001 定义 7 个内置角色，与本文一致。
               受签名保护的短期 Delegation
                         ↓
 【Python AI Engine】
-校验：签名 / 有效期 / audience / tenant_id / subject_id / actions / resource_scope
+校验：签名 / iss / aud / exp / tenant_id / sub / actions / resources
+      / auth_epoch / permission_epoch / jti
 ```
 
 ### 5.1 Python 不需要知道
@@ -240,19 +241,45 @@ PRD-01 §7 PB-ROLE-001 定义 7 个内置角色，与本文一致。
 
 ### 5.2 Python 必须知道
 
-- 经授权的主体上下文（`subject_id`、`tenant_id`）
+- 经授权的主体上下文（`sub`、`tenant_id`）
 - 允许的动作集合（`actions`）
-- 允许的资源范围（`resource_scope`）
+- 允许的资源授权数组（`resources[]`，含类型与 ID）
+- **授权版本（`auth_epoch` / `permission_epoch`）**
 
-### 5.3 Delegation 字段（与 ADR-206 对齐）
+### 5.3 Delegation 字段（以 ADR-206 §8.1 为唯一真源）
 
-`delegation_id` / `issuer` / `subject_id` / `tenant_id` / `audience` / `actions` / `resource_scope` / `issued_at` / `expires_at` / `jti` / `manifest_hash`
+> ✅ **2026-12-14 已收敛（`DEC-AUTH-001`）**：本节此前与 ADR-206 命名不一致的问题**已解决**。
+> **Delegation 字段唯一真源 = ADR-206 §8.1。** 本表仅为语义等价说明，**不得作为字段定义使用**。
 
-> **字段是否全部纳入现有 Delegation 契约，需与 ADR-206 §8.1 逐项核对。** ADR-206 当前字段为 `iss/sub/aud/jti/iat/nbf/exp/tenant_id/actor_service/resource_type/resource_id/actions/run_id/platform_task_id/manifest_hash/approval_ref/scope/trace_id`——与本列表**语义对应但命名不同**，需统一。
+**语义映射表**：
+
+| 本文件旧称（已废弃） | ADR-206 正式字段 | 说明 |
+|---|---|---|
+| `delegation_id` | `jti` | 凭证唯一 ID |
+| `issuer` | `iss` | 签发方 |
+| `subject_id` | `sub` | 用户主体 |
+| `audience` | `aud` | 目标服务 |
+| `issued_at` | `iat` | 签发时间 |
+| `expires_at` | `exp` | 过期时间 |
+| `resource_scope` | `resources[]` | **不再是一个字符串范围**，改为资源授权数组 |
+| `tenant_id` | `tenant_id` | 同名 |
+| `actions` | `actions` | 同名 |
+| `manifest_hash` | `manifest_hash` | 同名 |
+| —（本文件缺失） | `auth_epoch` | **授权版本**（ACL 变更递增） |
+| —（本文件缺失） | `permission_epoch` | **权限版本**（主体权限变更递增） |
+
+**本次收敛发现的两处实质缺口**（不是命名问题，是安全问题）：
+
+1. **缺 `auth_epoch` / `permission_epoch`**：没有它们，撤权后签名有效的 Delegation 仍会通过校验——**越权窗口**。已在 ADR-206 补入并标为「必须」。
+2. **`resource_scope` 单值表达力不足**：RAG 检索需同时授权 KB + Generation + 可达文档集合，单值无法表达。已改为 `resources[]` 数组。
+
+**Python 校验清单（以 ADR-206 为准）**：签名 / `iss` / `aud` / `exp` / `tenant_id` / `sub` / `actions` / `resources` / **`auth_epoch`** / **`permission_epoch`** / `jti` / `run_id`（若绑定）。
 
 ### 5.4 重要限制
 
 **Python 不能把 Delegation 当作跳过自身安全检查的通行证。** 高风险操作仍需 Python 侧的执行期策略检查（PRD §8、Agent设计 §3）。
+
+> **Epoch 一致 ≠ 授权有效**：epoch 只说明「授权版本没变」，不代表该主体对**该具体资源**有权限。资源级 ACL 仍须按 `resources[]` 逐项校验。
 
 ---
 

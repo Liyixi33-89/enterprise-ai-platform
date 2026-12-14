@@ -465,9 +465,21 @@ Delegation 是 Java 向 Python 签发的**短期、受约束**执行授权上下
 
 ### 12.2 必要声明
 
-`iss` / `aud` / `sub` / `tenant_id` / `run_id` / `manifest_hash` / `actions` / `resources` / `auth_epoch` / `permission_epoch` / `iat` / `exp` / `jti`
+> ✅ **2026-12-14 收敛（`DEC-AUTH-001`）**：Delegation 字段**唯一真源 = ADR-206 §8.1**。
+> 本节为**产品视角的最小必填集**，命名与 ADR-206 完全一致；完整字段表与必要性分级见 ADR-206。
 
-必要时可增加：`approval_id` / `budget_ref` / `delegation_depth` / `parent_jti`
+`iss` / `aud` / `sub` / `tenant_id` / `resources[]` / `actions` / **`auth_epoch`** / **`permission_epoch`** / `iat` / `exp` / `jti`
+
+按场景可增加：`run_id` / `platform_task_id` / `manifest_hash` / `approval_ref` / `scope` / `trace_id` / `delegation_depth` / `parent_jti` / `actor_service`
+
+**两个 epoch 是必填而非可选**：
+
+| 字段 | 缺失后果 |
+|---|---|
+| `auth_epoch` | 文档/资源 ACL 撤销后，旧 Delegation 继续召回已撤权内容 |
+| `permission_epoch` | 用户被移出角色后，旧 Delegation 继续放行其操作 |
+
+**校验规则**：Python 在**每个受保护动作前**比对 epoch 与 Java 当前值；不一致即拒绝并重新签发。**不能只依赖 `exp` 过期。**
 
 ### 12.3 Action 约束
 

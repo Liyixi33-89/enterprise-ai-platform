@@ -294,26 +294,35 @@ P_delegation ⊆ P_user ∩ P_resource ∩ P_operation
 
 以下是建议的 Delegation 逻辑字段，不是最终 JWT Claim Schema。
 
-| 字段 | 含义 | 必要性 |
-|---|---|---|
-| `iss` | 签发方 | 必须 |
-| `sub` | 用户主体 | 必须 |
-| `aud` | 目标服务 | 必须 |
-| `jti` | 唯一凭证 ID | 必须 |
-| `iat` | 签发时间 | 必须 |
-| `nbf` | 生效时间 | 建议 |
-| `exp` | 过期时间 | 必须 |
-| `tenant_id` | 租户 ID | 必须 |
-| `actor_service` | 代表用户执行的服务 | 必须 |
-| `resource_type` | 资源类型 | 必须 |
-| `resource_id` | 资源 ID | 必须 |
-| `actions` | 允许的操作集合 | 必须 |
-| `run_id` | 关联 Run | 按场景 |
-| `platform_task_id` | 关联 Platform Task | 按场景 |
-| `manifest_hash` | 绑定 Manifest Hash | 按场景 |
-| `approval_ref` | 审批引用 | 按场景 |
-| `scope` | 更细粒度操作范围 | 按场景 |
-| `trace_id` | 链路追踪 ID | 建议 |
+> ⚠️ **2026-12-14 修订（DEC-AUTH-001）**：本节为**全平台 Delegation 字段唯一真源**。
+> 原表缺少 **`auth_epoch` / `permission_epoch`** —— 缺失将导致撤权后旧 Delegation 仍可用（越权窗口）。已补入。
+> `resource_type` + `resource_id` 单资源模型**无法表达检索类多资源授权**（一次检索需 KB + 文档集合），已扩展为 `resources` 数组。原单资源字段保留为兼容说明。
+
+| 字段 | 含义 | 必要性 | 本次修订 |
+|---|---|---|---|
+| `iss` | 签发方 | 必须 | — |
+| `sub` | 用户主体 | 必须 | — |
+| `aud` | 目标服务 | 必须 | — |
+| `jti` | 唯一凭证 ID | 必须 | — |
+| `iat` | 签发时间 | 必须 | — |
+| `nbf` | 生效时间 | 建议 | — |
+| `exp` | 过期时间 | 必须 | — |
+| `tenant_id` | 租户 ID | 必须 | — |
+| `actor_service` | 代表用户执行的服务 | 必须 | — |
+| `resources` | **资源授权数组**（`[{resource_type, resource_id, actions?}]`） | 必须 | ✅ **新增**，取代单资源模型 |
+| `actions` | 全局允许的操作集合 | 必须 | — |
+| `run_id` | 关联 Run | 按场景 | — |
+| `platform_task_id` | 关联 Platform Task | 按场景 | — |
+| `manifest_hash` | 绑定 Manifest Hash | 按场景 | — |
+| `approval_ref` | 审批引用 | 按场景 | — |
+| `scope` | 更细粒度操作范围 | 按场景 | — |
+| `trace_id` | 链路追踪 ID | 建议 | — |
+| `auth_epoch` | **授权版本**（RBAC/ACL 变更时递增） | **必须** | ✅ **新增（关键）** |
+| `permission_epoch` | **权限版本**（主体权限变更时递增） | **必须** | ✅ **新增（关键）** |
+| `delegation_depth` | 委托深度（防无限链式委托） | 按场景 | ✅ 新增 |
+| `parent_jti` | 父委托 `jti` | 按场景 | ✅ 新增 |
+
+**兼容说明**：原 `resource_type` + `resource_id` 单资源字段，等义于 `resources` 长度为 1 的情形。**新实现必须使用 `resources` 数组**。
 
 注意：
 
@@ -322,6 +331,17 @@ P_delegation ⊆ P_user ∩ P_resource ∩ P_operation
 - Token 的签名算法、密钥管理、编码和序列化规则不得在没有安全评审的情况下直接冻结。
 - `manifest_hash` 用于绑定配置快照，不代表配置本身具有授权。
 - `approval_ref` 只表示关联审批记录，不代表 Approval 可以绕过 Java 的权威校验。
+- **`auth_epoch` / `permission_epoch` 缺失时，任何签名有效的 Delegation 都会在撤权后继续通过校验——这是越权窗口，不是性能问题。**
+
+### 8.1.1 为什么必须有两个 Epoch
+
+| 场景 | 哪个 epoch 变化 | 若不校验的后果 |
+|---|---|---|
+| 用户被移出角色 | `permission_epoch` | 旧 Delegation 继续放行该用户的操作 |
+| 文档 ACL 被撤销 | `auth_epoch` | 旧 Delegation 继续返回已撤权文档的检索结果 |
+| 租户级策略收紧 | 两者皆变 | 收紧策略对在途任务不生效 |
+
+**校验规则**：Python 在**每个受保护动作前**比对 Delegation 中的 epoch 与 Java 当前 epoch；不一致即拒绝并要求重新签发。**不能只依赖 `exp` 过期**。
 
 ### 8.2 示例
 
@@ -337,9 +357,12 @@ P_delegation ⊆ P_user ∩ P_resource ∩ P_operation
   "exp": 1797200300,
   "tenant_id": "tenant-001",
   "actor_service": "java-platform",
-  "resource_type": "AGENT",
-  "resource_id": "agent-001",
+  "resources": [
+    { "resource_type": "AGENT", "resource_id": "agent-001" }
+  ],
   "actions": ["run:create", "run:execute"],
+  "auth_epoch": 42,
+  "permission_epoch": 17,
   "run_id": "run-001",
   "platform_task_id": "task-001",
   "manifest_hash": "sha256:..."
@@ -355,6 +378,23 @@ P_delegation ⊆ P_user ∩ P_resource ∩ P_operation
 - 仅允许执行指定 Agent 的指定操作。
 - 授权与具体 Run、Task 和 Manifest 关联。
 - 授权具有明确有效期。
+- **授权绑定 `auth_epoch=42` / `permission_epoch=17`，任一 epoch 变化即失效。**
+
+**多资源示例（RAG 检索场景）**：
+
+```json
+{
+  "resources": [
+    { "resource_type": "knowledge_base", "resource_id": "kb-001" },
+    { "resource_type": "generation", "resource_id": "gen-007" }
+  ],
+  "actions": ["retrieval:execute"],
+  "auth_epoch": 42,
+  "permission_epoch": 17
+}
+```
+
+> 检索场景需要的资源授权**天然是多条的**（KB + Generation + 可达文档集合）。单资源模型表达不了，这正是引入 `resources` 数组的原因。
 
 ## 9. Delegation 有效期与生命周期
 

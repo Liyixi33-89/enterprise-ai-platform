@@ -126,18 +126,29 @@ Python 必须知道：`subject_id`、`tenant_id`、`actions`、`resource_scope`�
 
 ---
 
-## 6. 未解决的一致性问题
+## 6. 已解决的一致性问题
 
-**Delegation 字段命名冲突**：
+### 6.1 Delegation 字段命名冲突 —— ✅ 已解决（`DEC-AUTH-001`，2026-12-14）
+
+**原冲突**：
 
 | 来源 | 字段集 |
 |---|---|
 | 本决策（权限矩阵 §5.3） | `delegation_id` / `issuer` / `subject_id` / `tenant_id` / `audience` / `actions` / `resource_scope` / `issued_at` / `expires_at` / `jti` / `manifest_hash` |
 | ADR-206 §8.1 | `iss` / `sub` / `aud` / `jti` / `iat` / `nbf` / `exp` / `tenant_id` / `actor_service` / `resource_type` / `resource_id` / `actions` / `run_id` / `platform_task_id` / `manifest_hash` / `approval_ref` / `scope` / `trace_id` |
 
-**语义对应但命名不同**（`subject_id`↔`sub`、`audience`↔`aud`、`resource_scope`↔`resource_type`+`resource_id`+`scope`）。
+**裁定（`DEC-AUTH-001`）**：
 
-**未裁定**。ADR-206 是已建档的 `CONFIRMED` 决策，本决策不应单方面覆盖它。建议以 ADR-206 为准，本文件的字段列表改为「语义等价说明」。
+- **唯一真源 = ADR-206 §8.1**（正式 ADR、引用最多、JWT 标准声明）。
+- 权限矩阵 §5.3 改为**语义映射表**，标注「不得作为字段定义使用」。
+- **收敛时发现 ADR-206 有两处实质缺口并已补入**：
+  1. 缺 `auth_epoch` / `permission_epoch` → 撤权后旧 Delegation 仍可用（**越权窗口**）
+  2. `resource_type`+`resource_id` 单资源 → 无法表达 RAG 多资源授权，改为 `resources[]`
+- 另补 `delegation_depth` / `parent_jti` 防委托链滥用。
+
+### 6.2 仍未解决（`DEC-AUTH-002`）
+
+**`sub` 能否为服务身份？** ADR-206 定义 `sub` = 用户主体，但纯服务调用的场景未定义。已在 `DEC-AUTH-001` §5 登记三个候选方案，**本决策不裁定**。
 
 ---
 
