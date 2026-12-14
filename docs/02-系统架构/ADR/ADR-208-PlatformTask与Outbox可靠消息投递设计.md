@@ -153,9 +153,9 @@ Execution（Python AI Engine · 实际执行实例）
 | 关系 | 当前建议 | 状态 |
 |---|---|---|
 | Run → Task | 一个 Run 可以关联一个或多个 Task | 待确认 |
-| Task → Execution | 一个 Task 可以有多个执行尝试，但必须经过明确重试策略 | 待确认 |
+| Task → Execution | **一个 Task 对应一个 Execution；重试在 Execution 内以 `attempt_no` 递增表达** | **✅ 2026-12-14 定版（见 §19.6）** |
 | Execution → Task | 一个 Execution 必须绑定唯一 Task | 建议确认 |
-| Execution → Run | 通过关联关系绑定 Run 上下文 | 建议确认 |
+| Execution → Run | **一个 Run 对应一个 Execution**（`engine_execution.run_id` UK） | **✅ 已由数据字典唯一约束确定** |
 
 不能仅因为消息重复投递，就创建新的 Execution。**消息重复投递和业务执行重试是两种不同操作。**
 
@@ -442,6 +442,24 @@ Python Inbox 发现 msg_001 已处理
 
 是否允许新建 Execution，需要由 Java Platform 的重试策略明确决定。不能因为 Broker 再次发送同一个 Command，就自动创建一个新 Execution。
 
+> ### ✅ 2026-12-14 定版：重试在 Execution 内，不新建 Execution 行
+>
+> 上段原文的「每次新执行尝试具备独立的 `execution_id`」与「`parent_execution_id`」**已被本 ADR 后续裁定取代**：
+>
+> | 项 | 定版结论 |
+> |---|---|
+> | 重试载体 | **同一 Execution 内 `engine_execution.attempt_no` 递增** |
+> | `execution_id` | **不变**（同一行），不因重试产生新 ID |
+> | `parent_execution_id` | **不采用**（无父子 Execution 行） |
+> | `run_id` UK | **保留**（一个 Run 一个 Execution） |
+> | 例外 | **有外部副作用的 `UNKNOWN`**：核验后若必须重跑，**新建 Run**（新 `run_id`），不新建 Execution |
+>
+> **为什么不能「新建 Execution」**：`engine_execution.run_id` 是 UK，Python 原型 `AgentRunRecord.run_id` 亦为 `unique=True`——**两侧实现都不允许同一 Run 存在两行 Execution**。
+>
+> **为什么 UNKNOWN 要新建 Run 而非新 Execution**：新 Run 会重新走完整授权、预算预留与审批流程；若复用同一 run_id 新建 Execution，可能被误认为「续跑」而绕过已消费的一次性审批（见 §10.3）。
+>
+> 详见《数据字典》§4.6。
+
 ### 10.3 Approval 与重试的关系
 
 结合 ADR-207：
@@ -662,7 +680,7 @@ Worker A 恢复
 
 | 问题编号 | 待处理事项 | 关闭条件 |
 |---|---|---|
-| BLOCK-ADR208-001 | Run、Task、Execution 基数 | 业务模型及关联约束确认 |
+| BLOCK-ADR208-001 | Run、Task、Execution 基数 | 业务模型及关联约束确认 —— **✅ 基数已于 2026-12-14 定版（见 §19.6）；`platform_task_id` 绑定字段仍待议** |
 | BLOCK-ADR208-002 | Java Outbox 是否已有实现 | 核对 DB 文档与代码 |
 | BLOCK-ADR208-003 | Outbox 表字段不足以支撑状态机与租约 | 补齐 `retry_count`/`lease_owner`/`last_error` 等字段并通过 DDL 评审 —— **✅ 字段方案已于 2026-12-14 定版（见下方 §19.5），DDL 评审待做** |
 | BLOCK-ADR208-004 | Python Inbox 结构 | 完成 DDL 与唯一约束评审 |
@@ -694,7 +712,7 @@ Worker A 恢复
 | Python Inbox 表名与唯一键 | §7.1 `(consumer_name, message_id)` | `engine_inbox`，`UK tenant,command,producer` | BLOCK-ADR208-004 |
 | Java Outbox 表名 | §6.2 建议 `platform_outbox_event` | `platform_outbox` | BLOCK-ADR208-002 |
 | Java Inbox 表名与唯一键 | §7.1 `(consumer_name, message_id)` | `platform_inbox`，`UK tenant,event,producer` | BLOCK-ADR208-005 |
-| Task 尝试表 | §14 `platform_task_attempt`（待确认） | **不存在** | BLOCK-ADR208-001 |
+| Task 尝试表 | §14 `platform_task_attempt`（待确认） | **不存在** | BLOCK-ADR208-001 —— **✅ 已定：不采用该表，改由 `attempt_no` 表达** |
 | Outbox 状态枚举 | §6.2.1 五态 | **未定义**，仅有 `status` 字段名 | BLOCK-ADR208-003 |
 | Outbox 租约字段 | §6.4 需 `lease_owner` + `lease_until` | 仅单字段 `lease` | BLOCK-ADR208-003 |
 | 消息 Envelope | §8.2 字段集 | 《API契约》§7：`schemaVersion/eventId/commandId?/producer/type/tenantId/runId?/aggregateVersion/manifestHash/occurredAt/traceparent/payloadRef` | BLOCK-ADR208-008 |
@@ -748,6 +766,51 @@ Worker A 恢复
 > ⚠️ **仍属 `OPEN` 的部分**：`BLOCK-ADR208-003` 的关闭条件包含「**通过 DDL 评审**」——字段方案已定，但**实际 DDL 与迁移脚本尚未编写与评审**，故该阻塞项**不整体关闭**，仅标注字段方案已定版。
 >
 > ⚠️ **DDL 迁移需回填存量行**：`lease_owner=NULL`、`lease_until=NULL`、`fencing_token=0`、`retry_count=0`。
+
+### 19.6 三实体基数与执行重试定版（2026-12-14，关闭 BLOCK-ADR208-001 的基数部分）
+
+> **裁定**：`DEC-TECH-001` §二；已同步《数据字典》§4.6。
+
+**定版关系**：
+
+```text
+Run 1 ──── N Task            （新任务才建 Task）
+Task 1 ─── 1 Execution       （与 run_id UK 一致）
+Execution 1 ── N Attempt     （attempt_no 为 engine_execution 内字段）
+```
+
+| 关系 | 结论 | 依据 |
+|---|---|---|
+| Run → Task | **1 : N** | 一个 Run 可产生多个 Task（重建索引、独立重派发等） |
+| **Task → Execution** | **1 : 1** | `engine_execution.run_id` UK；Python 原型 `AgentRunRecord.run_id` 亦 `unique=True` |
+| Execution → Task | **1 : 1（必须唯一）** | 同上 |
+| Execution → Run | **1 : 1** | `run_id` UK 直接决定 |
+
+**字段变更**：
+
+| 项 | 变更 |
+|---|---|
+| `engine_execution` | **新增 `attempt_no INT NOT NULL DEFAULT 1`**（CHECK `>= 1`） |
+| `parent_execution_id` | **不采用**（原 §10.2 建议作废） |
+| `run_id` UK | **保留** |
+| `platform_task_attempt`（§14 待确认表） | **不采用**（不新建 Java 侧尝试表） |
+
+**重试规则**（详见数据字典 §4.6.3）：
+
+| 场景 | 允许 `attempt_no`+1 |
+|---|---|
+| 模型调用超时（无业务副作用） | ✅ |
+| Worker 崩溃（checkpoint 已落盘） | ✅ |
+| 可重试类节点错误 | ✅ |
+| **外部写 `UNKNOWN`** | ❌ 须先核验 |
+| **需换配置** | ❌ 应新建 Run |
+| **审批已消费** | ❌ 需新审批 |
+
+**例外路径**：外部写结果无法确认且业务上必须重跑 → **新建 Run**（新 `run_id`），复用原 Execution 会绕过已消费的审批。
+
+> ⚠️ **仍属 `OPEN` 的部分**：
+> - `BLOCK-ADR208-001` 关闭条件含「业务模型及关联约束确认」——基数已定，但 **`engine_execution` 缺 `platform_task_id`** 的绑定缺口**仍在**（本次未新增该字段，因 `run_id` 已能定位，但 §4 要求「Execution 必须绑定唯一 Task」的显式字段仍缺）。是否补 `platform_task_id` 需另议。
+> - 字段变更属 **DDL**，需与实际 DDL 及迁移脚本一并评审。
 
 ### 19.3 未建档 ADR 对本 ADR 的影响
 
