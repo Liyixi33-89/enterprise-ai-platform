@@ -1,9 +1,14 @@
 # PRD-FIX-002 用户角色与权限矩阵
 
+> **本文件定位（2026-12-14 更新）**：作为 [`PRD-01-平台基础与租户管理需求.md`](PRD-01-平台基础与租户管理需求.md) 的**附录**。
+> PRD-01 §12 给出权限矩阵「初版」，本文件提供 7 角色 × 4 层的**详细展开**。
+> 冲突时以 PRD-01 的规则为准；本文件负责矩阵细节。
+> 角色代码已统一为 PRD-01 的命名（`KNOWLEDGE_ADMIN`）。
+
 - 关联问题：`PRD-FIX-002`（DOC-003）
 - 决策依据：`DEC-PRD-001`（TR 唯一编号）、`DEC-PRD-002`（权限模型）
-- 文档状态：`PROPOSED`
-- 版本：V1.0（2026-12-14）
+- 文档状态：`PROPOSED`（PRD-01 附录）
+- 版本：V1.1（2026-12-14）
 - 上游依据：`01-产品需求/PRD.md` §2、§4、§55；`02-系统架构/Java-Python职责边界.md` §1；`06-数据库设计/数据字典.md` §2；`09-安全设计/安全设计.md` §1–§2
 
 > 本文件是 **PRD 的下游补充件**，不是新的需求真源。角色与权限的最终定义仍以 PRD §2 为准。
@@ -27,14 +32,14 @@
 
 ## 1. 角色定义（7 个）
 
-PRD §2 定义 6 个角色，本文件拆分「运维/安全人员」为两个，共 7 个。
+PRD-01 §7 PB-ROLE-001 定义 7 个内置角色，与本文一致。
 
 | 角色代码 | 角色 | 管理范围 | 关键限制 |
 |---|---|---|---|
 | `PLATFORM_ADMIN` | 平台管理员 | 平台配置、租户、全局政策 | 跨租户业务数据须 Break-glass（§4） |
 | `TENANT_ADMIN` | 企业管理员 | 本企业用户/角色/资源/配额 | **不自动拥有员工私有会话读取权** |
 | `AI_DEVELOPER` | AI 开发者 | Agent/Tool/Prompt/Workflow | 只能操作被授权资源；不得自审批 |
-| `KB_ADMIN` | 知识管理员 | 知识库/文档/索引 | 不能绕过文档 ACL |
+| `KNOWLEDGE_ADMIN` | 知识管理员 | 知识库/文档/索引 | 不能绕过文档 ACL |
 | `EMPLOYEE` | 普通员工 | 已发布应用、私有会话 | 不得访问未授权应用与知识库 |
 | `OPS_OPERATOR` | 运维人员 | 监控、告警、恢复、死信重放 | **不读取任何业务正文**（§3.3） |
 | `SECURITY_AUDITOR` | 安全审计人员 | 审计记录、安全事件、合规检查 | 读敏感内容需独立授权；默认只读元数据 |
@@ -75,7 +80,7 @@ PRD §2 定义 6 个角色，本文件拆分「运维/安全人员」为两个�
 
 ### 3.1 L1 功能权限
 
-| 功能 | PLATFORM_ADMIN | TENANT_ADMIN | AI_DEVELOPER | KB_ADMIN | EMPLOYEE | OPS_OPERATOR | SECURITY_AUDITOR |
+| 功能 | PLATFORM_ADMIN | TENANT_ADMIN | AI_DEVELOPER | KNOWLEDGE_ADMIN | EMPLOYEE | OPS_OPERATOR | SECURITY_AUDITOR |
 |---|---|---|---|---|---|---|---|
 | 租户管理 | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | 用户/角色管理 | △ | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ |
@@ -94,7 +99,7 @@ PRD §2 定义 6 个角色，本文件拆分「运维/安全人员」为两个�
 
 ### 3.2 L2 资源权限
 
-| 资源类型 | PLATFORM_ADMIN | TENANT_ADMIN | AI_DEVELOPER | KB_ADMIN | EMPLOYEE | OPS_OPERATOR | SECURITY_AUDITOR |
+| 资源类型 | PLATFORM_ADMIN | TENANT_ADMIN | AI_DEVELOPER | KNOWLEDGE_ADMIN | EMPLOYEE | OPS_OPERATOR | SECURITY_AUDITOR |
 |---|---|---|---|---|---|---|---|
 | Agent（未发布） | △ | △ | 仅被授权 | ✗ | ✗ | ✗ | ✗ |
 | Agent（已发布） | △ | ✓ | ✓ | ✗ | 仅被授权 | ✗ | ✗ |
@@ -111,7 +116,7 @@ PRD §2 定义 6 个角色，本文件拆分「运维/安全人员」为两个�
 
 **这是权限矩阵最敏感的一层。**
 
-| 数据类型 | PLATFORM_ADMIN | TENANT_ADMIN | AI_DEVELOPER | KB_ADMIN | EMPLOYEE | OPS_OPERATOR | SECURITY_AUDITOR |
+| 数据类型 | PLATFORM_ADMIN | TENANT_ADMIN | AI_DEVELOPER | KNOWLEDGE_ADMIN | EMPLOYEE | OPS_OPERATOR | SECURITY_AUDITOR |
 |---|---|---|---|---|---|---|---|
 | 自己的私有会话 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 他人私有会话 | △ 仅Break-glass | **✗** | ✗ | ✗ | ✗ | **✗** | △ 调查期 |
@@ -149,7 +154,7 @@ PRD §2 定义 6 个角色，本文件拆分「运维/安全人员」为两个�
 
 ### 3.4 L4 操作权限
 
-| 操作 | PLATFORM_ADMIN | TENANT_ADMIN | AI_DEVELOPER | KB_ADMIN | EMPLOYEE | OPS_OPERATOR | SECURITY_AUDITOR |
+| 操作 | PLATFORM_ADMIN | TENANT_ADMIN | AI_DEVELOPER | KNOWLEDGE_ADMIN | EMPLOYEE | OPS_OPERATOR | SECURITY_AUDITOR |
 |---|---|---|---|---|---|---|---|
 | 创建/编辑配置 | 平台级 | 本租户 | 被授权资源 | 被授权库 | ✗ | ✗ | ✗ |
 | 发布 | ✗ | ✓ | △ | △ | ✗ | ✗ | ✗ |
