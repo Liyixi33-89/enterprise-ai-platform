@@ -125,7 +125,7 @@ Python故障时Java用户/配置/权限/审计管理仍可用；AI调用明确�
 ## 15. 文档索引与当前状态
 
 - [总体架构](../02-系统架构/总体架构.md) / [唯一职责](../02-系统架构/Java-Python职责边界.md) / [模块](../02-系统架构/模块划分.md)
-- [Java管理架构](../04-Java后端架构/Java平台服务架构.md) / [Python执行架构](../05-Python-AI架构/Python-AI架构.md)
+- [Java管理架构](../04-Java后端架构/ARCH-002-Java-Platform详细架构.md) / [Python执行架构](../05-Python-AI架构/Python-AI架构.md)
 - [模型/Prompt](../05-Python-AI架构/模型网关与Prompt设计.md) / [RAG](../05-Python-AI架构/RAG与文档处理设计.md) / [Agent/Tool/Memory](../05-Python-AI架构/Agent工具与记忆设计.md) / [Workflow/Task](../05-Python-AI架构/Workflow与异步任务设计.md)
 - [数据字典](../06-数据库设计/数据字典.md) / [API](../07-接口与事件契约/API契约.md) / [前端](../03-前端架构/前端技术与工程架构.md)
 - [安全](../09-安全设计/安全设计.md) / [验收](../10-测试与验收/测试验收矩阵.md) / [任务](../13-项目实施计划/开发任务清单.md) / [部署](../11-部署运维/部署架构.md)
