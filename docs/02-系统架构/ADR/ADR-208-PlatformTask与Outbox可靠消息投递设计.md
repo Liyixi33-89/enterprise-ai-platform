@@ -664,7 +664,7 @@ Worker A 恢复
 |---|---|---|
 | BLOCK-ADR208-001 | Run、Task、Execution 基数 | 业务模型及关联约束确认 |
 | BLOCK-ADR208-002 | Java Outbox 是否已有实现 | 核对 DB 文档与代码 |
-| BLOCK-ADR208-003 | Outbox 表字段不足以支撑状态机与租约 | 补齐 `retry_count`/`lease_owner`/`last_error` 等字段并通过 DDL 评审 |
+| BLOCK-ADR208-003 | Outbox 表字段不足以支撑状态机与租约 | 补齐 `retry_count`/`lease_owner`/`last_error` 等字段并通过 DDL 评审 —— **✅ 字段方案已于 2026-12-14 定版（见下方 §19.5），DDL 评审待做** |
 | BLOCK-ADR208-004 | Python Inbox 结构 | 完成 DDL 与唯一约束评审 |
 | BLOCK-ADR208-005 | Java Inbox 结构 | 完成 DDL 与唯一约束评审 |
 | BLOCK-ADR208-006 | Task 状态机 | 对照现有 PRD、DB、API |
@@ -718,6 +718,36 @@ Worker A 恢复
 | 3 | `engine_execution.platform_task_id` | **字段缺失** | §4 的「Execution 必须绑定唯一 Task」在数据层不成立；只能靠 `run_id` 间接推导 | BLOCK-ADR208-001 |
 
 第 3 项尤其重要：本 ADR §4 声称「一个 Execution 必须绑定唯一 Task」，但《数据字典》`engine_execution` 只有 `run_id`，**没有 `platform_task_id`**。这意味着当「一个 Run 对应多个 Task」时，无法从 Execution 反查是哪个 Task 产生的。该缺口不是文档措辞问题，是**数据模型缺口**，须在 `06-数据库设计/表设计/` 评审时决定是补字段还是限定「一个 Run 仅一个 Task」。
+
+### 19.5 Outbox 租约字段定版（2026-12-14，关闭 BLOCK-ADR208-003 的字段部分）
+
+> **本文 §6.4 要求**：Relay 须具备「原子抢占、租约过期回收、Fencing 防陈旧写入、失败重试、最大重试次数、死信处理」。
+> **原单字段 `lease` 无法同时表达「持有者」与「到期时间」**，且无重试计数与失败原因。
+
+**定版结论**：以 `engine_execution`（已有完整三字段）为模板，`engine_outbox` 与 `platform_outbox` **统一补齐 5 字段**。
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `lease_owner` | `VARCHAR(64) NULL` | Relay 实例标识 |
+| `lease_until` | `TIMESTAMPTZ NULL` | 到期时间，`< now()` 可抢占 |
+| `fencing_token` | `BIGINT NOT NULL DEFAULT 0` | 每次抢占递增；**旧 Relay 提交必须拒绝** |
+| `retry_count` | `INT NOT NULL DEFAULT 0` | 达阈值转 `DEAD` |
+| `last_error` | `VARCHAR(512) NULL` | 脱敏失败原因，不含 payload 正文/秘密 |
+
+**约束**：
+
+1. `lease_owner` 与 `lease_until` 同时 `NULL` 或同时非 `NULL`（CHECK）。
+2. 抢占为**单语句 CAS**：`UPDATE ... SET lease_owner=:me, lease_until=:t, fencing_token=fencing_token+1 WHERE id=:id AND (lease_owner IS NULL OR lease_until < now())`。
+3. `status='DEAD'` 时 `retry_count > 0`（CHECK）。
+4. `last_error` 不得写 payload 正文/密钥。
+
+**索引**：`(tenant_id,status,available_at)`（既有）、`(lease_until)`、`(tenant_id,status,retry_count)`。
+
+**落地位置**：**《数据字典》§4.4 已同步修订**（`06-数据库设计/数据字典.md`），两张表定义已更新。
+
+> ⚠️ **仍属 `OPEN` 的部分**：`BLOCK-ADR208-003` 的关闭条件包含「**通过 DDL 评审**」——字段方案已定，但**实际 DDL 与迁移脚本尚未编写与评审**，故该阻塞项**不整体关闭**，仅标注字段方案已定版。
+>
+> ⚠️ **DDL 迁移需回填存量行**：`lease_owner=NULL`、`lease_until=NULL`、`fencing_token=0`、`retry_count=0`。
 
 ### 19.3 未建档 ADR 对本 ADR 的影响
 
