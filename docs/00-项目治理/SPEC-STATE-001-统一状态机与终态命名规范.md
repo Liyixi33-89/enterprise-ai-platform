@@ -168,6 +168,12 @@
 | 12 | Tool Call | `PRD-07` §4.7 | 5 |
 | 13 | Outbox（Java/Engine） | `ADR-208` §6 | 5 |
 | 14 | Retrieval Run | `PRD-05` §6.1 | 11 |
+| 15 | Evaluation Run | `PRD-11` §12.2 | 12 |
+| 16 | **Service 健康** | `PRD-12` §7.1 | 4 |
+| 17 | **Alert Instance** | `PRD-12` §13.2 | 6 |
+| 18 | **Incident** | `PRD-12` §14 | 6 |
+
+> **2026-12-14 补登（`DEP-PRD-067`）**：原表 14 项遗漏了 PRD-11 的 Evaluation Run 与 PRD-12 的三个状态机，现补齐为 **18 项**。
 
 ### 4.2 终态集合对照（统一拼写后）
 
@@ -187,6 +193,10 @@
 | **Tool Call** | `SUCCESS` / `FAILED` / `UNKNOWN` | ✅ |
 | **Outbox** | `PUBLISHED` / `FAILED` / `SKIPPED` | ❌ |
 | **Retrieval Run** | `COMPLETED` / `INSUFFICIENT_EVIDENCE` / `PARTIAL` / `FAILED` / `CANCELED` | ❌ |
+| **Evaluation Run** | `COMPLETED` / `PARTIAL_COMPLETED` / `FAILED` / `CANCELED` / `EXPIRED` | ✅ |
+| **Service 健康** | `HEALTHY` / `UNHEALTHY`（`DEGRADED`/`UNKNOWN` 为中间或未知态） | ✅（`UNKNOWN`） |
+| **Alert Instance** | `RESOLVED` / `CLOSED` / `SUPPRESSED` | ❌ |
+| **Incident** | `RESOLVED` / `CLOSED` | ❌ |
 
 ### 4.3 统一规则
 
@@ -196,6 +206,11 @@
 4. **`APPROVAL` 不设 `UNKNOWN`**——审批是纯 Java 内部状态，无外部副作用。
 5. **`Message` 用 `COMPLETED` 而非 `SUCCESS`**——消息是内容产出，不是操作执行，语义不同。
 6. **`Outbox` 用 `PUBLISHED` 而非 `SUCCESS`**——投递是消息动作，不是业务执行。
+7. **`Evaluation Run` 用 `COMPLETED` / `PARTIAL_COMPLETED`**——评估是「批量完成度」而非「单次操作成功」，与 Message 同理。
+8. **`Service 健康` 不设 `SUCCESS` / `FAILED`**——健康是**持续状态**（Gauge），不是**一次性操作结果**；用 `HEALTHY` / `DEGRADED` / `UNHEALTHY` / `UNKNOWN`。
+9. **`Alert Instance` 不设 `FAILED`**——告警是**观测事实**，不存在「失败」；其终态是 `RESOLVED`（条件恢复）/ `CLOSED`（人工关闭）/ `SUPPRESSED`（抑制）。**通知投递失败不是 Alert 失败**。
+10. **`Incident` 不设 `SUCCESS` / `FAILED`，也不设 `UNKNOWN`**——Incident 是人工处理流程；终态为 `RESOLVED` / `CLOSED`，无外部副作用故不设 `UNKNOWN`。
+11. **`Alert` 恢复 ≠ `Incident` 关闭**——两个状态机独立演进，`RESOLVED` 在两者中含义不同（前者指条件恢复，后者指故障已处理）。
 
 ### 4.4 禁止事项
 
@@ -269,3 +284,4 @@
 | 版本 | 日期 | 变更 |
 |---|---|---|
 | V1.0 | 2026-12-14 | 建立；裁定 `CANCELED`（单 L）/ `SUCCESS` 全平台统一；建成「状态机总表」（14 个状态机 + 终态集合对照 + 6 条统一规则）；明确状态码变更走 schemaVersion 破坏性升级；记录本次变更在实现前的最佳时机 |
+| V1.1 | 2026-12-14 | 补登 4 个状态机至 18 项（Evaluation Run / Service 健康 / Alert Instance / Incident），解决 `DEP-PRD-067`；统一规则由 6 条扩至 11 条，新增「健康是持续状态非操作结果」「告警无失败态」「Alert 恢复 ≠ Incident 关闭」等语义区分 |

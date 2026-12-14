@@ -244,6 +244,12 @@ API:     DELETE /api/v1/knowledge-bases/{kbId}/documents/{documentId}
 | `memory` | 记忆 | Memory |
 | `evaluation` | 评估任务 | 评估 |
 | `audit` | 审计记录 | 安全治理 |
+| `alert` | 告警规则与实例 | 运营监控 |
+| `incident` | 故障事件 | 运营监控 |
+| `slo` | 服务质量目标 | 运营监控 |
+| `retention` | 数据保留策略 | 数据治理 |
+| `notification` | 通知渠道与策略 | 运营监控 |
+| `monitor` | 监控查询入口 | 运营监控 |
 
 **说明**：
 
@@ -647,7 +653,70 @@ Permission Epoch 用于识别授权状态变化。当用户权限、角色绑定
 3. **`run:replay` 是最高风险动作**：重放死信可能重复外部副作用，必须审批 + 审计 + `UNKNOWN` 核验。
 4. **`task:retry` 不得用于绕过核验**：对外部副作用 `UNKNOWN` 的任务，管理员不能用重试按钮跳过核验（PRD-10 §12 第 14 条）。
 
-### 14.6 统一动作的边界
+### 14.6 评估与质量管理（2026-12-14 补充）
+
+> ✅ **补齐 `evaluation:*` 缺口**（`DEP-PRD-061`）。此前 §6 资源类型表已注册 `evaluation`，但动作基线缺失，导致 PRD-11 §29.3 无动作可引用。
+
+| Action Code | 说明 | 风险 | 备注 |
+|---|---|---|---|
+| `evaluation:view` | 查看评估运行与结果 | LOW | |
+| `evaluation:create` | 创建评估运行 | MEDIUM | |
+| `evaluation:cancel` | 取消评估运行 | MEDIUM | 同 `run:cancel` 语义：意图 ≠ 已停止 |
+| `evaluation:manage_dataset` | 管理数据集与版本 | HIGH | **版本不可变**，误操作破坏历史可比性 |
+| `evaluation:manage_evaluator` | 管理评估器与版本 | HIGH | 评估器变更影响结果可复现性 |
+| `evaluation:annotate` | 执行人工标注 | MEDIUM | |
+| `evaluation:review` | 复核标注与仲裁 | HIGH | |
+| **`evaluation:gate`** | **配置与豁免质量门禁** | **CRITICAL** | **决定版本能否发布，风险等同 `role:grant`** |
+
+**关键边界**：
+
+1. **`evaluation:gate` 必须 CRITICAL**——门禁豁免可直接放行不安全版本，是发布链路的最终闸门。
+2. **`evaluation:manage_dataset` 是 HIGH 而非 MEDIUM**——数据集版本不可变是评估可复现性的基础，误改会让历史结果失去可比性。
+3. **评估权限不自动继承生产资源管理权限**（PRD-11 §4-7）。
+
+### 14.7 运营、监控与审计（2026-12-14 补充）
+
+> ✅ **补齐运营域动作缺口**（`DEP-PRD-066`）。此前 `audit` 仅 `audit:view`，`alert`/`incident`/`slo`/`retention`/`notification` **资源类型与动作均无**——这是本项目迄今最大的单一动作缺口。
+
+**新增资源类型**（补入 §6）：
+
+| `resource_type` | 中文名称 | 所属领域 |
+|---|---|---|
+| `alert` | 告警规则与实例 | 运营监控 |
+| `incident` | 故障事件 | 运营监控 |
+| `slo` | 服务质量目标 | 运营监控 |
+| `retention` | 数据保留策略 | 数据治理 |
+| `notification` | 通知渠道与策略 | 运营监控 |
+| `monitor` | 监控查询入口 | 运营监控 |
+
+**动作基线**：
+
+| Action Code | 说明 | 风险 | 备注 |
+|---|---|---|---|
+| `audit:view` | 查看审计记录 | MEDIUM | 已有 |
+| **`audit:export`** | **导出审计数据** | **HIGH** | **导出行为本身须二次审计**（PRD-12 OPS-REQ-199/208） |
+| `alert:view` | 查看告警 | LOW | |
+| `alert:manage_rule` | 管理告警规则 | HIGH | 错误规则导致漏报/误报 |
+| `alert:acknowledge` | 确认/关闭告警 | MEDIUM | |
+| **`alert:silence`** | **告警静默** | **HIGH** | **静默可掩盖真实故障**，运营域最易滥用 |
+| `incident:view` | 查看故障事件 | LOW | |
+| `incident:manage` | 创建/分派/关闭 Incident | MEDIUM | |
+| `slo:view` | 查看 SLO | LOW | |
+| `slo:manage` | 管理 SLO 与错误预算 | HIGH | 错误预算影响发布决策 |
+| `retention:view` | 查看保留策略 | LOW | |
+| **`retention:manage`** | **管理数据保留与清理** | **CRITICAL** | **误删审计数据不可逆**，须审批 + 审计 |
+| `monitor:query` | 查询监控数据 | MEDIUM | 受租户隔离约束；**不得直接读业务库** |
+| `notification:manage` | 管理通知渠道与策略 | HIGH | 含凭证；Webhook 须防 SSRF |
+
+**关键边界**：
+
+1. **`retention:manage` 必须 CRITICAL**——错误配置导致审计记录被清理，**不可恢复**；且 Legal Hold 期间必须拒绝清理（PRD-12 OPS-REQ-228）。
+2. **`alert:silence` 必须 HIGH**——静默是「合法掩盖」，若为 LOW 则任何开发者都能让真实故障静默。
+3. **`audit:export` 必须 HIGH**——泄露审计记录等于泄露全部操作历史。
+4. **`monitor:query` 不自动授予正文访问权**——SRE 能定位 Run，不代表能读其中 Prompt/文档/Conversation（PRD-12 §4-8）。
+5. **`notification:manage` 须防 SSRF**——Webhook 目标地址校验，与 `tool` 的 SSRF 防护同源（PRD-07 TOOL-REQ-033）。
+
+### 14.8 统一动作的边界
 
 1. `prompt:view` **不自动包含** `prompt:view_content`。
 2. `document:view` **不自动包含** `document:download`。
@@ -789,6 +858,8 @@ Audit ID / Tenant ID / Subject ID / Action Code / Resource Type / Resource ID / 
 | PRD-08 | 使用 `workflow:*` 和 `run:*`，区分发布/执行/取消/恢复 | ✅ V1.0（`run:*` 于 §14.5 补齐） |
 | PRD-09 | 使用 `conversation:*` 与 `run:*`，区分会话元数据与运行 | ✅ V1.0 |
 | PRD-10 | 使用 `task:*`，区分创建/取消/重试/恢复 | ✅ V1.0（`task:*` 于 §14.5 补齐） |
+| PRD-11 | 使用 `evaluation:*`，区分数据集/评估器/门禁 | ✅ V1.0（`evaluation:*` 于 §14.6 补齐） |
+| PRD-12 | 使用 `audit:*`/`alert:*`/`incident:*`/`slo:*`/`retention:*`/`monitor:*` | ✅ V1.0（运营域于 §14.7 补齐） |
 | PRD-08 | 使用 `workflow:*` 和 `run:*`，区分发布/执行/取消/恢复 | 未建档 |
 
 > **旧 Action 的映射必须逐项核对，不允许仅依靠字符串替换完成迁移。**
@@ -833,3 +904,4 @@ Audit ID / Tenant ID / Subject ID / Action Code / Resource Type / Resource ID / 
 | 版本 | 日期 | 变更 |
 |---|---|---|
 | V1.0 | 2026-12-14 | 建立；统一 `resource_type:operation` 命名、Action Registry 注册机制、Permission/Policy/Approval 三分离、Delegation 契约、Permission Epoch、初始动作基线（平台 18 / 模型 11 / Prompt 13 / 知识库 22） |
+| V1.1 | 2026-12-14 | 补齐三类规范缺口：§14.5 `run:*`(6) + `task:*`(6)；§14.6 `evaluation:*`(8)；§14.7 运营域 14 动作 + 6 个新资源类型（`alert`/`incident`/`slo`/`retention`/`notification`/`monitor`）。关键风险定级：`evaluation:gate`/`retention:manage` = CRITICAL，`alert:silence`/`audit:export` = HIGH |
