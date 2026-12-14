@@ -835,6 +835,7 @@ Python 接收命令 → 验证命令及授权上下文 → 创建 Execution / At
 | PRD-09 | Turn、Run 与任务关联 | ✅ V1.0 |
 | AUTH-SPEC-001 | 权限动作 | ✅ V1.0 |
 | **ADR-208** | **PlatformTask 与 Outbox 可靠投递** | ✅ 已建档 |
+| **ADR-203** | **双库隔离（TR-018）**：Platform Task 投影在 `platform_db`，Execution/Checkpoint 在 `ai_engine_db`，跨库只存关联 ID | ✅ `CONFIRMED` |
 
 ### 17.2 下游影响文档（本轮不修改）
 

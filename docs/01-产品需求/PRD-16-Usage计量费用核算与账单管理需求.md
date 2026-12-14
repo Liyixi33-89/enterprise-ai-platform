@@ -779,6 +779,7 @@ Java 必须支持接收 Python 上报的：`UsageMeasured` / `UsageCorrected`（
 | PRD-13 安全与权限治理 | 数据访问、权限、审计 | 本 PRD 遵守统一授权与审计规则 |
 | PRD-15 配置、版本发布与环境管理 | 配置版本和发布 | 本 PRD **使用价格版本，不负责通用发布系统** |
 | **PRD-17 数据生命周期与删除治理** | Usage、账单和执行数据保留 | 本 PRD 提供**计费数据实体及查询需求，不重复定义全平台删除机制** |
+| **`02-系统架构/ADR/ADR-203`（`CONFIRMED`）** | **双库隔离约束（TR-018）** | **`ai_usage_record` 在 `platform_db`（唯一账本），`engine_usage_event` 在 `ai_engine_db`（原始事实）；两库不 JOIN，账本补报只经 MQ/API 与 reconciliation** | ✅ **2026-12-14 补引** |
 
 ---
 

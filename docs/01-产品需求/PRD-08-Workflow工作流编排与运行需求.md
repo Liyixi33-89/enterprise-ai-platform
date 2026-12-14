@@ -583,6 +583,7 @@ Workflow Execution / Node Execution / Node Execution Attempt / Workflow Runtime 
 | **PRD-11** | **数据生命周期** | ⚠️ **未建档** |
 | AUTH-SPEC-001 | 权限动作 | ✅ V1.0 |
 | ADR-207 | 审批状态机 | ✅ |
+| **ADR-203** | **双库隔离（TR-018）**：Workflow 定义与版本在 `platform_db`，节点执行与 Checkpoint 在 `ai_engine_db` | ✅ `CONFIRMED` |
 | ADR-208 | PlatformTask 与 Outbox | ✅ |
 | **ADR-211** | **Workflow DAG 执行设计** | ⚠️ **未建档**（架构决策记录列有主题，无独立文档） |
 

@@ -734,6 +734,7 @@ Prompt Injection 不能修改平台授权 / **RAG 检索无法返回无权限文
 | ADR-206 | Delegation 字段真源 | ✅ 已修订 |
 | ADR-207 | 审批状态机 | ✅ |
 | SPEC-STATE-001 | 状态机命名 | ✅ V1.1 |
+| **ADR-203** | **双库隔离（TR-018）**：身份/权限/ACL 全在 `platform_db`；`ai_engine_db` 不建用户体系，只消费授权上下文 | ✅ `CONFIRMED` |
 
 ### 15.2 下游依赖（本轮不修改）
 

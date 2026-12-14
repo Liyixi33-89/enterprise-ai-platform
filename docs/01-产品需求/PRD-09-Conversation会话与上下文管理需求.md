@@ -916,6 +916,7 @@ React 负责：会话列表和会话管理交互、消息展示和输入、SSE �
 | PRD-05 | RAG Evidence、引用和上下文注入 | ✅ V1.2 |
 | PRD-06 | Agent 版本、Run 和执行恢复 | ✅ V1.0 |
 | PRD-07 | Tool Call / Result、审批、UNKNOWN | ✅ V1.0 |
+| **`02-系统架构/ADR/ADR-203`** | **双库隔离约束（TR-018）**：Conversation 元数据归 `platform_db`，Message/Context/Memory 归 `ai_engine_db`，禁止跨库 JOIN | ✅ `CONFIRMED` |
 | PRD-08 | Workflow Run、Checkpoint、WAITING 和恢复 | ✅ V1.0 |
 
 ### 16.2 下游影响文档（本轮不修改）

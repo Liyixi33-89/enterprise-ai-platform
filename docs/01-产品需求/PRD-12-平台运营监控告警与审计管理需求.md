@@ -984,6 +984,7 @@ Python 负责：
 | PRD-07 | Tool Runtime | ✅ V1.0 |
 | PRD-08 | Workflow Runtime | ✅ V1.0 |
 | PRD-09 | Conversation、Message | ✅ V1.0 |
+| **`02-系统架构/ADR/ADR-203`** | **双库隔离约束（TR-018）**：审计与运营元数据归 `platform_db`，执行侧指标事实归 `ai_engine_db`，报表不得跨库聚合 | ✅ `CONFIRMED` |
 | PRD-10 | Task、Execution、事件和恢复 | ✅ V1.0 |
 | PRD-11 | Evaluation、Quality Gate | ✅ V1.0 |
 | AUTH-SPEC-001 | 权限动作 | ✅ V1.0（⚠️ 见 §31.3） |

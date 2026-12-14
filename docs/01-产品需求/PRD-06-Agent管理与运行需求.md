@@ -496,6 +496,7 @@
 | AUTH-SPEC-001 | 权限动作 | ✅ V1.0 |
 | ADR-206 | Delegation | ✅ |
 | ADR-207 | 审批状态机 | ✅ |
+| **ADR-203** | **双库隔离（TR-018）**：Agent 配置与版本在 `platform_db`，Agent 执行事实在 `ai_engine_db` | ✅ `CONFIRMED` |
 | ADR-208 | PlatformTask 与 Outbox | ✅ |
 
 ---

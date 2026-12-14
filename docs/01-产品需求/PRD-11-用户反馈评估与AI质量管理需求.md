@@ -926,6 +926,7 @@ Conversation / Agent / Workflow / RAG
 | PRD-07 | Tool 管理和执行 | ✅ V1.0 |
 | PRD-08 | Workflow 编排和运行 | ✅ V1.0 |
 | PRD-09 | Conversation、Message、Turn | ✅ V1.0 |
+| **`02-系统架构/ADR/ADR-203`** | **双库隔离约束（TR-018）**：评估任务与结果投影归 `platform_db`，Case 执行事实归 `ai_engine_db` | ✅ `CONFIRMED` |
 | PRD-10 | Platform Task、Execution、异步调度 | ✅ V1.0 |
 | AUTH-SPEC-001 | 权限动作 | ✅ V1.0（⚠️ `evaluation:*` 待补，见 §29.3） |
 | SPEC-STATE-001 | 状态机命名 | ✅ V1.0 |

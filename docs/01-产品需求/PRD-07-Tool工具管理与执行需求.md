@@ -505,6 +505,7 @@ Tool Call / Tool Execution Attempt / Tool Execution Result / Tool Execution Even
 | AUTH-SPEC-001 | 统一权限动作 | ✅ V1.0 |
 | ADR-207 | 审批状态机与一次性消费 | ✅ 已建档 |
 | ADR-206 | Delegation 授权上下文 | ✅ 已建档 |
+| **ADR-203** | **双库隔离（TR-018）**：Tool 注册/Schema/风险/连接策略在 `platform_db`，Tool 执行事实在 `ai_engine_db` | ✅ `CONFIRMED` |
 
 **后续数据库、API、架构和测试设计必须以评审后的需求为依据。**
 

@@ -1008,6 +1008,14 @@ Model Version 1:N 被 Agent、Workflow、Prompt 测试或其他 AI 应用引用
 
 ## 19. 与既有技术文档的核对（2026-12-14 建档时）
 
+### 19.0 双库隔离约束（TR-018）—— 2026-12-14 补引
+
+| 项 | 内容 |
+|---|---|
+| **权威文档** | **`02-系统架构/ADR/ADR-203`**（`CONFIRMED`） |
+| 对本 PRD 的含义 | Provider/Model/Model Route 配置与 `ai_api_key` 信封加密全部在 **`platform_db`**；`ai_engine_db` 的 `engine_usage_event` 只存原始计量事实，**不得反向读取 `ai_usage_record` 账本**；秘密经**秘密租约 API**下发，不走数据库 |
+| 关联条款 | ADR-203 §7.2「Python 获取 Provider Key → Java 秘密租约 API」 |
+
 ### 19.1 与数据字典的一致性
 
 | PRD-02 概念 | 数据字典既有表 | 一致性 |
