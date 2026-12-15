@@ -5,9 +5,8 @@
 -- 表数: 5 — platform_file, platform_file_version, platform_storage_object, platform_file_upload_session, platform_storage_policy
 --
 -- ⚠️ 本脚本不含 IF NOT EXISTS（DB-013 §6.4：迁移失败必须暴露）。
---   例外：CREATE EXTENSION IF NOT EXISTS 保留（扩展无序号，且可能被 DBA 预装）。
+--   例外：CREATE EXTENSION IF NOT EXISTS 保留。
 -- ⚠️ Flyway 引擎版本待 M0.1 兼容验证后锁定（DB13-DEC-002）。
---    脚本内容不受引擎版本影响。
 -- ======================================================================
 CREATE TABLE platform_file (
     id BIGINT PRIMARY KEY,

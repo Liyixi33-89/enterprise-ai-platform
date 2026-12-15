@@ -5,9 +5,8 @@
 -- 表数: 10 — ai_agent_config, ai_agent_version, ai_tool_config, ai_tool_version, ai_agent_tool, ai_workflow_config, ai_workflow_version, ai_workflow_node, ai_workflow_edge, ai_agent_knowledge
 --
 -- ⚠️ 本脚本不含 IF NOT EXISTS（DB-013 §6.4：迁移失败必须暴露）。
---   例外：CREATE EXTENSION IF NOT EXISTS 保留（扩展无序号，且可能被 DBA 预装）。
+--   例外：CREATE EXTENSION IF NOT EXISTS 保留。
 -- ⚠️ Flyway 引擎版本待 M0.1 兼容验证后锁定（DB13-DEC-002）。
---    脚本内容不受引擎版本影响。
 -- ======================================================================
 CREATE TABLE ai_agent_config (
     id BIGINT PRIMARY KEY,

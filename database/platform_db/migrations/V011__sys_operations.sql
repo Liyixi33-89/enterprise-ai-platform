@@ -5,9 +5,8 @@
 -- 表数: 11 — ops_service_metadata, ops_sli_definition, ops_slo_definition, ops_alert_rule, ops_alert_rule_version, ops_alert_instance, ops_alert_event, ops_incident, ops_incident_alert_link, ops_notification_policy, ops_notification_delivery
 --
 -- ⚠️ 本脚本不含 IF NOT EXISTS（DB-013 §6.4：迁移失败必须暴露）。
---   例外：CREATE EXTENSION IF NOT EXISTS 保留（扩展无序号，且可能被 DBA 预装）。
+--   例外：CREATE EXTENSION IF NOT EXISTS 保留。
 -- ⚠️ Flyway 引擎版本待 M0.1 兼容验证后锁定（DB13-DEC-002）。
---    脚本内容不受引擎版本影响。
 -- ======================================================================
 CREATE TABLE ops_service_metadata (
     id                BIGSERIAL    PRIMARY KEY,

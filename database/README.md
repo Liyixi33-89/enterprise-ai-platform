@@ -10,19 +10,44 @@
 |---|---|
 | `ddl/` | ✅ **已完成**：106 表（platform 80 + engine 26），21 个工具无关 SQL 文件 |
 | `migrations/` | ✅ **已完成**：Flyway `V###__` + `R__`，106 表；**引擎版本待 M0.1** |
-| `seeds/` | 🚧 占位（字典待 M1/M2 补齐） |
+| `seeds/` | ✅ **platform_db 已就绪**：系统租户 + 97 条动作码；engine 侧占位 |
 | `scripts/check_ddl.py` | ✅ 静态校验（结构 + 唯一约束支撑 + C3 + C4 + migrations 规范） |
 
-## 实机验证结果（2024-12-15，PostgreSQL 16.15 / WSL Ubuntu）
+## 实机验证结果（2026-12-15，PostgreSQL 16.15 / WSL Ubuntu）
 
 | 检查 | 结果 |
 |---|---|
-| **C1 空库全量执行 `ddl/`** | ✅ **PASS** — platform 80 表/349 索引，engine 26 表/86 索引 |
+| **C1 空库全量执行 `ddl/`** | ✅ **PASS** — platform 80 表/350 索引，engine 26 表/86 索引 |
 | **C2 迁移链执行 `migrations/`** | ✅ **PASS** — 同上对象数 |
-| **C2 等价性（ddl vs migrations）** | ✅ **PASS** — 列 1126/421、索引 349/86、约束 593/183 **完全一致** |
+| **C2 等价性（ddl vs migrations）** | ✅ **PASS** — 列 1127/421、索引 350/86、约束 595/183 **完全一致** |
+| **Seeds 执行 + 幂等复跑** | ✅ **PASS** — `sys_permission(tenant=0)` = **97 条 / 23 资源类型** |
 
 > ⚠️ 唯一降级：测试环境未装 **pgvector**，`VECTOR` 类型临时改 `TEXT` 验证；`ai_engine_db/V001__init_extensions.sql` 跳过。
 > 生产环境**必须**安装 pgvector，否则该迁移会 FAIL（这是预期行为，不是可跳过项）。
+
+## 动作码种子（`sys_permission`）
+
+来源：`docs/01-产品需求/AUTH-SPEC-001` §14.1~§14.7，**脚本机械生成**，非手工誊抄。
+
+| 小节 | 动作数 |
+|---|---|
+| 14.1 平台与身份管理 | 18 |
+| 14.2 模型管理 | 11 |
+| 14.3 Prompt 管理 | 13 |
+| 14.4 知识库与文档管理 | 22 |
+| 14.5 运行与任务 | 12 |
+| 14.6 评估与质量管理 | 8 |
+| 14.7 运营、监控与审计 | 14 |
+| **合计（去重）** | **97** |
+
+**风险分布**：`CRITICAL` 8 / `HIGH` 34 / `MEDIUM` 33 / `LOW` 22
+
+**生成与解析约束**：
+- 排除 §14.8（「统一动作的边界」是说明性内容，非注册项）。
+- 只登记「第 1 列为动作码」的表格行；**备注列中出现的码是别名说明**（如 `agent:execute`/`workflow:execute` 出现在 `run:create` 的备注里），不注册。
+- 兼容 `**`粗体`**` 包裹的动作码与风险等级。
+
+**`tenant_id = 0` 语义**：平台内置动作模板，共享给全租户。需 `sys_tenant` 中存在 `id = 0` 的内置租户（seed 已注入 `code='__SYSTEM__'`，并对齐 IDENTITY 序列）。
 
 ## 目录约定
 
@@ -148,7 +173,7 @@ for f in migrations/V*.sql migrations/R__*.sql; do psql -d platform_db -v ON_ERR
 | 项 | 说明 | 阻塞 |
 |---|---|---|
 | Flyway 引擎版本 | `DB13-DEC-002` 待 M0.1 兼容验证 | 脚本内容不受影响 |
-| `seeds/01_dictionary.sql` 数据 | 动作码 124 条等 | 需从 `AUTH-SPEC-001` §14 机械生成 |
+| engine 侧 seeds | 当前为占位（状态枚举由 CHECK 承载） | 按需补充 |
 | `rollback/` | 反向 SQL（Community 版无 `U__`） | 按需补充 |
 | pgvector 生产验证 | 测试环境缺失，已用 `TEXT` 降级验证结构 | 生产必须安装 |
 

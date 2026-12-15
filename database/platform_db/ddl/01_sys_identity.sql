@@ -303,6 +303,8 @@ CREATE TABLE sys_permission (
     action VARCHAR(64) NOT NULL,
     resource_type VARCHAR(64) NOT NULL,
 
+    risk_level VARCHAR(16) NOT NULL,
+
     description VARCHAR(512),
 
     status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE',
@@ -315,6 +317,10 @@ CREATE TABLE sys_permission (
     CONSTRAINT uk_sys_permission_tenant_id
         UNIQUE (tenant_id, id),
 
+    -- 动作码在租户内唯一（seed 幂等依赖此约束）
+    CONSTRAINT uk_sys_permission_tenant_code
+        UNIQUE (tenant_id, code),
+
     CONSTRAINT fk_sys_permission_tenant
         FOREIGN KEY (tenant_id)
         REFERENCES sys_tenant (id)
@@ -322,16 +328,30 @@ CREATE TABLE sys_permission (
 
     CONSTRAINT ck_sys_permission_status
         CHECK (status IN (
+            'DRAFT',
             'ACTIVE',
-            'DISABLED'
+            'DEPRECATED',
+            'DISABLED',
+            'RETIRED'
+        )),
+
+    CONSTRAINT ck_sys_permission_risk
+        CHECK (risk_level IN (
+            'LOW',
+            'MEDIUM',
+            'HIGH',
+            'CRITICAL'
         )),
 
     CONSTRAINT ck_sys_permission_row_version
         CHECK (row_version >= 0)
 );
 
-CREATE UNIQUE INDEX uk_sys_permission_tenant_code
-    ON sys_permission (tenant_id, code);
+CREATE INDEX ix_sys_permission_resource
+    ON sys_permission (tenant_id, resource_type, status);
+
+-- 注：(tenant_id, code) 唯一性已由表内 CONSTRAINT uk_sys_permission_tenant_code 保证，
+-- 此处不再建同名 UNIQUE INDEX（否则 PostgreSQL 报 relation already exists）。
 
 CREATE INDEX idx_sys_permission_resource_action
     ON sys_permission (
