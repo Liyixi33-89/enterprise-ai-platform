@@ -958,8 +958,9 @@ contracts/
 | SC-006 | `contracts/security/approval-ticket.schema.json` | `VALIDATED`（待 CONTRACT-010 细化） | 1 |
 | SC-007 | `contracts/security/validation-receipt.schema.json` | `VALIDATED`（待 CONTRACT-004 细化） | 1 |
 | SC-008 | `contracts/security/manifest.schema.json` | `VALIDATED` | 1 |
+| SC-009 | `contracts/security/tool-policy.schema.json` | `VALIDATED` | 1 |
 
-**合计 57 个可复用定义**（公共 Schema 26 + 错误双形态 2 + 事件信封 1 + 错误码 23 条目 + 安全契约 8）。
+**合计 58 个可复用定义**（公共 Schema 26 + 错误双形态 2 + 事件信封 1 + 错误码 23 条目 + 安全契约 9）。
 
 ### 关于 `error.yaml` 与 `error-response.schema.json`
 

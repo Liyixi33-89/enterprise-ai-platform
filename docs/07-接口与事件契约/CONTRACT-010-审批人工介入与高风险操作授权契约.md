@@ -516,7 +516,20 @@ argsHash = SHA-256(canonicalize(normalizedArgs))
 - 不允许字段。
 - 敏感字段处理。
 
-具体采用哪一种 JSON Canonicalization 标准，应由后续安全决策冻结。
+> ✅ **已冻结**：采用 **RFC 8785 JSON Canonicalization Scheme (JCS)**，
+> 与 `manifestHash` 使用同一标准（`DEC-API-002` §2.2）。
+> 版本标识 `canonicalizationVersion: "1"`。
+>
+> ⚠️ 上列 9 项分属两个阶段，**顺序不可颠倒**：
+>
+> | 阶段 | 覆盖项 | 由谁定 |
+> |---|---|---|
+> | **归一化** normalize | 不允许字段剔除、敏感字段脱敏、时间格式统一 UTC、空值 vs 缺省 | 各业务契约 |
+> | **规范化** canonicalize | 字段顺序、数值表示、字符串转义、Unicode 形式、数组顺序 | **RFC 8785** |
+> | **摘要** hash | 对 Canonical JSON 的 UTF-8 字节计算 SHA-256 | — |
+>
+> ⚠️ 仍开放：RFC 8785 的**实现库选型**未定。Java 与 Python 若用语义不同的库，
+> 摘要仍可能不一致——须由双端对照测试证明，不能仅凭「都写了 RFC 8785」就认定一致。
 
 ### 7.2 必须绑定的参数
 

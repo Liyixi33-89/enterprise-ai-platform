@@ -556,6 +556,10 @@ REQUIRED_SECURITY = {
         "identity", "agent", "prompts", "models", "tools", "knowledge",
         "execution", "configurationReferences", "integrity",
     ],
+    "tool-policy.schema.json": [
+        "policyVersionId", "toolId", "toolVersionId", "toolType", "riskLevel",
+        "actionPolicies", "resourceScopeType", "networkPolicy", "approvalRequired",
+    ],
 }
 
 
@@ -794,6 +798,118 @@ def check_manifest_semantics() -> None:
     should_reject("manifestSchemaVersion='v1'", mutate(bad_schema_ver))
 
     stats["manifest_semantics"] = 8
+    check_tool_policy_semantics()
+    check_naming_consistency()
+
+
+def check_tool_policy_semantics() -> None:
+    """Tool 策略语义断言（CONTRACT-005 / DEC-API-002）。
+
+    重点验证安全边界：
+    - R3 必须审批（if/then）
+    - EXACT 范围不得为空
+    - 网络策略必须显式声明安全默认值
+    - 禁止明文 secret、通配符 host
+    """
+    if not HAS_JSONSCHEMA:
+        return
+
+    path = SECURITY_DIR / "tool-policy.schema.json"
+    if not path.exists():
+        return
+    try:
+        schema = json.loads(path.read_text(encoding="utf-8"))
+        cls = jsonschema.validators.validator_for(schema)
+        cls.check_schema(schema)
+    except json.JSONDecodeError as e:
+        fail(f"[L3/tool-policy] 解析失败: {e}")
+        return
+
+    good = schema["examples"][0]
+
+    def mutate(fn):
+        inst = json.loads(json.dumps(good))
+        fn(inst)
+        return inst
+
+    def reject(label, inst):
+        if _validates(cls, schema, inst):
+            fail(f"[L3/tool-policy] {label} 未被拒绝")
+
+    # 合法样例
+    if not _validates(cls, schema, good):
+        fail("[L3/tool-policy] 合法样例被误拦")
+
+    # R3 必须审批
+    def r3_no_approval(i):
+        i["riskLevel"] = "R3"
+        i["approvalRequired"] = False
+    reject("R3 但 approvalRequired=false", mutate(r3_no_approval))
+
+    # EXACT 范围不得为空
+    reject("EXACT 但 resourceScopes=[]", mutate(lambda i: i.update(resourceScopes=[])))
+
+    # 网络策略必须显式声明
+    reject("缺 allowPrivateNetworks",
+           mutate(lambda i: i["networkPolicy"].pop("allowPrivateNetworks")))
+    reject("缺 allowRedirects",
+           mutate(lambda i: i["networkPolicy"].pop("allowRedirects")))
+
+    # 禁止 http / 通配 host
+    reject("allowedSchemes 含 http",
+           mutate(lambda i: i["networkPolicy"].update(allowedSchemes=["http"])))
+    reject("allowedHosts 通配 *",
+           mutate(lambda i: i["networkPolicy"].update(allowedHosts=["*"])))
+    reject("allowedHosts 前缀通配 *.example.com",
+           mutate(lambda i: i["networkPolicy"].update(allowedHosts=["*.example.com"])))
+
+    # 资源与密钥
+    reject("resourceIds 为空",
+           mutate(lambda i: i["resourceScopes"][0].update(resourceIds=[])))
+    reject("secretReferences 带明文",
+           mutate(lambda i: i["secretReferences"][0].update(secretValue="sk-live-xxx")))
+
+    stats["tool_policy_semantics"] = 10
+
+
+def check_naming_consistency() -> None:
+    """DEC-API-002 §2.1：全库禁止 argumentsHash（统一为 argsHash）。
+
+    同时校验 DEC-API-002 §2.2 的规范化标准已在 CONTRACT-010 落地。
+    """
+    scan_roots = [ROOT / "docs", CONTRACTS]
+    legacy_hits = []
+
+    for base in scan_roots:
+        if not base.is_dir():
+            continue
+        for p in base.rglob("*"):
+            if not p.is_file() or p.suffix not in (".md", ".json", ".yaml", ".yml"):
+                continue
+            # 裁定文档本身需保留该词用于说明废弃关系
+            if p.name.startswith("DEC-API-002"):
+                continue
+            try:
+                text = p.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            if "argumentsHash" in text:
+                legacy_hits.append(p.relative_to(ROOT).as_posix())
+
+    if legacy_hits:
+        fail(f"[L3/naming] DEC-API-002 §2.1 规定统一为 argsHash，"
+             f"但以下文件仍有 argumentsHash: {legacy_hits}")
+
+    # 校验 CONTRACT-010 已把规范化标准冻结为 RFC 8785
+    c010 = ROOT / "docs" / "07-接口与事件契约" / (
+        "CONTRACT-010-审批人工介入与高风险操作授权契约.md")
+    if c010.exists():
+        text = c010.read_text(encoding="utf-8")
+        if "RFC 8785" not in text:
+            warn("[L3/naming] CONTRACT-010 未标注 RFC 8785 规范化标准"
+                 "（DEC-API-002 §2.2）")
+
+    stats["naming_checked"] = 1
 
 
 def _validates(validator_cls, schema, instance) -> bool:
@@ -861,6 +977,8 @@ def main() -> int:
     print(f"  安全契约         : {stats.get('security_schemas', 0)}")
     print(f"  安全语义断言     : {stats.get('security_semantics', 0)}")
     print(f"  Manifest 语义断言: {stats.get('manifest_semantics', 0)}")
+    print(f"  Tool策略语义断言 : {stats.get('tool_policy_semantics', 0)}")
+    print(f"  命名一致性校验   : {'已执行' if stats.get('naming_checked') else '跳过'}")
     print(f"  错误双形态校验   : {'已执行' if stats.get('error_dual_checked') else '跳过'}")
     print(f"  API 文档         : {stats.get('api_docs', 0)}")
 

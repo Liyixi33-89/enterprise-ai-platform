@@ -552,7 +552,7 @@ Tool Adapter
   "toolVersionId": "tool-version-001",
   "action": "crm.order.cancel",
   "resourceScopeHash": "sha256:...",
-  "argumentsHash": "sha256:...",
+  "argsHash": "sha256:...",
   "manifestHash": "sha256:...",
   "approvedBy": "user-001",
   "issuedAt": "2026-12-15T08:00:00Z",
@@ -927,7 +927,7 @@ SHA256(
 - toolId。
 - toolVersionId。
 - action。
-- argumentsHash。
+- argsHash。
 - resourceScopeHash。
 - approvalTicketId。
 - idempotencyKey。

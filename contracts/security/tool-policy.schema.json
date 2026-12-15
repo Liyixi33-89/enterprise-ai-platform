@@ -1,0 +1,329 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/security/tool-policy.schema.json",
+  "title": "ToolPolicy",
+  "description": "Tool 执行策略：风险等级、网络出口、资源范围与审批要求。真源：CONTRACT-005 §4-§9；裁定：DEC-API-002 §2.3。\n\n## 这四部分为何合为一个文件\n\n`riskLevel` + `networkPolicy` + `resourceScopes` + `approvalRequired` 共同构成\n「Tool 能否执行某个 Action」的判定输入。拆成多个文件会迫使消费者同时加载全部\n才能判断，且它们必须随 `policyVersionId` **同步演进**——版本是整体而非分片。\n\n## 权限交集（不可只满足其中一项）\n\n```\nEffectivePermission =\n    CurrentUserAuthorization\n  ∩ AgentVersionToolBinding\n  ∩ ToolPolicy                ← 本文件\n  ∩ DelegationAllowedActions\n  ∩ DelegationResourceScopes\n  ∩ CurrentResourceACL\n  ∩ TenantToolPolicy\n  ∩ EnvironmentSecurityPolicy\n```\n\n若需要审批，还须 `ApprovalRequirement = APPROVED_AND_VALID`。\n\n## 硬规则\n\n- 风险等级**来自 Java 管理的 Tool Action Policy**，模型输出 / Prompt 文本 / Tool 参数\n  均**不得降低**风险等级（CONTRACT-005 §7.4）。\n- `explicit DENY > explicit ALLOW > default DENY`（§6.6）。\n- 空资源列表**不解释为全部资源**（§6.4）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "policyVersionId",
+    "toolId",
+    "toolVersionId",
+    "toolType",
+    "riskLevel",
+    "actionPolicies",
+    "resourceScopeType",
+    "networkPolicy",
+    "approvalRequired"
+  ],
+  "properties": {
+    "policyVersionId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "策略版本 ID。Tool 发布后**不得原地修改**，变更须产生新版本（CONTRACT-005 §3.3）。"
+    },
+    "toolId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "toolVersionId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "toolType": {
+      "type": "string",
+      "enum": [
+        "BUILTIN",
+        "HTTP_API",
+        "MCP",
+        "DATABASE",
+        "FILE",
+        "CODE_SANDBOX",
+        "BUSINESS",
+        "CUSTOM"
+      ],
+      "description": "Tool 类型。**仅用于能力分类，不代表默认授权**（§3.2）。"
+    },
+    "ownerTenantId": {
+      "oneOf": [
+        { "type": "string", "pattern": "^[1-9][0-9]*$", "maxLength": 20 },
+        { "type": "null" }
+      ],
+      "description": "所属租户。平台级 Tool 为 null。"
+    },
+    "riskLevel": {
+      "type": "string",
+      "enum": ["R0", "R1", "R2", "R3"],
+      "description": "Tool 整体风险等级（§7.1）：\n- R0 LOW：无副作用计算、只读公开信息\n- R1 MODERATE：读取受控业务数据、生成临时文件\n- R2 HIGH：修改业务数据、发送外部消息\n- R3 CRITICAL：删除关键数据、资金相关、权限变更\n\n⚠️ 按**实际操作能力**决定，不按 Tool 名称决定。\n同一 Tool 的不同 Action 可有不同风险（见 actionPolicies）。\n⚠️ 本值来自 Java Policy，**不接受模型声明**。"
+    },
+    "actionPolicies": {
+      "type": "array",
+      "minItems": 1,
+      "description": "按 Action 细分的策略。Tool 不应只提供笼统的 execute 权限（§5.1）。\n\n⚠️ 若某 Action 的风险高于 `riskLevel`，以**更高者**为准（取 max，不得取 min）。",
+      "items": {
+        "$ref": "#/$defs/ActionPolicy"
+      }
+    },
+    "resourceScopeType": {
+      "type": "string",
+      "enum": ["EXACT", "TENANT", "ORGANIZATION", "OWNED", "FILTERED"],
+      "description": "资源范围类型（§6.5）：\n- EXACT：明确资源 ID 集合\n- TENANT：当前 Tenant 下指定资源类型\n- ORGANIZATION：指定组织及授权的子组织\n- OWNED：当前用户拥有的资源\n- FILTERED：受控条件表达式\n\n⚠️ TENANT / ORGANIZATION / OWNED / FILTERED **必须由 Java 授权服务解释**，\nPython 不得自行解析并扩大范围（§6.5）。"
+    },
+    "resourceScopes": {
+      "type": "array",
+      "minItems": 0,
+      "description": "EXACT 类型下的明确资源列表。\n\n⚠️ 空数组**不表示全部资源**（§6.4 第 5 条）。若 scopeType=EXACT 则本字段必须非空。",
+      "items": {
+        "$ref": "#/$defs/ResourceScope"
+      }
+    },
+    "networkPolicy": {
+      "$ref": "#/$defs/NetworkPolicy"
+    },
+    "approvalRequired": {
+      "type": "boolean",
+      "description": "是否需要审批。\n\n⚠️ 强制规则：`riskLevel=R3` 时**必须为 true**（Schema 已用 if/then 约束）。\n⚠️ R2 默认要求审批，允许受控例外；例外须由平台安全策略与 Tenant Policy 共同决定（§7.3）。"
+    },
+    "secretReferences": {
+      "type": "array",
+      "minItems": 0,
+      "description": "受控密钥引用。**只存引用，不存明文**（§10.1）。\n禁止保存于：Manifest 明文、Prompt 内容、Agent 描述、Tool 参数、普通日志、MQ 正文、SSE 事件、错误响应。",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["secretRefId", "purpose"],
+        "properties": {
+          "secretRefId": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "purpose": { "type": "string", "minLength": 1, "maxLength": 64 }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "description": "§7.3：R3（CRITICAL）必须审批，不得通过普通 Agent 配置豁免。",
+      "if": {
+        "properties": { "riskLevel": { "const": "R3" } },
+        "required": ["riskLevel"]
+      },
+      "then": {
+        "properties": { "approvalRequired": { "const": true } }
+      }
+    },
+    {
+      "description": "§9.3：默认禁止访问私有网络与重定向，必须显式声明（安全默认值不能依赖缺省）。",
+      "properties": {
+        "networkPolicy": {
+          "required": ["allowPrivateNetworks", "allowRedirects"]
+        }
+      }
+    },
+    {
+      "description": "§6.4：scopeType=EXACT 时资源列表不得为空（空列表不等于全部资源）。",
+      "if": {
+        "properties": { "resourceScopeType": { "const": "EXACT" } },
+        "required": ["resourceScopeType"]
+      },
+      "then": {
+        "properties": { "resourceScopes": { "minItems": 1 } },
+        "required": ["resourceScopes"]
+      }
+    }
+  ],
+  "$defs": {
+    "ActionPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action", "actionCategory", "riskLevel"],
+      "description": "单个 Action 的策略。",
+      "properties": {
+        "action": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,3}$",
+          "maxLength": 128,
+          "description": "Action 命名格式 `<domain>.<resource>.<operation>`（§5.2）。",
+          "examples": [
+            "crm.customer.read",
+            "crm.order.cancel",
+            "file.object.download",
+            "db.query"
+          ]
+        },
+        "actionCategory": {
+          "type": "string",
+          "enum": ["READ", "WRITE", "DELETE", "EXTERNAL_SIDE_EFFECT", "ADMIN"],
+          "description": "Action 分类（§5.3）。\n\n⚠️ `ADMIN` 类**禁止普通 Agent 默认执行**。"
+        },
+        "riskLevel": {
+          "type": "string",
+          "enum": ["R0", "R1", "R2", "R3"],
+          "description": "该 Action 的风险等级。可与 Tool 整体 riskLevel 不同——\n例如 crm_tool 只读是 R1，删除主数据是 R3（§7.2）。"
+        },
+        "approvalRequired": {
+          "type": "boolean",
+          "description": "该 Action 是否强制审批。为 true 时即使 Tool 级 approvalRequired=false 也必须审批。"
+        },
+        "argumentBindingRequired": {
+          "type": "boolean",
+          "description": "是否要求授权检查绑定**实际执行参数**（§5.4）。\n\n⚠️ 若为 true，执行前参数被修改时必须**针对最终参数重新授权**，\n不能只校验模型声明的资源 ID。"
+        }
+      }
+    },
+
+    "ResourceScope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resourceType", "resourceIds", "operations"],
+      "properties": {
+        "resourceType": {
+          "type": "string",
+          "enum": [
+            "tenant",
+            "user",
+            "agent",
+            "workflow",
+            "tool",
+            "knowledge_base",
+            "document",
+            "generation",
+            "file",
+            "conversation",
+            "model",
+            "business_resource",
+            "external_endpoint"
+          ]
+        },
+        "resourceIds": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "description": "明确资源标识。**不得为空**——空列表不等于全部资源（§6.4）。\n**不得使用通配符** `*`。"
+        },
+        "operations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,3}$",
+            "maxLength": 128
+          },
+          "description": "该资源上允许的 Action 子集。"
+        }
+      }
+    },
+
+    "NetworkPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "allowedSchemes",
+        "allowedHosts",
+        "allowedPorts",
+        "allowPrivateNetworks",
+        "allowRedirects",
+        "maxResponseBytes",
+        "timeoutSeconds"
+      ],
+      "description": "网络出口策略（§9）。防 SSRF、内网探测、云元数据访问、DNS Rebinding、\n私有 IP 绕过、恶意重定向、代理绕过。\n\n⚠️ 生产环境应经受控 Egress Gateway；Python Tool Runtime **不应拥有任意出站权限**。",
+      "properties": {
+        "allowedSchemes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "enum": ["https"] },
+          "description": "允许的协议。**仅允许 https**——明文 http 不在白名单内。"
+        },
+        "allowedHosts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253,
+            "pattern": "^(?!\\*)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$"
+          },
+          "description": "允许的目标域名白名单。\n\n⚠️ **不得使用通配符** `*` 或 `*.example.com`——前缀通配无法防子域劫持。\n⚠️ 禁止通过 IP 字面量绕过 Host Policy（§9.4 第 7 条）。"
+        },
+        "allowedPorts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "description": "允许的端口。数据库管理端口、Redis/MQ/控制面端口默认禁止（§9.3）。"
+        },
+        "allowPrivateNetworks": {
+          "type": "boolean",
+          "description": "是否允许访问私有网络。**必须显式声明**，默认为 false（§9.3 默认禁止 Loopback / RFC1918 / Link-local / 云元数据 / K8s 管理接口）。\n\n若确需内网访问，须使用独立服务身份与专用 Network Policy，不得通过普通 HTTP Tool 绕过隔离。"
+        },
+        "allowRedirects": {
+          "type": "boolean",
+          "description": "是否允许重定向。**默认 false**（§9.4）。\n若为 true，**每一跳**都必须重新校验 Host、IP、端口、协议。"
+        },
+        "maxResponseBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 104857600,
+          "description": "响应体大小上限（字节）。防止大响应耗尽内存。上限 100 MiB。"
+        },
+        "timeoutSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300,
+          "description": "单次请求超时（秒）。不得超过平台允许的最大值。"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "policyVersionId": "93001",
+      "toolId": "90001",
+      "toolVersionId": "91001",
+      "toolType": "HTTP_API",
+      "ownerTenantId": "10001",
+      "riskLevel": "R2",
+      "actionPolicies": [
+        {
+          "action": "crm.customer.read",
+          "actionCategory": "READ",
+          "riskLevel": "R1",
+          "approvalRequired": false,
+          "argumentBindingRequired": true
+        },
+        {
+          "action": "crm.order.cancel",
+          "actionCategory": "EXTERNAL_SIDE_EFFECT",
+          "riskLevel": "R3",
+          "approvalRequired": true,
+          "argumentBindingRequired": true
+        }
+      ],
+      "resourceScopeType": "EXACT",
+      "resourceScopes": [
+        {
+          "resourceType": "business_resource",
+          "resourceIds": ["customer-001", "customer-002"],
+          "operations": ["crm.customer.read"]
+        }
+      ],
+      "networkPolicy": {
+        "allowedSchemes": ["https"],
+        "allowedHosts": ["api.example.com"],
+        "allowedPorts": [443],
+        "allowPrivateNetworks": false,
+        "allowRedirects": false,
+        "maxResponseBytes": 10485760,
+        "timeoutSeconds": 15
+      },
+      "approvalRequired": true,
+      "secretReferences": [
+        { "secretRefId": "secret-ref-001", "purpose": "external-api-auth" }
+      ]
+    }
+  ]
+}

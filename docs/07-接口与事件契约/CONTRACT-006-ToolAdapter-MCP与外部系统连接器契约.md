@@ -340,7 +340,7 @@ Adapter 初始化时使用受控上下文。
   "arguments": {
     "customerId": "customer-001"
   },
-  "argumentsHash": "sha256:...",
+  "argsHash": "sha256:...",
   "deadlineAt": "2026-12-15T09:00:00Z",
   "idempotencyKey": "stable-logical-operation-key"
 }
@@ -969,7 +969,7 @@ OAuth Refresh Token 应由受控凭据服务管理。
   "arguments": {
     "customerId": "customer-001"
   },
-  "argumentsHash": "sha256:..."
+  "argsHash": "sha256:..."
 }
 ```
 
