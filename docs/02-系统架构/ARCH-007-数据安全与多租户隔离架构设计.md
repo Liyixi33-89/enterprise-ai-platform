@@ -154,7 +154,7 @@ Document  Vector   Memory   Execution
 | Role / Permission | **Java** | `platform_db` |
 | Knowledge Base Metadata | **Java** | `platform_db` |
 | Document Metadata | **Java** | `platform_db` |
-| Document Binary / Parsing Artifacts | 按数据类型与存储设计划分 | **后续确定（见 ARCH-008）** |
+| Document Binary / Parsing Artifacts | 按数据类型与存储设计划分 | **后续确定（见 ARCH-012）** |
 | **Chunk / Embedding** | **Python** | `ai_engine_db` |
 | Generation Build Records | **Python** | `ai_engine_db` |
 | **Active Generation Pointer** | **Java 负责业务激活状态** | `platform_db` |
@@ -509,7 +509,7 @@ Generation 必须与 `tenant_id` / `knowledge_base_id` / 对应文档版本 / �
 
 # 6. 文件与对象存储安全
 
-> ⚠️ **完整文件存储架构归 `ARCH-008`（`总体架构` §14）。本节只定安全约束，不定实现。**
+> ⚠️ **完整文件存储架构归 `ARCH-012`（`总体架构` §14）。本节只定安全约束，不定实现。**
 
 ## 6.1 文件类型
 
@@ -1154,10 +1154,10 @@ Provider Key 不以明文存储 / API 不返回完整 Provider Key / 日志不�
 
 | 编号 | 文档 | 需要落实的内容 | 状态 |
 |---|---|---|---|
-| **ARCH-008** | **文件与对象存储架构** | **本文 §6 的安全约束需在其实现** | 待编写 |
-| **ARCH-009** | **可观测性与故障恢复架构** | 数据访问审计、日志脱敏、异常检测 | 待编写 |
-| **ARCH-010** | **部署拓扑与容量架构** | 数据库、对象存储、备份、密钥的部署安全 | 待编写 |
-| **ARCH-011** | **配置版本与运行 Manifest 架构** | **本文占用了原 ARCH-007 编号，Manifest 移至此处** | **待编写（`DEP-ARCH-023`）** |
+| **ARCH-012** | **文件与对象存储架构** | **本文 §6 的安全约束需在其实现** | **V1.0-DRAFT 已建** |
+| **ARCH-009** | **可观测性、执行追踪与审计架构** | 数据访问审计、日志脱敏、异常检测 | **V1.0-DRAFT 已建** |
+| **ARCH-010** | **部署架构、环境隔离、容灾与运维设计** | 数据库、对象存储、备份、密钥的部署安全 | **V1.0-DRAFT 已建** |
+| **ARCH-013** | **配置版本与运行 Manifest 架构** | **本文占用了原 ARCH-007 编号，Manifest 移至此处** | **待编写（`DEP-ARCH-023`）** |
 | `数据字典` | — | `tenant_id` / `resource_id` / `generation_id` 等字段 | 已有 |
 | Java 数据库设计 | — | `platform_db` 租户字段、索引和关联约束 | 待编写 |
 | Python 数据库设计 | — | `ai_engine_db` 租户字段、向量数据隔离 | 待编写 |
