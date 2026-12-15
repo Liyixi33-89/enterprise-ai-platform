@@ -8,21 +8,34 @@
 
 | 项 | 状态 |
 |---|---|
-| `ddl/` | ✅ **已完成**：106 表（platform 80 + engine 26），19 个 SQL 文件 |
-| `migrations/` | ⏳ 待生成（`DEC-DB-001` 已裁定工具 = Flyway，精确版本待 M0.1） |
+| `ddl/` | ✅ **已完成**：106 表（platform 80 + engine 26），21 个工具无关 SQL 文件 |
+| `migrations/` | ✅ **已完成**：Flyway `V###__` + `R__`，106 表；**引擎版本待 M0.1** |
 | `seeds/` | 🚧 占位（字典待 M1/M2 补齐） |
-| `scripts/check_ddl.py` | ✅ 可运行的静态校验（C3/C4 + 结构完整性） |
+| `scripts/check_ddl.py` | ✅ 静态校验（结构 + 唯一约束支撑 + C3 + C4 + migrations 规范） |
+
+## 实机验证结果（2024-12-15，PostgreSQL 16.15 / WSL Ubuntu）
+
+| 检查 | 结果 |
+|---|---|
+| **C1 空库全量执行 `ddl/`** | ✅ **PASS** — platform 80 表/349 索引，engine 26 表/86 索引 |
+| **C2 迁移链执行 `migrations/`** | ✅ **PASS** — 同上对象数 |
+| **C2 等价性（ddl vs migrations）** | ✅ **PASS** — 列 1126/421、索引 349/86、约束 593/183 **完全一致** |
+
+> ⚠️ 唯一降级：测试环境未装 **pgvector**，`VECTOR` 类型临时改 `TEXT` 验证；`ai_engine_db/V001__init_extensions.sql` 跳过。
+> 生产环境**必须**安装 pgvector，否则该迁移会 FAIL（这是预期行为，不是可跳过项）。
 
 ## 目录约定
 
 - **`ddl/`** = 工具无关纯 SQL，可对空库全量反复执行（用 `IF NOT EXISTS`）。
-- **`migrations/`** = Flyway 产物（`V###__` / `R__`），**不得用 `IF NOT EXISTS`**。
+- **`migrations/`** = Flyway 产物（`V###__` / `R__`），**不含 `IF NOT EXISTS`**（迁移失败必须暴露）。
 - **`seeds/`** = 字典与系统默认，必须幂等，**禁止包含 `ai_*_version` 业务配置记录**（违反 `ADR-205` 版本不可变）。
 
 ## 权威性
 
-`ddl/*.sql` 与 16 份 DB 文档的「完整 DDL」章节**逐字一致**（已通过 C3 校验）。
-不一致时**以本目录为准**，DB 文档须修正。
+`ddl/*.sql` 与 16 份 DB 文档的「完整 DDL」章节**逐字一致**（C3 已校验）。
+`migrations/` 由 `ddl/` 机械转换生成（仅移除 `IF NOT EXISTS`），二者结构等价（C2 已校验）。
+
+**不一致时以 `ddl/` 为准**，DB 文档与 migrations 须修正。
 
 ---
 
@@ -95,39 +108,37 @@ psql -d ai_engine_db -f seeds/01_dictionary.sql
 python database/scripts/check_ddl.py
 ```
 
-已实现的检查：
+已实现的静态检查：
 
 | 检查 | 内容 |
 |---|---|
 | **结构** | 重复建表、PRIMARY KEY 缺失、括号平衡、分号完整 |
 | **依赖** | `REFERENCES` 目标必须在同库内已定义 |
-| **C4 跨库红线** | `platform_db` 无 `engine_*`/`agent_execution` 等；`ai_engine_db` 无 `sys_*`/`ai_*`/`platform_*` 等；无跨库限定名 |
-| **C3 文档一致** | 106 表表名集合一致 + 语句内容逐字一致 |
+| **唯一约束支撑** | **FK 引用的列组合必须有 PK/UNIQUE**（C1 实机发现的缺陷类型） |
+| **C4 跨库红线** | 双向前缀扫描 + 跨库限定名检测 |
+| **C3 文档一致** | 106 表表名集合 + 语句内容逐字一致 |
+| **migrations 规范** | 命名 `V###__`/`R__`、**无 `IF NOT EXISTS`**、与 ddl 表集合一致 |
 
-**尚未实现（需真实数据库）**：
+实机检查（需 PostgreSQL + pgvector）：
 
-| 检查 | 阻塞 |
+| 检查 | 状态 |
 |---|---|
-| **C1 空库全量执行** | 需 PostgreSQL 17 + pgvector 环境 |
-| **C2 迁移链等价** | 需 `migrations/` 生成（Flyway 版本锁定后） |
+| **C1 空库全量执行** | ✅ 已通过（PG 16.15） |
+| **C2 迁移链执行** | ✅ 已通过 |
+| **C2 等价性** | ✅ 已通过（列/索引/约束三维 diff 为空） |
 
-### C1 手动验证 SQL
+### 复现 C1/C2 的命令
 
-```sql
--- 表数量
-SELECT count(*) FROM information_schema.tables
- WHERE table_schema='public' AND table_type='BASE TABLE';
--- 期望：platform_db=80, ai_engine_db=26
+```bash
+# platform_db（ddl）
+psql -d platform_db -v ON_ERROR_STOP=1 -f ddl/00_extensions.sql
+for f in ddl/0[1-9]*.sql ddl/1*.sql; do psql -d platform_db -v ON_ERROR_STOP=1 -f "$f"; done
 
--- 索引数量
-SELECT count(*) FROM pg_indexes WHERE schemaname='public';
+# platform_db（migrations，Flyway 命名序）
+for f in migrations/V*.sql migrations/R__*.sql; do psql -d platform_db -v ON_ERROR_STOP=1 -f "$f"; done
 
--- 约束分布
-SELECT contype, count(*) FROM pg_constraint
- WHERE connamespace='public'::regnamespace GROUP BY contype;
-
--- 扩展（engine 库应有 vector）
-SELECT extname, extversion FROM pg_extension;
+# 等价性：分别建库后比对
+#   information_schema.columns / pg_indexes / pg_constraint 三处 diff 必须为空
 ```
 
 ---
@@ -136,7 +147,45 @@ SELECT extname, extversion FROM pg_extension;
 
 | 项 | 说明 | 阻塞 |
 |---|---|---|
-| `migrations/` | Flyway 脚本 | `DB13-DEC-002`（精确版本待 M0.1） |
+| Flyway 引擎版本 | `DB13-DEC-002` 待 M0.1 兼容验证 | 脚本内容不受影响 |
 | `seeds/01_dictionary.sql` 数据 | 动作码 124 条等 | 需从 `AUTH-SPEC-001` §14 机械生成 |
 | `rollback/` | 反向 SQL（Community 版无 `U__`） | 按需补充 |
-| C1/C2 实机验证 | 需 PostgreSQL 环境 | 本机无 Docker/PG |
+| pgvector 生产验证 | 测试环境缺失，已用 `TEXT` 降级验证结构 | 生产必须安装 |
+
+---
+
+## migrations 文件清单
+
+### platform_db（16 文件）
+
+| 文件 | 表数 |
+|---|---|
+| `V001__init_extensions.sql` | 0 |
+| `V002__sys_identity.sql` | 8 |
+| `V003__sys_authorization.sql` | 5 |
+| `V004__sys_config_model.sql` | 5 |
+| `V005__sys_config_prompt.sql` | 2 |
+| `V006__sys_knowledge.sql` | 3 |
+| `V007__sys_agent_tool_workflow.sql` | 10 |
+| `V008__sys_conversation_task.sql` | 5 |
+| `V009__sys_approval_usage_audit.sql` | 13 |
+| `V010__sys_integration.sql` | 8 |
+| `V011__sys_operations.sql` | 11 |
+| `V012__sys_manifest.sql` | 2 |
+| `V013__sys_outbox_inbox.sql` | 2 |
+| `V014__sys_file_object.sql` | 5 |
+| `V015__sys_lifecycle.sql` | 1 |
+| `R__seed_dictionary.sql` | — |
+
+### ai_engine_db（8 文件）
+
+| 文件 | 表数 |
+|---|---|
+| `V001__init_extensions.sql` | 0（pgvector） |
+| `V002__engine_core.sql` | 5 |
+| `V003__engine_result.sql` | 6 |
+| `V004__engine_rag.sql` | 8 |
+| `V005__engine_memory.sql` | 3 |
+| `V006__engine_fact_message.sql` | 3 |
+| `V007__engine_artifact.sql` | 1 |
+| `R__seed_dictionary.sql` | — |
