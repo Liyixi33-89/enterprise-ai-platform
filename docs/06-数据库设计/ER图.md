@@ -75,6 +75,27 @@ erDiagram
   platform_file ||--o{ platform_file_deletion_job : deletes
   sys_tenant ||--o{ platform_storage_object : stores
   sys_tenant ||--o{ platform_storage_policy : governs
+  sys_tenant ||--o{ api_client : owns
+  api_client ||--o{ api_client_credential : authenticates
+  api_client ||--o{ api_permission_scope : scopes
+  sys_tenant ||--o{ integration_connection : owns
+  integration_connection ||--o{ integration_connection_version : versions
+  sys_tenant ||--o{ mcp_server_connection : owns
+  mcp_server_connection ||--o{ mcp_discovered_tool : discovers
+  ai_tool_version ||--o{ mcp_discovered_tool : promotes_to
+  sys_tenant ||--o{ ops_service_metadata : owns
+  ops_service_metadata ||--o{ ops_sli_definition : defines
+  ops_sli_definition ||--o{ ops_slo_definition : targets
+  ops_alert_rule ||--o{ ops_alert_instance : fires
+  ops_alert_rule ||--o{ ops_alert_rule_version : versions
+  ops_alert_instance ||--o{ ops_alert_event : logs
+  ops_incident ||--o{ ops_incident_alert_link : links
+  ops_alert_instance ||--o{ ops_incident_alert_link : linked
+  ops_notification_policy ||--o{ ops_notification_delivery : routes
+  integration_connection_version ||--o{ external_call_record : invoked_by
+  api_client ||--o{ external_call_record : calls
+  platform_run ||--|| ai_manifest : freezes
+  sys_tenant ||--o{ ai_validation_receipt : owns
 ```
 
 发布指针published_version_id不能引用另一主对象的版本；JSON内Workflow/路由资源引用由Java按tenant验证，不靠ER自动保证。

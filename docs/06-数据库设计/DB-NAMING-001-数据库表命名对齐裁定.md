@@ -128,7 +128,7 @@
 
 > **统一原则**：**同一业务实体的不同抽象层级（账本 / 计费明细；事件 / 访问记录）应分表**，用外键关联，不得为了减少表数而合并。`ARCH-009` 禁止的是「两套账本」，不是「账本 + 明细」。
 
-## 裁定 6：`rag_*` 前缀作废，改用字典的无前缀名
+## 裁定 6：`rag_*` 前缀收敛
 
 | DB 文档现名 | 裁定后 | 理由 |
 |---|---|---|
@@ -139,6 +139,55 @@
 | `rag_index_build` / `rag_generation_document` | **保留**（登记为新增） | 构建过程与文档关联 |
 
 > **原则**：`rag_` 前缀原本不存在于任何既有文档，属 DB-010 自创。但它承载的**实体**是真实的，故改名为字典既有名（chunk/embedding），**新实体**（generation/profile/build）按 `rag_` 前缀保留并登记。
+
+---
+
+# 3A. 新增域命名裁定（DB-014/015/016，2026-12-15 追加）
+
+> 三份新增文档引入 21 张表，全部无既有字典锚点。按以下前缀规则：
+
+## 裁定 7：集成域统一 `api_*` / `integration_*` / `mcp_*`
+
+| 前缀 | 语义 | 表 |
+|---|---|---|
+| `api_` | **外部调用主体**（不是平台 API） | `api_client` / `api_client_credential` / `api_permission_scope` |
+| `integration_` | **外部系统连接** | `integration_connection` / `integration_connection_version` |
+| `mcp_` | **MCP 生态** | `mcp_server_connection` / `mcp_discovered_tool` |
+| `external_` | **外部调用记录** | `external_call_record` |
+
+**为什么不用 `sys_`**：`sys_` 是平台身份/授权域（`sys_tenant`/`sys_user`/`sys_resource_acl`）。集成主体是**第四类身份**（`ARCH-014` §3.2），用独立前缀避免与平台内身份混淆。
+
+**为什么 `api_permission_scope` 不用 `sys_`**：它是**映射层**，不是授权真源。若用 `sys_` 前缀会误导为平台授权表。
+
+## 裁定 8：运营域统一 `ops_*`
+
+| 表 | 说明 |
+|---|---|
+| `ops_service_metadata` | 服务元数据 |
+| `ops_sli_definition` / `ops_slo_definition` | SLI/SLO |
+| `ops_alert_rule` / `ops_alert_rule_version` | 告警规则 |
+| `ops_alert_instance` / `ops_alert_event` | 告警实例与事件 |
+| `ops_incident` / `ops_incident_alert_link` | Incident 与关联 |
+| `ops_notification_policy` / `ops_notification_delivery` | 通知 |
+
+**为什么不用 `ai_`**：运营域是**平台运维治理**，不涉及 AI 业务。`ai_` 前缀应保留给「AI 业务配置与账本」（`ai_model_version`/`ai_usage_record`）。
+
+**为什么不用 `platform_`**：`platform_` 已用于「基础设施实体」（`platform_task`/`platform_outbox`/`platform_file`）。运营域是**业务治理**不是基础设施。
+
+## 裁定 9：Manifest 与回执归 `ai_*`
+
+| 表 | 理由 |
+|---|---|
+| `ai_manifest` | Manifest 是**配置快照**，与 `ai_*_version` 同域（`ADR-205` 决策 2 双 Hash 包含关系） |
+| `ai_validation_receipt` | 回执是**配置发布校验**的产物，与 `ai_*_version` 同域 |
+
+**为什么不用 `platform_`**：虽然由 `platform_run` 引用，但语义上属于「配置域」而非「任务域」。且 `ADR-205` 的双 Hash 关系（`Manifest Hash` 包含 `Config Hash`）要求两者在同一命名空间便于理解。
+
+## 裁定 10：`ops_alert_instance` / `ops_incident` 在字典中**不加粗**
+
+> ⚠️ **实现约束**（2026-12-15 门禁发现）：`数据字典` 的表行格式为 `| 表名 | 字段 | 约束 |`，**表名不能加 `**` 粗体**——否则 `verify_docs.py` 的正则 `^\| ([a-z_]+) \|` 无法匹配，导致「字典表在 ER 图中未定义」误报。
+
+**已在 §2.4 修正**。后续新增表一律不加粗。
 
 ---
 
