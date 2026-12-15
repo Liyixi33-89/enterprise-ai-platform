@@ -582,37 +582,71 @@ Run 状态由 Java 根据业务规则和 Python 执行事实计算。
 
 ### 7.4 Execution 状态
 
-Execution 状态必须遵循 CONTRACT-007 的定义：
+> ⚠️ **真源声明**：本节枚举以 `database/ai_engine_db/ddl/01_engine_core.sql`
+> 的 `ck_engine_execution_status` 约束为唯一真源（11 态）。
+> 机器可读 Schema：`contracts/state/execution-state.schema.json`。
+> 裁定依据：`DEC-API-003` §2.1。
 
-| 状态 | 含义 |
-|---|---|
-| CREATED | 已创建 |
-| RUNNING | 执行中 |
-| WAITING | 等待 |
-| SUCCESS | 成功 |
-| FAILED | 失败 |
-| CANCELED | 已确认取消 |
-| TIMEOUT | 超时 |
+Execution 状态必须遵循 CONTRACT-007 的定义，共 **11 态**：
 
-如执行内部还存在 UNKNOWN 节点或外部副作用核验，必须在执行级等待或核验信息中体现，不能未经核验就将整体执行认定为普通失败。
+| 状态 | 含义 | 终态 |
+|---|---|---|
+| `ACCEPTED` | 执行请求已被接受（消息已消费，执行未开始） | 否 |
+| `QUEUED` | 等待调度 | 否 |
+| `RUNNING` | 执行中 | 否 |
+| `WAITING` | 等待外部条件（回调 / 核验） | 否 |
+| `WAITING_APPROVAL` | 等待人工审批 | 否 |
+| `CANCEL_REQUESTED` | 已记录取消意图，**尚未确认停止** | 否 |
+| `SUCCESS` | 执行器报告执行成功 | 是 |
+| `FAILED` | 执行器报告执行失败 | 是 |
+| `CANCELED` | 已确认停止 | 是 |
+| `UNKNOWN` | 结果不确定，须核验 | 否 |
+| `TIMED_OUT` | 已确认超时 | 是 |
+
+关于状态的几点说明：
+
+1. **`CREATED` 不属于 Execution 状态。** 执行记录创建后即进入 `ACCEPTED`（消息已被消费）。若需要「已建记录」语义，由 `createdAt` 时间戳表达。
+2. **`CANCEL_REQUESTED` 是控制意图，不是终态。** 见 §7.6。
+3. **`UNKNOWN` 不可折叠为 `FAILED`。** 外部调用超时不代表外部操作没有发生——副作用可能已经产生。若存在 UNKNOWN 节点或外部副作用核验需求，必须在执行级的等待或核验信息中体现，**不能未经核验就将整体执行认定为普通失败**（`CONTRACT-005` §13.4）。
+4. **命名统一为 `TIMED_OUT`**，不是 `TIMEOUT`（`DEC-API-003` §2.2）。
 
 ### 7.5 状态映射
 
-建议采用以下基础映射：
+> ⚠️ **真源声明**：映射关系的唯一真源是
+> `contracts/state/state-projection.yaml`。本表仅作说明，如有差异以该文件为准
+> （`DEC-API-003` §2.4）。
 
-| Python Execution 状态 | Java Task 投影 | Java Run 投影 |
-|---|---|---|
-| CREATED | ACCEPTED | ACCEPTED |
-| RUNNING | RUNNING | RUNNING |
-| WAITING | WAITING | WAITING |
-| SUCCESS | SUCCEEDED | SUCCEEDED |
-| FAILED | FAILED | FAILED |
-| CANCELED | CANCELED | CANCELED |
-| TIMEOUT | TIMED_OUT | TIMED_OUT |
+单个主要 Execution 的基础映射：
+
+| Python Execution 状态 | Java Task 投影 | Java Run 投影 | 说明 |
+|---|---|---|---|
+| `ACCEPTED` | `ACCEPTED` | `ACCEPTED` | 执行已接受但未开始 |
+| `QUEUED` | `QUEUED` | `QUEUED` | 排队中 |
+| `RUNNING` | `RUNNING` | `RUNNING` | |
+| `WAITING` | `WAITING` | `WAITING` | |
+| `WAITING_APPROVAL` | `WAITING` | `WAITING` | 审批等待折叠为 `WAITING`；具体原因由 `waitingReason` 字段表达 |
+| `CANCEL_REQUESTED` | `CANCEL_REQUESTED` | `CANCEL_REQUESTED` | 仅表取消意图，不得投影为 `CANCELED`（§7.6） |
+| `SUCCESS` | **`SUCCEEDED`** | **`SUCCEEDED`** | ⚠️ **执行层 `SUCCESS` → 投影层 `SUCCEEDED`，非同名** |
+| `FAILED` | `FAILED` | `FAILED` | |
+| `CANCELED` | `CANCELED` | `CANCELED` | |
+| `UNKNOWN` | `WAITING` | `WAITING` | ⚠️ **不得映射为 `FAILED`**，须进入核验流程 |
+| `TIMED_OUT` | `TIMED_OUT` | `TIMED_OUT` | |
+
+关于映射的几点说明：
+
+1. **`SUCCESS` 与 `SUCCEEDED` 是故意不同名。** `SUCCESS` 是 Python 上报的**执行事实**，`SUCCEEDED` 是 Java 计算的**业务结论**。命名差异是边界提示——防止开发者直接把 Execution 状态拷进 `Run.status`，绕过 Java 业务判断（§4.4）。代价是跨层比较必须走映射表，不能用 `==` 直比。
+2. **`UNKNOWN` 必须映射为 `WAITING`，不是 `FAILED`。** 折叠为 `FAILED` 会掩盖可能已经发生的外部副作用。
+3. **被禁止的映射**：`UNKNOWN → FAILED`、`CANCEL_REQUESTED → CANCELED`、投影层出现 `SUCCESS`、出现 `TIMEOUT`。校验脚本会检查这些。
 
 该表是单个主要 Execution 的基础映射。
 
-当一个 Task 有多个 Execution 时，必须使用聚合规则，不能直接套用单 Execution 映射。
+当一个 Task 有多个 Execution 时，必须使用聚合规则，不能直接套用单 Execution 映射。聚合规则的优先级与判定条件见 `contracts/state/state-projection.yaml` 的 `aggregateRules` 段 —— 核心原则是：
+
+- 任一 Execution 为 `UNKNOWN` → 整体 `WAITING`（存在未核验副作用，不得宣告终态）
+- 任一 Execution 为 `CANCEL_REQUESTED` → 整体 `CANCEL_REQUESTED`
+- 仍有活跃执行（`RUNNING` / `WAITING_APPROVAL`）→ 整体 `RUNNING`
+- 全部成功 → `SUCCEEDED`
+- 任一失败且无活跃执行 → `FAILED`
 
 ### 7.6 取消请求是控制意图
 

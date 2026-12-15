@@ -1283,6 +1283,131 @@ def diff_schema(old: dict, new: dict, path: str = "") -> list[tuple[str, str]]:
     return out
 
 
+def check_state_enum_consistency() -> None:
+    """DEC-API-003：三层状态枚举必须完全一致。
+
+    核对三方：
+      1. DDL（database/ai_engine_db/ddl/01_engine_core.sql）
+      2. Schema（contracts/state/*.schema.json）
+      3. 文档（CONTRACT-008 §7.2/§7.3/§7.4 的表格）
+
+    ⚠️ 这是真实发生过的漂移：曾出现 DDL 11 态 vs 文档 7 态、
+    TIMEOUT vs TIMED_OUT 的冲突（DEC-API-003 已裁定）。
+    本检查用于防止复发。
+    """
+    state_dir = CONTRACTS / "state"
+    if not state_dir.is_dir():
+        warn("[L3/state] state/ 目录不存在，跳过枚举一致性校验")
+        return
+
+    doc_path = (ROOT / "docs" / "07-接口与事件契约" /
+                "CONTRACT-008-Run-Task-Execution与状态投影契约.md")
+    if not doc_path.exists():
+        warn("[L3/state] CONTRACT-008 不存在，跳过文档/Schema 一致性校验")
+        return
+    doc_text = doc_path.read_text(encoding="utf-8")
+
+    def schema_enum(fname: str) -> list[str] | None:
+        p = state_dir / fname
+        if not p.exists():
+            return None
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+            return list(d["properties"]["status"]["enum"])
+        except (json.JSONDecodeError, KeyError):
+            return None
+
+    def doc_enum(anchor: str) -> list[str] | None:
+        i = doc_text.find(anchor)
+        if i < 0:
+            return None
+        seg = doc_text[i:i + 3000]
+        vals: list[str] = []
+        started = False
+        for line in seg.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("|"):
+                cells = [c.strip() for c in stripped.strip("|").split("|")]
+                if not cells:
+                    continue
+                c0 = cells[0]
+                if set(c0) <= set("-: "):
+                    started = True
+                    continue
+                if c0 in ("状态", "Python Execution 状态"):
+                    continue
+                if started:
+                    v = c0.strip("`")
+                    if re.fullmatch(r"[A-Z_]+", v):
+                        vals.append(v)
+            elif started and stripped and not stripped.startswith("|"):
+                break
+        return vals or None
+
+    pairs = [
+        ("Run", "### 7.2 Run 状态", "run-state.schema.json"),
+        ("Task", "### 7.3 Task 状态", "task-state.schema.json"),
+        ("Execution", "### 7.4 Execution 状态", "execution-state.schema.json"),
+    ]
+
+    checked = 0
+    for label, anchor, fname in pairs:
+        sch = schema_enum(fname)
+        if sch is None:
+            fail(f"[L3/state] {fname} 缺失或无法读取 status.enum")
+            continue
+        doc = doc_enum(anchor)
+        if doc is None:
+            fail(f"[L3/state] CONTRACT-008 {anchor} 未找到状态表")
+            continue
+        missing = [v for v in sch if v not in doc]
+        extra = [v for v in doc if v not in sch]
+        if missing:
+            fail(f"[L3/state] {label}: Schema 有但文档缺 {missing}"
+                 f"（DEC-API-003 要求三层一致）")
+        if extra:
+            fail(f"[L3/state] {label}: 文档有但 Schema 无 {extra}"
+                 f"（DEC-API-003 要求三层一致）")
+        checked += 1
+
+    # DDL 与 Execution Schema 比对
+    ddl_path = (ROOT / "database" / "ai_engine_db" / "ddl" / "01_engine_core.sql")
+    if ddl_path.exists():
+        ddl_text = ddl_path.read_text(encoding="utf-8")
+        m = re.search(
+            r"ck_engine_execution_status\s*\n?\s*CHECK\s*\(\s*\w+\s+IN\s*\((.*?)\)\s*\)",
+            ddl_text, re.S)
+        if m:
+            ddl_vals = re.findall(r"'([^']+)'", m.group(1))
+            sch = schema_enum("execution-state.schema.json") or []
+            if ddl_vals != sch:
+                only_ddl = [v for v in ddl_vals if v not in sch]
+                only_sch = [v for v in sch if v not in ddl_vals]
+                fail(f"[L3/state] DDL 与 Execution Schema 不一致："
+                     f"仅 DDL 有 {only_ddl}，仅 Schema 有 {only_sch}"
+                     f"（DEC-API-003 §2.1 规定 DDL 为真源）")
+        else:
+            warn("[L3/state] 未能在 DDL 中定位 ck_engine_execution_status 约束")
+
+    # 投影层不得出现执行层值 SUCCESS（DEC-API-003 §2.3）
+    for fname, label in (("run-state.schema.json", "Run"),
+                         ("task-state.schema.json", "Task")):
+        sch = schema_enum(fname) or []
+        if "SUCCESS" in sch:
+            fail(f"[L3/state] {label} 投影层出现执行层值 SUCCESS，"
+                 f"应为 SUCCEEDED（DEC-API-003 §2.3）")
+
+    # 全库不得出现裸 TIMEOUT（DEC-API-003 §2.2）
+    for fname in ("run-state.schema.json", "task-state.schema.json",
+                  "execution-state.schema.json"):
+        sch = schema_enum(fname) or []
+        if "TIMEOUT" in sch:
+            fail(f"[L3/state] {fname} 含已废弃的 TIMEOUT，"
+                 f"应为 TIMED_OUT（DEC-API-003 §2.2）")
+
+    stats["state_enum_checked"] = checked
+
+
 def check_directory_contract() -> None:
     """CONTRACT-001 §1.1 的三条硬边界。"""
     md_in_contracts = [p for p in CONTRACTS.rglob("*.md")]
@@ -1327,6 +1452,7 @@ def main() -> int:
     check_openapi_common()
     check_error_dual_form()
     check_security_schemas()
+    check_state_enum_consistency()
     check_compatibility_policies()
     check_fixtures()
     check_schema_evolution()
@@ -1345,6 +1471,7 @@ def main() -> int:
     print(f"  Manifest 语义断言: {stats.get('manifest_semantics', 0)}")
     print(f"  Tool策略语义断言 : {stats.get('tool_policy_semantics', 0)}")
     print(f"  命名一致性校验   : {'已执行' if stats.get('naming_checked') else '跳过'}")
+    print(f"  状态枚举一致性   : {stats.get('state_enum_checked', 0)} 组")
     print(f"  兼容性政策文件   : {stats.get('compat_policies', 0)}")
     print(f"  已登记消费者     : {stats.get('compat_consumers', 0)}")
     print(f"  兼容矩阵行数     : {stats.get('compat_matrix_rows', 0)}")
