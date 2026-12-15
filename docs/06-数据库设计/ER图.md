@@ -49,6 +49,32 @@ erDiagram
   ai_approval ||--o| ai_approval_consumption : consumed_by
   sys_tenant ||--o{ platform_outbox : owns
   sys_tenant ||--o{ platform_inbox : owns
+  sys_tenant ||--o{ sys_organization : owns
+  sys_organization ||--o{ sys_organization : parents
+  sys_organization ||--o{ sys_user_organization : contains
+  sys_user ||--o{ sys_user_organization : belongs
+  sys_user ||--o{ auth_session : authenticates
+  auth_session ||--o{ auth_refresh_token : rotates
+  sys_tenant ||--o{ auth_delegation_issuance : issues
+  sys_user ||--o{ auth_delegation_issuance : delegates
+  auth_delegation_issuance ||--o| auth_delegation_revocation : revokes
+  platform_task ||--o{ platform_run : spawns
+  platform_run ||--o| platform_run_projection : projects
+  ai_approval_policy ||--o{ ai_approval : governs
+  ai_audit_log ||--o{ ai_audit_access_record : audited_by
+  ai_conversation ||--o{ ai_message : contains
+  ai_usage_record ||--o{ ai_billing_charge : itemizes
+  ai_billing_charge ||--o{ ai_billing_adjustment : adjusts
+  ai_price_version ||--o{ ai_usage_record : prices
+  ai_billing_plan ||--o{ ai_usage_record : applies
+  ai_workflow_version ||--o{ ai_workflow_node : defines
+  ai_workflow_version ||--o{ ai_workflow_edge : connects
+  sys_tenant ||--o{ platform_file : owns
+  platform_file ||--o{ platform_file_version : versions
+  platform_file ||--o{ platform_file_upload_session : uploads
+  platform_file ||--o{ platform_file_deletion_job : deletes
+  sys_tenant ||--o{ platform_storage_object : stores
+  sys_tenant ||--o{ platform_storage_policy : governs
 ```
 
 发布指针published_version_id不能引用另一主对象的版本；JSON内Workflow/路由资源引用由Java按tenant验证，不靠ER自动保证。
@@ -76,6 +102,13 @@ erDiagram
   engine_execution ||--o{ engine_event : streams
   engine_execution ||--o{ engine_outbox : emits
   engine_inbox ||--o{ engine_execution : commands
+  engine_execution ||--o{ engine_attempt : attempts
+  engine_execution ||--o{ engine_artifact : produces
+  rag_generation ||--o{ rag_generation_document : includes
+  rag_generation ||--o{ rag_index_build : builds
+  rag_generation ||--o{ document_chunk : owns
+  rag_index_profile ||--o{ embedding_record : profiles
+  rag_index_profile ||--o{ rag_generation : anchors
 ```
 
 engine_inbox与execution为按command/run的逻辑关联，正式约束按数据字典实施；不是依赖inbox存在就永不恢复任务。document_chunk的Java文档/KB/profile以及conversation_context的Java会话都是弱引用，不建立跨库FK。
