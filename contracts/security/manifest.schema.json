@@ -1,0 +1,515 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/security/manifest.schema.json",
+  "title": "Manifest",
+  "description": "单次 Run 的执行配置快照。真源：CONTRACT-004；表：DB-016 ai_manifest；校验：ADR-205。\n\n## 职责边界\n\nManifest **冻结配置，不冻结授权**。\n\n✅ 记录：租户与 Run 身份、Agent/Workflow 版本、Prompt 版本、Model/Provider/路由配置版本、\nTool 定义与绑定及策略版本、KB/Document/Generation 引用、执行参数、配置 Schema 版本、内容 Hash。\n\n❌ 不记录：用户实时权限、Tenant ACL 实时校验、高风险操作审批、Secret 明文、\nRun 执行状态、Provider 实际调用结果、Usage 计量。\n\n## 不可变性\n\nManifest 一旦生成即**不可原地修改**。配置发布新版本时，新 Run 引用新版本，\n旧 Run 继续引用旧版本，**旧 Manifest 不得被自动更新**。\n\n## Hash 与授权分离\n\n`integrity.manifestHash` 只证明配置快照身份。即使 Hash 完全一致，\n也**不能跳过**：当前用户授权、Tenant ACL、资源可访问性、Tool 风险策略、高风险操作审批。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "manifestSchemaVersion",
+    "manifestId",
+    "manifestVersion",
+    "createdAt",
+    "identity",
+    "agent",
+    "prompts",
+    "models",
+    "tools",
+    "knowledge",
+    "execution",
+    "configurationReferences",
+    "integrity"
+  ],
+  "properties": {
+    "manifestSchemaVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$",
+      "description": "Manifest Schema 版本。Python 必须拒绝不支持的版本（恢复时须进入兼容性处理，不得猜测）。",
+      "examples": ["1.0"]
+    },
+    "manifestId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "Manifest 唯一标识（DB-016 ai_manifest.id）。"
+    },
+    "manifestVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Manifest 自身版本。用于生命周期管理与审计追溯，**不是**配置内容的版本。"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "description": "创建时间（UTC，毫秒精度）。"
+    },
+    "identity": {
+      "$ref": "#/$defs/Identity"
+    },
+    "agent": {
+      "$ref": "#/$defs/AgentSnapshot"
+    },
+    "workflow": {
+      "$ref": "#/$defs/WorkflowSnapshot",
+      "description": "Workflow 版本引用。Agent 与 Workflow 至少一个存在：纯 Agent 执行时为 null/省略。"
+    },
+    "prompts": {
+      "type": "array",
+      "minItems": 0,
+      "items": { "$ref": "#/$defs/PromptSnapshot" },
+      "description": "Prompt 版本引用集合。"
+    },
+    "models": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/ModelSnapshot" },
+      "description": "Model 与 Provider 配置引用集合。至少一条——没有模型无法执行。"
+    },
+    "tools": {
+      "type": "array",
+      "minItems": 0,
+      "items": { "$ref": "#/$defs/ToolSnapshot" },
+      "description": "Tool 定义与绑定引用集合。"
+    },
+    "knowledge": {
+      "type": "array",
+      "minItems": 0,
+      "items": { "$ref": "#/$defs/KnowledgeSnapshot" },
+      "description": "知识库与 Generation 引用集合。"
+    },
+    "execution": {
+      "$ref": "#/$defs/ExecutionSnapshot"
+    },
+    "configurationReferences": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/ConfigurationReference" },
+      "description": "完整配置依赖清单。用于回答「这个 Run 实际依赖了哪些配置版本」。\n\n⚠️ 不允许存在未记录的隐式配置依赖；同一资源版本不得出现互相冲突的 Hash。"
+    },
+    "integrity": {
+      "$ref": "#/$defs/Integrity"
+    }
+  },
+  "$defs": {
+    "Identifier": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "平台业务 ID（十进制字符串）。"
+    },
+    "Sha256": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "SHA-256 摘要，格式 sha256:<64 位小写十六进制>。"
+    },
+    "SchemaVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$",
+      "description": "配置 Schema 版本。"
+    },
+
+    "Identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tenantId", "runId", "userId", "agentId"],
+      "description": "身份绑定。与 Delegation 的一致性由 Python 强制校验（见 manifest.schema.json 顶层描述）。\n\n⚠️ 记录 userId 仅用于执行上下文绑定，**不代表 Python 获得独立的用户认证或授权能力**。",
+      "properties": {
+        "tenantId": { "$ref": "#/$defs/Identifier" },
+        "runId": { "$ref": "#/$defs/Identifier" },
+        "userId": { "$ref": "#/$defs/Identifier" },
+        "conversationId": {
+          "oneOf": [
+            { "$ref": "#/$defs/Identifier" },
+            { "type": "null" }
+          ],
+          "description": "所属会话，可为空。"
+        },
+        "agentId": { "$ref": "#/$defs/Identifier" }
+      }
+    },
+
+    "AgentSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agentId", "agentVersionId", "version", "contentHash", "configSchemaVersion"],
+      "description": "Agent 配置快照。必须引用**已发布的 AgentVersion**，不允许仅引用 Agent 当前配置。",
+      "properties": {
+        "agentId": { "$ref": "#/$defs/Identifier" },
+        "agentVersionId": { "$ref": "#/$defs/Identifier" },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "语义化版本号，如 1.0.0。**不得为 latest/current 等浮动标识**。"
+        },
+        "contentHash": { "$ref": "#/$defs/Sha256" },
+        "configSchemaVersion": { "$ref": "#/$defs/SchemaVersion" },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+        }
+      }
+    },
+
+    "WorkflowSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workflowId", "workflowVersionId", "version", "contentHash", "graphSchemaVersion"],
+      "description": "Workflow 配置快照。Node/Edge/Condition 与执行策略均纳入版本内容。\n\n⚠️ Node 实际执行状态、输出、Retry 次数、Checkpoint **不属于**本快照——它们属于 Python Execution/Step/Attempt。",
+      "properties": {
+        "workflowId": { "$ref": "#/$defs/Identifier" },
+        "workflowVersionId": { "$ref": "#/$defs/Identifier" },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "contentHash": { "$ref": "#/$defs/Sha256" },
+        "graphSchemaVersion": { "$ref": "#/$defs/SchemaVersion" }
+      }
+    },
+
+    "PromptSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["promptId", "promptVersionId", "version", "contentHash"],
+      "description": "Prompt 配置快照。变量分三类处理：静态配置变量纳入快照；\nRun 创建时确定的业务变量按敏感等级快照或受控引用；执行期动态变量作为 Runtime Input（不入 Manifest）。",
+      "properties": {
+        "promptId": { "$ref": "#/$defs/Identifier" },
+        "promptVersionId": { "$ref": "#/$defs/Identifier" },
+        "version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "contentHash": { "$ref": "#/$defs/Sha256" },
+        "configSchemaVersion": { "$ref": "#/$defs/SchemaVersion" },
+        "resolvedVariablesHash": {
+          "allOf": [{ "$ref": "#/$defs/Sha256" }],
+          "description": "最终渲染内容的 Hash（含已解析的非敏感变量）。用于确保「渲染一致性」。"
+        }
+      }
+    },
+
+    "ModelSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "modelConfigId",
+        "modelConfigVersionId",
+        "providerConfigId",
+        "providerConfigVersionId",
+        "logicalModelCode",
+        "providerCode",
+        "modelCode",
+        "contentHash"
+      ],
+      "description": "模型与 Provider 配置快照。\n\n⚠️ 路由策略版本固定后，运行时健康状态**不纳入** Manifest；\n实际选择的 Provider/Model 记录在 Python Attempt。\n不能因某 Provider 临时不可用而无记录地切换未授权模型。",
+      "properties": {
+        "modelConfigId": { "$ref": "#/$defs/Identifier" },
+        "modelConfigVersionId": { "$ref": "#/$defs/Identifier" },
+        "providerConfigId": { "$ref": "#/$defs/Identifier" },
+        "providerConfigVersionId": { "$ref": "#/$defs/Identifier" },
+        "logicalModelCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "逻辑模型标识，如 default-chat。"
+        },
+        "providerCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "modelCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "configSchemaVersion": { "$ref": "#/$defs/SchemaVersion" },
+        "contentHash": { "$ref": "#/$defs/Sha256" },
+        "routingPolicyVersionId": {
+          "oneOf": [
+            { "$ref": "#/$defs/Identifier" },
+            { "type": "null" }
+          ],
+          "description": "路由策略版本。固定后同一策略内的健康状态选择由策略自身规定。"
+        },
+        "secretReferences": {
+          "type": "array",
+          "minItems": 0,
+          "items": { "$ref": "#/$defs/SecretReference" },
+          "description": "受控密钥引用。**只标识需要使用的密钥资源，不授予访问权限**。\nPython 需通过 Secret Lease 机制获取短期使用权，且仍须校验身份/租户/Run/授权。"
+        }
+      }
+    },
+
+    "SecretReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["secretRefId", "purpose"],
+      "description": "⚠️ 本结构**不得**承载任何密钥明文。Manifest 中禁止出现：API Key 明文、\nProvider Secret 明文、OAuth Refresh Token、数据库密码、永久访问令牌。",
+      "properties": {
+        "secretRefId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "受控密钥资源的标识（不是密钥本身）。"
+        },
+        "purpose": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "examples": ["provider-auth"]
+        }
+      }
+    },
+
+    "ToolSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["toolId", "toolVersionId", "toolBindingId", "contentHash"],
+      "description": "Tool 定义与绑定快照。\n\n⚠️ Tool Binding 仅代表该 AgentVersion **配置了**对应 Tool，\n**不代表**用户执行时一定有权调用。实际权限须同时满足 7 项条件（CONTRACT-004 §10.3）。",
+      "properties": {
+        "toolId": { "$ref": "#/$defs/Identifier" },
+        "toolVersionId": { "$ref": "#/$defs/Identifier" },
+        "toolBindingId": { "$ref": "#/$defs/Identifier" },
+        "toolPolicyVersionId": {
+          "oneOf": [
+            { "$ref": "#/$defs/Identifier" },
+            { "type": "null" }
+          ],
+          "description": "Tool 策略版本（风险分类、网络范围、资源范围、幂等声明等）。"
+        },
+        "inputSchemaHash": {
+          "oneOf": [{ "$ref": "#/$defs/Sha256" }, { "type": "null" }]
+        },
+        "outputSchemaHash": {
+          "oneOf": [{ "$ref": "#/$defs/Sha256" }, { "type": "null" }]
+        },
+        "configSchemaVersion": { "$ref": "#/$defs/SchemaVersion" },
+        "contentHash": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+
+    "KnowledgeSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["knowledgeBaseId", "generationId", "contentHash"],
+      "description": "知识库与 Generation 快照。\n\n⚠️ **必须引用具体 generationId**，禁止 `\"generation\": \"latest\"` —— latest 随索引更新而变，\n无法保证执行一致性。\n⚠️ **ACL 不冻结**：Manifest 固定 Generation，不冻结资源授权。每次检索仍须校验 Tenant、\n用户当前 ACL、Document 当前状态与版本、Generation 可用性。",
+      "properties": {
+        "knowledgeBaseId": { "$ref": "#/$defs/Identifier" },
+        "knowledgeBaseVersionId": {
+          "oneOf": [{ "$ref": "#/$defs/Identifier" }, { "type": "null" }]
+        },
+        "generationId": { "$ref": "#/$defs/Identifier" },
+        "embeddingConfigVersionId": {
+          "oneOf": [{ "$ref": "#/$defs/Identifier" }, { "type": "null" }]
+        },
+        "retrievalConfigVersionId": {
+          "oneOf": [{ "$ref": "#/$defs/Identifier" }, { "type": "null" }]
+        },
+        "rerankConfigVersionId": {
+          "oneOf": [{ "$ref": "#/$defs/Identifier" }, { "type": "null" }]
+        },
+        "contentHash": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+
+    "ExecutionSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["timeoutSeconds", "maxSteps", "maxRetries", "configSchemaVersion"],
+      "description": "执行参数快照。**只包含固定的执行约束**。\n\n❌ 不含：Trace ID、当前执行进度、当前授权结果、当前审批结果、Worker 实例 ID。\n⚠️ 本快照中的参数**不能突破平台安全上限**（系统级并发/超时/配额）。",
+      "properties": {
+        "timeoutSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400,
+          "description": "Run 超时秒数。不得超过平台允许的最大值。"
+        },
+        "maxSteps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "maxRetries": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "maxConcurrentToolCalls": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Tool 并发上限。不得超过系统级限制。"
+        },
+        "memoryConfigVersionId": {
+          "oneOf": [{ "$ref": "#/$defs/Identifier" }, { "type": "null" }]
+        },
+        "contextConfigVersionId": {
+          "oneOf": [{ "$ref": "#/$defs/Identifier" }, { "type": "null" }]
+        },
+        "streamingEnabled": {
+          "type": "boolean"
+        },
+        "configSchemaVersion": { "$ref": "#/$defs/SchemaVersion" }
+      }
+    },
+
+    "ConfigurationReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resourceType", "resourceId", "versionId", "contentHash", "schemaVersion"],
+      "description": "完整配置依赖条目。用于回答「这个 Run 依赖了哪些配置版本、内容是否与创建时一致」。",
+      "properties": {
+        "resourceType": {
+          "type": "string",
+          "enum": [
+            "AGENT_VERSION",
+            "WORKFLOW_VERSION",
+            "PROMPT_VERSION",
+            "MODEL_CONFIG_VERSION",
+            "PROVIDER_CONFIG_VERSION",
+            "MODEL_ROUTING_VERSION",
+            "TOOL_VERSION",
+            "TOOL_POLICY_VERSION",
+            "TOOL_BINDING_VERSION",
+            "KB_CONFIG_VERSION",
+            "KNOWLEDGE_GENERATION",
+            "EMBEDDING_CONFIG_VERSION",
+            "RETRIEVAL_CONFIG_VERSION",
+            "RERANK_CONFIG_VERSION",
+            "CONTEXT_CONFIG_VERSION",
+            "MEMORY_CONFIG_VERSION"
+          ]
+        },
+        "resourceId": { "$ref": "#/$defs/Identifier" },
+        "versionId": { "$ref": "#/$defs/Identifier" },
+        "contentHash": { "$ref": "#/$defs/Sha256" },
+        "schemaVersion": { "$ref": "#/$defs/SchemaVersion" }
+      }
+    },
+
+    "Integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["canonicalization", "canonicalizationVersion", "hashAlgorithm", "manifestHash"],
+      "description": "完整性信息。\n\n⚠️ Hash 输入为 Manifest 中**除 integrity 外的全部字段**。\n禁止把 manifestHash 本身纳入自身 Hash 输入。\n\n⚠️ SHA-256 只能证明内容摘要一致，**不能单独证明来源可信**。\n来源可信还依赖：Java 服务身份、服务间安全通信、Delegation 签名验证、Tenant/Run/Hash 绑定验证。",
+      "properties": {
+        "canonicalization": {
+          "type": "string",
+          "enum": ["RFC8785"],
+          "description": "规范化方案。RFC 8785 = JSON Canonicalization Scheme (JCS)。\n\n⚠️ 不能直接依赖任意 JSON 序列化结果计算 Hash——字段顺序、数字表达、\nUnicode 编码在不同语言间可能不同。"
+        },
+        "canonicalizationVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "examples": ["1"]
+        },
+        "hashAlgorithm": {
+          "type": "string",
+          "enum": ["SHA-256"]
+        },
+        "manifestHash": { "$ref": "#/$defs/Sha256" }
+      }
+    }
+  },
+  "examples": [
+    {
+      "manifestSchemaVersion": "1.0",
+      "manifestId": "40001",
+      "manifestVersion": 1,
+      "createdAt": "2026-12-15T08:00:00.000Z",
+      "identity": {
+        "tenantId": "10001",
+        "runId": "20001",
+        "userId": "30001",
+        "conversationId": "40001",
+        "agentId": "50001"
+      },
+      "agent": {
+        "agentId": "50001",
+        "agentVersionId": "51001",
+        "version": "1.0.0",
+        "contentHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "configSchemaVersion": "1.0",
+        "publishedAt": "2026-12-15T07:00:00.000Z"
+      },
+      "prompts": [
+        {
+          "promptId": "70001",
+          "promptVersionId": "71001",
+          "version": "2.0.0",
+          "contentHash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "configSchemaVersion": "1.0",
+          "resolvedVariablesHash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        }
+      ],
+      "models": [
+        {
+          "modelConfigId": "80001",
+          "modelConfigVersionId": "81001",
+          "providerConfigId": "82001",
+          "providerConfigVersionId": "83001",
+          "logicalModelCode": "default-chat",
+          "providerCode": "provider-a",
+          "modelCode": "model-x",
+          "configSchemaVersion": "1.0",
+          "contentHash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "routingPolicyVersionId": "84001",
+          "secretReferences": [
+            { "secretRefId": "secret-ref-001", "purpose": "provider-auth" }
+          ]
+        }
+      ],
+      "tools": [],
+      "knowledge": [
+        {
+          "knowledgeBaseId": "100001",
+          "knowledgeBaseVersionId": "100101",
+          "generationId": "100201",
+          "embeddingConfigVersionId": "100301",
+          "retrievalConfigVersionId": "100401",
+          "rerankConfigVersionId": null,
+          "contentHash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        }
+      ],
+      "execution": {
+        "timeoutSeconds": 1800,
+        "maxSteps": 100,
+        "maxRetries": 3,
+        "maxConcurrentToolCalls": 5,
+        "memoryConfigVersionId": "110001",
+        "contextConfigVersionId": "110101",
+        "streamingEnabled": true,
+        "configSchemaVersion": "1.0"
+      },
+      "configurationReferences": [
+        {
+          "resourceType": "AGENT_VERSION",
+          "resourceId": "50001",
+          "versionId": "51001",
+          "contentHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "schemaVersion": "1.0"
+        },
+        {
+          "resourceType": "PROMPT_VERSION",
+          "resourceId": "70001",
+          "versionId": "71001",
+          "contentHash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "schemaVersion": "1.0"
+        }
+      ],
+      "integrity": {
+        "canonicalization": "RFC8785",
+        "canonicalizationVersion": "1",
+        "hashAlgorithm": "SHA-256",
+        "manifestHash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      }
+    }
+  ]
+}

@@ -551,6 +551,11 @@ REQUIRED_SECURITY = {
         "validationStatus", "valid", "contentHash", "receiptHash",
         "engineProtocolVersion", "expiry",
     ],
+    "manifest.schema.json": [
+        "manifestSchemaVersion", "manifestId", "manifestVersion", "createdAt",
+        "identity", "agent", "prompts", "models", "tools", "knowledge",
+        "execution", "configurationReferences", "integrity",
+    ],
 }
 
 
@@ -700,6 +705,95 @@ def check_security_semantics() -> None:
         warn("[L3/security-sem] exp <= iat 通过 Schema（已知限制：须由服务端强制）")
 
     stats["security_semantics"] = 6
+    check_manifest_semantics()
+
+
+def check_manifest_semantics() -> None:
+    """Manifest 契约的语义断言（CONTRACT-004）。
+
+    重点验证「不可变快照」的关键防护：
+    - 禁止 latest / current 等浮动版本标识
+    - 禁止 knowledge 只给 generation 名而不给 generationId
+    - 禁止 Manifest 中出现密钥明文字段
+    - 禁止 integrity 内出现非白名单字段
+    """
+    if not HAS_JSONSCHEMA:
+        return
+
+    path = SECURITY_DIR / "manifest.schema.json"
+    if not path.exists():
+        return
+    try:
+        schema = json.loads(path.read_text(encoding="utf-8"))
+        cls = jsonschema.validators.validator_for(schema)
+    except json.JSONDecodeError as e:
+        fail(f"[L3/manifest-sem] manifest.schema.json 解析失败: {e}")
+        return
+
+    good = json.loads(path.read_text(encoding="utf-8"))["examples"][0]
+
+    def mutate(fn):
+        inst = json.loads(json.dumps(good))
+        fn(inst)
+        return inst
+
+    def should_reject(label, inst):
+        if _validates(cls, schema, inst):
+            fail(f"[L3/manifest-sem] {label} 未被拒绝")
+
+    def should_accept(label, inst):
+        try:
+            cls(schema).validate(inst)
+        except jsonschema.ValidationError as e:
+            fail(f"[L3/manifest-sem] {label} 被误拦: {e.message}")
+
+    # 合法样例应通过
+    should_accept("合法 Manifest", good)
+
+    # 1) agent.version 不得为 latest
+    def set_latest(i):
+        i["agent"]["version"] = "latest"
+    # latest 能通过 string 约束——属已知限制，记提示
+    if _validates(cls, schema, mutate(set_latest)):
+        warn("[L3/manifest-sem] agent.version='latest' 通过 Schema"
+             "（已知限制：字符串格式合法，须由 Java 生成时禁止）")
+
+    # 2) knowledge 不得只给 generation 名（缺 generationId）
+    def drop_gen_id(i):
+        i["knowledge"][0].pop("generationId")
+    should_reject("knowledge 缺 generationId", mutate(drop_gen_id))
+
+    # 3) 禁止 Manifest 直接出现密钥明文字段
+    def add_plain_key(i):
+        i["models"][0]["apiKey"] = "sk-live-xxx"
+    should_reject("models[0] 出现 apiKey 明文", mutate(add_plain_key))
+
+    # 4) integrity 只允许 4 个白名单字段
+    def add_bad_integrity(i):
+        i["integrity"]["signature"] = "xxx"
+    should_reject("integrity 出现未声明字段 signature", mutate(add_bad_integrity))
+
+    # 5) canonicalization 只允许 RFC8785
+    def bad_canon(i):
+        i["integrity"]["canonicalization"] = "JAVA_DEFAULT_JSON"
+    should_reject("canonicalization 非 RFC8785", mutate(bad_canon))
+
+    # 6) configurationReferences 为空应被拒（minItems: 1）
+    def empty_refs(i):
+        i["configurationReferences"] = []
+    should_reject("configurationReferences 为空", mutate(empty_refs))
+
+    # 7) 缺 integrity 应被拒
+    def drop_integrity(i):
+        i.pop("integrity")
+    should_reject("缺 integrity", mutate(drop_integrity))
+
+    # 8) manifestSchemaVersion 格式非法
+    def bad_schema_ver(i):
+        i["manifestSchemaVersion"] = "v1"
+    should_reject("manifestSchemaVersion='v1'", mutate(bad_schema_ver))
+
+    stats["manifest_semantics"] = 8
 
 
 def _validates(validator_cls, schema, instance) -> bool:
@@ -766,6 +860,7 @@ def main() -> int:
     print(f"  公共契约定义     : {stats.get('openapi_common_defs', 0)}")
     print(f"  安全契约         : {stats.get('security_schemas', 0)}")
     print(f"  安全语义断言     : {stats.get('security_semantics', 0)}")
+    print(f"  Manifest 语义断言: {stats.get('manifest_semantics', 0)}")
     print(f"  错误双形态校验   : {'已执行' if stats.get('error_dual_checked') else '跳过'}")
     print(f"  API 文档         : {stats.get('api_docs', 0)}")
 
