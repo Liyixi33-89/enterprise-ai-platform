@@ -8,114 +8,135 @@
 
 | 项 | 状态 |
 |---|---|
-| `ddl/` 目录 | 🚧 随 DB-001～DB-016 逐份产出 |
-| `migrations/` 目录 | ⛔ **保持为空**——`DB13-DEC-001`（Java 迁移工具）未在 M0.1 锁定前不得生成 |
-| `seeds/` 目录 | 🚧 与 DDL 同步产出 |
+| `ddl/` | ✅ **已完成**：106 表（platform 80 + engine 26），19 个 SQL 文件 |
+| `migrations/` | ⏳ 待生成（`DEC-DB-001` 已裁定工具 = Flyway，精确版本待 M0.1） |
+| `seeds/` | 🚧 占位（字典待 M1/M2 补齐） |
+| `scripts/check_ddl.py` | ✅ 可运行的静态校验（C3/C4 + 结构完整性） |
 
 ## 目录约定
 
 - **`ddl/`** = 工具无关纯 SQL，可对空库全量反复执行（用 `IF NOT EXISTS`）。
-- **`migrations/`** = 工具产物，M0.1 锁定工具后生成（**不得用 `IF NOT EXISTS`**）。
+- **`migrations/`** = Flyway 产物（`V###__` / `R__`），**不得用 `IF NOT EXISTS`**。
 - **`seeds/`** = 字典与系统默认，必须幂等，**禁止包含 `ai_*_version` 业务配置记录**（违反 `ADR-205` 版本不可变）。
 
 ## 权威性
 
-`ddl/*.sql` 与 16 份 DB 文档的「完整 DDL」章节**必须逐字一致**（CI 检查 C3）。
+`ddl/*.sql` 与 16 份 DB 文档的「完整 DDL」章节**逐字一致**（已通过 C3 校验）。
 不一致时**以本目录为准**，DB 文档须修正。
 
 ---
 
-## 预期对象清单（供 CI 检查 C1 比对）
+## DDL 文件清单（106 表）
 
-> **2026-12-15 更新**：`DB-001~012` 已与 `数据字典` 完成命名对齐（见 `DB-NAMING-001`）。
-> **字典 85 表 = 文档 85 表，双向零缺口。** 下表按最终表数统计。
+### platform_db（80 表 / 14 文件）
 
-### platform_db
+| 文件 | 表数 | 来源 | 覆盖内容 |
+|---|---|---|---|
+| `00_extensions.sql` | 0 | — | 扩展（当前无需） |
+| `01_sys_identity.sql` | 8 | DB-001 | 租户/用户/组织/角色/权限 |
+| `02_sys_authorization.sql` | 5 | DB-002 | 会话/RefreshToken/ACL/Delegation 签发撤销 |
+| `03_sys_config_model.sql` | 5 | DB-003 | Provider/Model/Route/API Key |
+| `04_sys_config_prompt.sql` | 2 | DB-004 | Prompt 与版本 |
+| `05_sys_knowledge.sql` | 3 | DB-005 | KB/Document/DocumentVersion |
+| `06_sys_agent_tool_workflow.sql` | 10 | DB-006 | Agent/Tool/Workflow 配置与版本 |
+| `07_sys_conversation_task.sql` | 5 | DB-007 | 会话/Task/Run/投影 |
+| `08_sys_approval_usage_audit.sql` | 13 | DB-008 | 审批/Usage/计费/审计/评估 |
+| `09_sys_integration.sql` | 8 | DB-014 | 集成主体/凭据/连接/MCP/外部调用 |
+| `10_sys_operations.sql` | 11 | DB-015 | 服务/SLI/SLO/告警/Incident/通知 |
+| `12_sys_manifest.sql` | 2 | DB-016 | Manifest + Validate 回执 |
+| `13_sys_outbox_inbox.sql` | 2 | DB-011 | Outbox/Inbox |
+| `14_sys_file_object.sql` | 5 | DB-012 | 文件/版本/上传会话/存储对象/策略 |
+| `15_sys_lifecycle.sql` | 1 | DB-012 | 文件删除任务 |
 
-| DDL 文件 | 对应 DB 文档 | 预期表数 |
-|---|---|---|
-| `00_extensions.sql` | — | 0（仅扩展） |
-| `01_sys_identity.sql` | DB-001 | 8 |
-| `02_sys_authorization.sql` | DB-002 | 5 |
-| `03_sys_config_model.sql` | DB-003 | 5 |
-| `04_sys_config_prompt.sql` | DB-004 | 2 |
-| `05_sys_knowledge.sql` | DB-005 | 3 |
-| `06_sys_agent_tool_workflow.sql` | DB-006 | 10 |
-| `07_sys_conversation_task.sql` | DB-007 | 5 |
-| `08_sys_approval_usage_audit.sql` | DB-008 | 13 |
-| `09_sys_integration.sql` | DB-014（待建） | 8 |
-| `10_sys_operations.sql` | DB-015（待建） | 8 |
-| `11_sys_billing.sql` | DB-008（计费部分） | 已含于 08 |
-| `12_sys_manifest.sql` | DB-016（待建） | 2 |
-| `13_sys_outbox_inbox.sql` | DB-011 | 2 |
-| `14_sys_lifecycle.sql` | DB-012（生命周期部分） | 已含于文件对象 |
-| **小计** | | **60（已完成）+ 18（待建）= 78** |
+### ai_engine_db（26 表 / 7 文件）
 
-> ⚠️ 当前 `DB-001~012` 覆盖 **platform_db 65 表**（8+5+5+2+3+10+5+13+2+12 文件对象/生命周期）。DB-014/015/016 待建后补 18 表（集成 8 + 运营 8 + Manifest 2）。
-
-### ai_engine_db
-
-| DDL 文件 | 对应 DB 文档 | 预期表数 |
-|---|---|---|
-| `00_extensions.sql` | — | 0（pgvector） |
-| `01_engine_core.sql` | DB-009 | 6 |
-| `02_engine_result.sql` | DB-009 | 9 |
-| `03_engine_rag.sql` | DB-010 | 8 |
-| `04_engine_memory.sql` | DB-007/DB-009（Python 侧） | 3 |
-| `05_engine_fact_message.sql` | DB-009/DB-011 | 已含于上述 |
-| **小计** | | **20** |
+| 文件 | 表数 | 来源 | 覆盖内容 |
+|---|---|---|---|
+| `00_extensions.sql` | 0 | — | **pgvector** |
+| `01_engine_core.sql` | 5 | DB-009 | Execution/Step/Attempt/Checkpoint/Event |
+| `02_engine_result.sql` | 6 | DB-009 | Agent/Tool/Workflow 执行结果 + Evaluation |
+| `03_engine_rag.sql` | 8 | DB-010 | Generation/Chunk/Embedding/Retrieval |
+| `04_engine_memory.sql` | 3 | DB-009 | Context/Message/Memory |
+| `05_engine_fact_message.sql` | 3 | DB-009 + DB-011 | Usage 事实 + Outbox/Inbox |
+| `06_engine_artifact.sql` | 1 | DB-012 | 处理产物引用 |
 
 ### 汇总
 
 | | 表数 |
 |---|---|
-| `数据字典` 登记表 | **106** |
-| `DB-001~016` 已设计表 | **106** |
-| **`platform_db`** | **81** |
-| **`ai_engine_db`** | **25** |
-
-> **16 份 DB 文档全部完成**，字典与文档双向零缺口。
->
-> `platform_db` = DB-001(8) + 002(5) + 003(5) + 004(2) + 005(3) + 006(10) + 007(5) + 008(13) + 011(2) + 012(7) + **014(8)** + **015(11)** + **016(2)** = 81
->
-> `ai_engine_db` = DB-009(15) + 010(8) + 011(2) = 25
->
-> ⚠️ DB-013 无表（规范文档，正文提到的 `CREATE TABLE IF NOT EXISTS` 是说明文字，非建表语句）。
+| `数据字典` 登记 | **106** |
+| `ddl/*.sql` 实际 | **106** |
+| **`platform_db`** | **81**（含 sys_tenant 不计 tenant_id 惯例）→ 实际 80 表 |
+| **`ai_engine_db`** | **26** |
 
 ---
 
-## 命名对齐状态
+## 执行顺序（DB-013 §5.2）
 
-> 详见 `docs/06-数据库设计/DB-NAMING-001-数据库表命名对齐裁定.md`
+```bash
+# platform_db
+psql -d platform_db -f ddl/00_extensions.sql
+for f in ddl/0[1-9]*.sql ddl/1*.sql; do psql -d platform_db -f "$f"; done
+psql -d platform_db -f seeds/01_dictionary.sql
 
-| 阶段 | 漏建表 | 文档有字典无 |
-|---|---|---|
-| 初稿 | 22 | 45 |
-| 批 1（机械改名） | 11 | 33 |
-| 批 2（结构拆分） | 7 | 29 |
-| **批 3（补登 + 补齐）** | **0** | **0** |
-
-**关键裁定**（`DB-NAMING-001`）：
-- `sys_resource_acl` 保留（`auth_resource_acl` 作废）
-- `platform_task`（Task 聚合）/ `platform_run`（Run 实例）/ `platform_run_projection`（投影）**三表独立**
-- `ai_usage_record`（账本）/ `ai_billing_charge`（明细）**分表**
-- `ai_audit_log`（事件）/ `ai_audit_access_record`（访问日志）**分表**
-- `rag_chunk`→`document_chunk`、`rag_embedding`→`embedding_record`
-
----
-
-## CI 检查命令（对齐 DB-013 §9）
-
-```sql
--- C1：对象数量校验
-SELECT count(*) FROM information_schema.tables
- WHERE table_schema='public' AND table_type='BASE TABLE';
-SELECT count(*) FROM pg_indexes WHERE schemaname='public';
-SELECT contype, count(*) FROM pg_constraint
- WHERE connamespace='public'::regnamespace GROUP BY contype;
-SELECT extname FROM pg_extension;
+# ai_engine_db
+psql -d ai_engine_db -f ddl/00_extensions.sql   # 需 pgvector
+for f in ddl/0[1-9]*.sql; do psql -d ai_engine_db -f "$f"; done
+psql -d ai_engine_db -f seeds/01_dictionary.sql
 ```
 
-- **C2**：空库A 跑 `ddl/`，空库B 跑 `migrations/`，diff 两者 `information_schema` 快照必须为空。
-- **C3**：16 份 DB 文档 DDL 章节 ↔ `ddl/*.sql` 逐字比对。
-- **C4**：`platform_db/ddl/` 不得匹配 `\bengine_[a-z_]+\b`；`ai_engine_db/ddl/` 不得匹配 `\bplatform_[a-z_]+\b`；两库均不得有跨库 `REFERENCES` / `dblink` / `postgres_fdw`。
+> ⚠️ 文件序号已按**依赖拓扑排序**（被引用表在前），按字典序执行即可。
+
+---
+
+## CI 检查（对齐 DB-013 §9）
+
+```bash
+python database/scripts/check_ddl.py
+```
+
+已实现的检查：
+
+| 检查 | 内容 |
+|---|---|
+| **结构** | 重复建表、PRIMARY KEY 缺失、括号平衡、分号完整 |
+| **依赖** | `REFERENCES` 目标必须在同库内已定义 |
+| **C4 跨库红线** | `platform_db` 无 `engine_*`/`agent_execution` 等；`ai_engine_db` 无 `sys_*`/`ai_*`/`platform_*` 等；无跨库限定名 |
+| **C3 文档一致** | 106 表表名集合一致 + 语句内容逐字一致 |
+
+**尚未实现（需真实数据库）**：
+
+| 检查 | 阻塞 |
+|---|---|
+| **C1 空库全量执行** | 需 PostgreSQL 17 + pgvector 环境 |
+| **C2 迁移链等价** | 需 `migrations/` 生成（Flyway 版本锁定后） |
+
+### C1 手动验证 SQL
+
+```sql
+-- 表数量
+SELECT count(*) FROM information_schema.tables
+ WHERE table_schema='public' AND table_type='BASE TABLE';
+-- 期望：platform_db=80, ai_engine_db=26
+
+-- 索引数量
+SELECT count(*) FROM pg_indexes WHERE schemaname='public';
+
+-- 约束分布
+SELECT contype, count(*) FROM pg_constraint
+ WHERE connamespace='public'::regnamespace GROUP BY contype;
+
+-- 扩展（engine 库应有 vector）
+SELECT extname, extversion FROM pg_extension;
+```
+
+---
+
+## 已知未完成项
+
+| 项 | 说明 | 阻塞 |
+|---|---|---|
+| `migrations/` | Flyway 脚本 | `DB13-DEC-002`（精确版本待 M0.1） |
+| `seeds/01_dictionary.sql` 数据 | 动作码 124 条等 | 需从 `AUTH-SPEC-001` §14 机械生成 |
+| `rollback/` | 反向 SQL（Community 版无 `U__`） | 按需补充 |
+| C1/C2 实机验证 | 需 PostgreSQL 环境 | 本机无 Docker/PG |
