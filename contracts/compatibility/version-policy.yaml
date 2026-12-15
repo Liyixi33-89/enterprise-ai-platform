@@ -1,0 +1,118 @@
+# 契约版本策略 —— 唯一真源
+#
+# 真源设计：CONTRACT-001 §4.5、§11
+# 裁定参考：DEC-API-002（RFC 8785）、DEC-API-003（状态枚举）
+#
+# ⚠️ 核心原则：不同维度**不强行统一版本号**（CONTRACT-001 §11）
+#    HTTP URL 版本 / MQ schemaVersion / SSE 事件版本 / 安全票据版本
+#    是四个独立版本维度，各有自己的演进节奏。
+
+version: "1.0"
+lastModified: "2026-12-15"
+
+# ============================================================================
+# 四个独立版本维度
+# ============================================================================
+dimensions:
+  http-api:
+    description: "HTTP API URL 版本（如 /v1/、/v2/）"
+    versionFormat: "^v\\d+$"
+    current: "v1"
+    breakingMeans: "不兼容的 URL 语义变更，必须新增版本前缀"
+    location: "URL path"
+    notes: |
+      ⚠️ 不得在同一 URL 前缀下做破坏性变更。
+      新增字段属兼容变更，不需要升版本。
+
+  mq-schema:
+    description: "MQ 消息体的 schemaVersion"
+    versionFormat: "^\\d+\\.\\d+$"
+    current: "1.0"
+    breakingMeans: "消费方无法解析的字段变更"
+    location: "消息体字段 schemaVersion"
+    notes: |
+      生产者升级前必须先确认所有消费方已支持新版本（见 compatibility-matrix.yaml）。
+
+  sse-event:
+    description: "SSE 事件版本"
+    versionFormat: "^\\d+\\.\\d+$"
+    current: "1.0"
+    breakingMeans: "事件类型或载荷结构的破坏性变更"
+    location: "事件 envelope 字段"
+    notes: |
+      ⚠️ 事件类型总数口径见 CONTRACT-001 OPEN-003（尚未裁定）。
+
+  security-ticket:
+    description: "安全票据版本（Delegation / Manifest / ApprovalTicket）"
+    versionFormat: "^\\d+\\.\\d+$"
+    current: "1.0"
+    breakingMeans: "票据载荷结构变更导致验证方无法校验"
+    location: "票据内 schemaVersion / manifestSchemaVersion"
+    notes: |
+      ⚠️ Manifest 已有 manifestSchemaVersion（见 manifest.schema.json）。
+      安全票据升版必须与密钥治理流程协同——不能只改结构不改验证逻辑。
+
+# ============================================================================
+# 版本语义
+# ============================================================================
+semantics:
+  # 兼容变更是常态，不需要走审批
+  compatible:
+    description: "向后兼容的变更，消费者无需修改即可继续工作"
+    requiresApproval: false
+    requiresConsumerUpgrade: false
+    examples:
+      - "新增可选字段"
+      - "新增枚举值（消费者必须用 default 分支处理未知值）"
+      - "放宽校验约束（如 maxLength 增大）"
+      - "新增可选端点"
+      - "新增错误码（消费者必须容错未知码）"
+      - "新增事件类型（消费者必须忽略未知类型）"
+
+  # 破坏性变更必须走流程
+  breaking:
+    description: "破坏性变更，现有消费者会失效"
+    requiresApproval: true
+    requiresConsumerUpgrade: true
+    examples:
+      - "删除字段"
+      - "字段改名"
+      - "字段类型变更"
+      - "收紧校验约束（如 required 增加）"
+      - "改变字段语义（同名不同义，最危险）"
+      - "删除枚举值"
+      - "改变错误码语义"
+      - "删除端点或改变路径"
+
+  # 语义变更单独强调
+  semanticChange:
+    description: "字段名不变但含义变了"
+    severity: "CRITICAL"
+    requiresApproval: true
+    notes: |
+      ⚠️ 这是最危险的一类变更：类型校验会通过，但业务语义已不同。
+      例：argsHash 从「原始参数 Hash」改为「规范化后参数 Hash」——
+      结构没变，但值全变了，会导致审批票据全部失配。
+      必须显式登记为 breaking，不能因为「字段没变」而当作兼容变更。
+
+# ============================================================================
+# 版本与状态
+# ============================================================================
+lifecycle:
+  DRAFT:
+    description: "草案，可自由变更"
+    consumersCanDepend: false
+
+  ACTIVE:
+    description: "当前生效版本"
+    consumersCanDepend: true
+
+  DEPRECATED:
+    description: "已废弃但仍可用，进入迁移窗口"
+    consumersCanDepend: true
+    consumersMustMigrate: true
+
+  RETIRED:
+    description: "已停用，不再提供服务"
+    consumersCanDepend: false
+    notes: "必须确认无活跃消费者后方可进入（见 contract-consumers.yaml）"

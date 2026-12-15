@@ -959,8 +959,18 @@ contracts/
 | SC-007 | `contracts/security/validation-receipt.schema.json` | `VALIDATED`（待 CONTRACT-004 细化） | 1 |
 | SC-008 | `contracts/security/manifest.schema.json` | `VALIDATED` | 1 |
 | SC-009 | `contracts/security/tool-policy.schema.json` | `VALIDATED` | 1 |
+| SC-010 | `contracts/state/execution-state.schema.json` | `VALIDATED` | 1 |
+| SC-011 | `contracts/state/run-state.schema.json` | `VALIDATED` | 1 |
+| SC-012 | `contracts/state/task-state.schema.json` | `VALIDATED` | 1 |
+| SC-013 | `contracts/adapters/adapter-capabilities.schema.json` | `VALIDATED` | 1 |
+| SC-014 | `contracts/adapters/adapter-execute-request.schema.json` | `VALIDATED` | 1 |
+| SC-015 | `contracts/adapters/mcp-capability-snapshot.schema.json` | `VALIDATED` | 1 |
+| CP-001~005 | `contracts/compatibility/*.yaml` | `VALIDATED` | 5 |
+| CP-006/007 | `contracts/compatibility/fixtures/{positive,negative}/` | `VALIDATED` | 26 用例 |
+| ST-001 | `contracts/state/state-projection.yaml` | `VALIDATED` | 1 |
 
-**合计 58 个可复用定义**（公共 Schema 26 + 错误双形态 2 + 事件信封 1 + 错误码 23 条目 + 安全契约 9）。
+**合计 68 个可复用定义**（公共 Schema 26 + 错误双形态 2 + 事件信封 1 + 错误码 23 条目 +
+安全契约 9 + 状态契约 3 + Adapter 契约 3 + 投影映射 1）。
 
 ### 关于 `error.yaml` 与 `error-response.schema.json`
 
@@ -982,7 +992,7 @@ contracts/
 | **L1 结构完整** | 文件与目录存在 | ✅ 已实现 |
 | **L2 语法有效** | YAML/JSON 可解析 | ✅ 已实现 |
 | **L3 语义有效** | Schema 引用完整、错误码注册、必填字段、描述非空、自身 example 通过自身 Schema、错误双形态一致、安全结构封闭性、6 项跨字段安全断言、B1/B2 双真源禁令 | ✅ 已实现 |
-| **L4 兼容有效** | 新旧 Schema 兼容性 diff | ❌ **未实现** |
+| **L4 兼容有效** | 政策文件完整性、双向 Fixture 执行（正向必过/负向必拒）、消费方登记一致性、Schema 演进 diff（无 baseline 时如实降级） | ✅ **已实现**（baseline 未建） |
 | 契约测试 | 生产者/消费者实现一致性 | ❌ **未实现** |
 
 > ⚠️ **OpenAPI 通过校验 ≠ 接口已实现。**

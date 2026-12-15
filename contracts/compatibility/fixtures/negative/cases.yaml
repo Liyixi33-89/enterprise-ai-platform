@@ -1,0 +1,232 @@
+# 负向 Fixture 用例
+#
+# 真源设计：CONTRACT-001 §4.5「测试 Fixture ─ 负向」
+#
+# ⚠️ 每个用例**必须被其目标 Schema 拒绝**（valid: false）。
+#    若某用例意外通过，说明 Schema 有漏洞——L4 校验会报 FAIL。
+
+version: "1.0"
+lastModified: "2026-12-15"
+
+cases:
+  # ---------------- 缺失必填字段 ----------------
+  - id: NF-001
+    description: "Delegation 缺 jti"
+    schema: "contracts/security/delegation.schema.json"
+    valid: false
+    expectError: "required"
+    instance:
+      iss: "https://platform.internal"
+      aud: "python-ai-engine"
+      sub: "100002"
+      tenantId: "100001"
+      userId: "100002"
+      runId: "100004"
+      manifestHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      allowedActions: ["agent.execute"]
+      resourceScopes:
+        - resourceType: "agent"
+          resourceId: "200001"
+          actions: ["agent.execute"]
+      authEpoch: 12
+      iat: 1797321600
+      exp: 1797321900
+
+  # ---------------- 错误字段类型 ----------------
+  - id: NF-002
+    description: "Delegation 的 authEpoch 为字符串（应为 integer）"
+    schema: "contracts/security/delegation.schema.json"
+    valid: false
+    expectError: "type"
+    instance:
+      iss: "https://platform.internal"
+      aud: "python-ai-engine"
+      sub: "100002"
+      tenantId: "100001"
+      userId: "100002"
+      runId: "100004"
+      manifestHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      allowedActions: ["agent.execute"]
+      resourceScopes:
+        - resourceType: "agent"
+          resourceId: "200001"
+          actions: ["agent.execute"]
+      authEpoch: "12"
+      iat: 1797321600
+      exp: 1797321900
+      jti: "nf-002"
+
+  # ---------------- 通配权限 ----------------
+  - id: NF-003
+    description: "Delegation 使用通配动作 '*'"
+    schema: "contracts/security/delegation.schema.json"
+    valid: false
+    expectError: "enum"
+    reason: "CONTRACT-003 §5.7 禁止通配权限"
+    instance:
+      iss: "https://platform.internal"
+      aud: "python-ai-engine"
+      sub: "100002"
+      tenantId: "100001"
+      userId: "100002"
+      runId: "100004"
+      manifestHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      allowedActions: ["*"]
+      resourceScopes:
+        - resourceType: "agent"
+          resourceId: "200001"
+          actions: ["agent.execute"]
+      authEpoch: 12
+      iat: 1797321600
+      exp: 1797321900
+      jti: "nf-003"
+
+  # ---------------- 错误 Manifest Hash ----------------
+  - id: NF-004
+    description: "Manifest 的 manifestHash 格式非法（非 sha256:）"
+    schema: "contracts/security/manifest.schema.json"
+    valid: false
+    expectError: "pattern"
+
+  # ---------------- 密钥明文 ----------------
+  - id: NF-005
+    description: "Manifest 中出现 apiKey 明文"
+    schema: "contracts/security/manifest.schema.json"
+    valid: false
+    expectError: "additionalProperties"
+    reason: "CONTRACT-004 §9.3 禁止 Manifest 出现密钥明文"
+
+  # ---------------- 审批票据重复消费 ----------------
+  - id: NF-006
+    description: "ApprovalTicket 状态为非法值 CONSUMED_TWICE"
+    schema: "contracts/security/approval-ticket.schema.json"
+    valid: false
+    expectError: "enum"
+    instance:
+      approvalId: "70001"
+      tenantId: "100001"
+      userId: "100002"
+      runId: "100004"
+      toolVersionId: "50002"
+      action: "tool.invoke"
+      argsHash: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      nonce: "nonce-7f3c9a2e4b1d"
+      expiry: "2026-12-15T09:30:00.000Z"
+      status: "CONSUMED_TWICE"
+
+  # ---------------- R3 未审批 ----------------
+  - id: NF-007
+    description: "ToolPolicy riskLevel=R3 但 approvalRequired=false"
+    schema: "contracts/security/tool-policy.schema.json"
+    valid: false
+    expectError: "if/then"
+    reason: "CONTRACT-005 §7.3：CRITICAL 必须审批"
+
+  # ---------------- 网络通配 ----------------
+  - id: NF-008
+    description: "ToolPolicy 使用通配 Host"
+    schema: "contracts/security/tool-policy.schema.json"
+    valid: false
+    expectError: "pattern"
+    reason: "CONTRACT-005 §9：禁止通配，防 SSRF"
+
+  # ---------------- 状态枚举错误 ----------------
+  - id: NF-009
+    description: "ExecutionState 使用已废弃的 TIMEOUT"
+    schema: "contracts/state/execution-state.schema.json"
+    valid: false
+    expectError: "enum"
+    reason: "DEC-API-003 §2.2：统一为 TIMED_OUT"
+
+  - id: NF-010
+    description: "RunState 误用执行层值 SUCCESS"
+    schema: "contracts/state/run-state.schema.json"
+    valid: false
+    expectError: "enum"
+    reason: "DEC-API-003 §2.3：投影层应为 SUCCEEDED"
+
+  - id: NF-011
+    description: "ExecutionState status=UNKNOWN 但未标记需核验"
+    schema: "contracts/state/execution-state.schema.json"
+    valid: false
+    expectError: "if/then"
+    reason: "DEC-API-003 §2.5：UNKNOWN 必须 reconciliationRequired=true"
+
+  - id: NF-012
+    description: "TaskState 有 UNKNOWN 尝试却宣告 SUCCEEDED"
+    schema: "contracts/state/task-state.schema.json"
+    valid: false
+    expectError: "if/then"
+    reason: "存在未核验副作用时不得宣告终态"
+
+  # ---------------- Adapter 禁止字段 ----------------
+  - id: NF-013
+    description: "AdapterExecuteRequest 偷传 delegationToken"
+    schema: "contracts/adapters/adapter-execute-request.schema.json"
+    valid: false
+    expectError: "additionalProperties"
+    reason: "CONTRACT-006 §6.3：不得传递 Delegation 明文"
+
+  - id: NF-014
+    description: "AdapterExecuteRequest 偷传任意 URL（SSRF 风险）"
+    schema: "contracts/adapters/adapter-execute-request.schema.json"
+    valid: false
+    expectError: "additionalProperties"
+    reason: "CONTRACT-006 §6.3：不得传递未授权任意 URL"
+
+  # ---------------- MCP 能力快照 ----------------
+  - id: NF-015
+    description: "MCP 快照 discoveryStatus 用非法值 OK"
+    schema: "contracts/adapters/mcp-capability-snapshot.schema.json"
+    valid: false
+    expectError: "enum"
+
+  # ---------------- 错误响应 ----------------
+  - id: NF-016
+    description: "错误响应缺 traceId"
+    schema: "contracts/errors/error-response.schema.json"
+    valid: false
+    expectError: "required"
+
+# ============================================================================
+# 覆盖度对照（CONTRACT-001 §4.5 要求的负向场景）
+# ============================================================================
+coverage:
+  缺失必填字段:
+    covered: true
+    cases: ["NF-001", "NF-016"]
+  错误字段类型:
+    covered: true
+    cases: ["NF-002"]
+  未知 Schema 版本:
+    covered: false
+    note: "⚠️ 未覆盖。Schema 层无版本校验机制，须由运行时校验"
+  错误 Tenant:
+    covered: false
+    note: "⚠️ 未覆盖。跨字段一致性（tenantId 与 Delegation 比对）Schema 无法表达"
+  错误 Audience:
+    covered: false
+    note: "⚠️ 未覆盖。aud='*' 格式合法，须服务端拒绝"
+  已过期 Delegation:
+    covered: false
+    note: "⚠️ 未覆盖。exp 与当前时间比较属运行时判断，Schema 无法表达"
+  错误 Manifest Hash:
+    covered: true
+    cases: ["NF-004"]
+  重复审批消费:
+    covered: true
+    cases: ["NF-006"]
+  不合法事件版本:
+    covered: false
+    note: "⚠️ 未覆盖。事件契约尚未建立"
+  不符合幂等约束的请求:
+    covered: false
+    note: "⚠️ 未覆盖。idempotencyKey 仅校验格式，无法校验「重试时是否保持不变」"
+
+uncoveredNotes: |
+  ⚠️ 上述 6 项未覆盖场景**不是遗漏，是 Schema 能力边界**。
+  它们都属于「需要运行时状态或跨字段语义」的校验，
+  无法用静态 JSON Schema 表达。
+
+  这类校验必须由契约测试（消费真实实现）或服务端逻辑承担。
+  CONTRACT-001 §13.3 已声明：「契约通过校验 ≠ 接口已实现」。

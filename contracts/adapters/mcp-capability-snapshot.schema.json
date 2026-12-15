@@ -1,0 +1,161 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/adapters/mcp-capability-snapshot.schema.json",
+  "title": "McpCapabilitySnapshot",
+  "description": "MCP 能力发现快照。真源：`CONTRACT-006` §9。\n\n## ⚠️ MCP Server 不具备平台授权权威\n\n§8.4：MCP Server 返回的 Tool 列表**不代表**这些 Tool 已通过平台安全审核。\n\n每个 MCP Tool 必须经过 8 步（§8.4）：\n1. 能力发现 → 2. Schema 检查 → 3. 风险分类 → 4. 网络和资源策略检查\n→ 5. 平台管理员审核 → 6. Tool 定义发布 → 7. Agent Binding → 8. 运行时授权检查\n\n**平台不得将 MCP Server 暴露的全部能力自动授予所有 Agent**（§8.1）。\n\n## ⚠️ 能力变化的处理\n\n若 MCP Server 的 Tool 定义发生变化（§9.3）：\n- **不能静默覆盖**已发布 ToolVersion\n- 必须生成**新的能力快照**\n- 必须重新校验 Input Schema、重新执行风险分类\n- 已有 Run 继续使用原始 Manifest 引用，但仍受当前安全撤销约束\n\n## ⚠️ Tool Name 冲突\n\n§9.4：平台必须用**内部稳定 Tool ID** 作为调用标识。\n远端 Tool Name 只作为 Adapter 映射字段——不同 Server 可存在同名远端 Tool，\n**不得因此发生平台 Tool 身份冲突**。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "snapshotId",
+    "connectorId",
+    "connectorVersionId",
+    "mcpServerId",
+    "mcpProtocolVersion",
+    "adapterVersion",
+    "tools",
+    "capabilityHash",
+    "discoveredAt",
+    "discoveryStatus"
+  ],
+  "properties": {
+    "snapshotId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "快照唯一标识。每次能力变化产生新快照，不原地更新。"
+    },
+    "connectorId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "connectorVersionId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "Connector 版本。映射必须固定 ConnectorVersion（§8.5）。"
+    },
+    "mcpServerId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "MCP Server 标识。"
+    },
+    "mcpProtocolVersion": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "description": "MCP 协议版本。",
+      "examples": ["2025-06-18"]
+    },
+    "adapterVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "transport": {
+      "type": "string",
+      "enum": ["STDIO", "STREAMABLE_HTTP"],
+      "description": "接入模式（§8.2）。\n\n- `STDIO`：受控子进程，须禁止模型提供启动命令与执行参数（§10.2）\n- `STREAMABLE_HTTP`：须继承 CONTRACT-005 网络出口控制（§10.3）"
+    },
+    "tools": {
+      "type": "array",
+      "minItems": 0,
+      "description": "发现的远端 Tool 列表。\n\n⚠️ 这些只是**候选**，未经审核前不得被 Agent 使用。",
+      "items": {
+        "$ref": "#/$defs/McpToolDescriptor"
+      }
+    },
+    "capabilityHash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "整个快照的能力 Hash（按 RFC 8785 规范化后计算，见 DEC-API-002 §2.2）。\n用于判断远端能力是否发生变化。"
+    },
+    "discoveredAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "discoveryStatus": {
+      "type": "string",
+      "enum": ["SUCCESS", "PARTIAL", "FAILED"],
+      "description": "发现结果（§9.2）。\n\n- `PARTIAL`：部分 Tool 的 Schema 无法解析，须标记而非丢弃\n- `FAILED`：整体失败，不得用空列表冒充「无能力」"
+    },
+    "discoveryError": {
+      "oneOf": [
+        { "type": "string", "minLength": 1, "maxLength": 512 },
+        { "type": "null" }
+      ],
+      "description": "发现失败或部分失败的原因。"
+    }
+  },
+  "$defs": {
+    "McpToolDescriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["remoteToolName", "inputSchemaHash", "schemaStatus"],
+      "description": "远端 Tool 描述。\n\n⚠️ `remoteToolName` **不是**平台 Tool 身份标识（§9.4）。",
+      "properties": {
+        "remoteToolName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "MCP Server 侧的 Tool 名称。仅作 Adapter 映射字段。",
+          "examples": ["get_customer"]
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "远端提供的描述。属**不可信外部数据**，须经内容安全检查（§10.4）。"
+        },
+        "inputSchemaHash": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$",
+          "description": "Input Schema 的 Hash。Schema 变化须重新校验（§9.3）。"
+        },
+        "outputSchemaHash": {
+          "oneOf": [
+            { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+            { "type": "null" }
+          ]
+        },
+        "schemaStatus": {
+          "type": "string",
+          "enum": ["VALID", "UNPARSEABLE", "TOO_LARGE", "MISSING"],
+          "description": "Schema 解析状态。\n\n⚠️ 非 `VALID` 的 Tool **不得**进入平台 Tool 发布流程，\n须由管理员处理——不得静默跳过。"
+        },
+        "platformToolId": {
+          "oneOf": [
+            { "type": "string", "pattern": "^[1-9][0-9]*$", "maxLength": 20 },
+            { "type": "null" }
+          ],
+          "description": "映射到的平台 Tool ID。为 null 表示尚未通过审核（§8.4）。"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "snapshotId": "12001",
+      "connectorId": "11001",
+      "connectorVersionId": "11101",
+      "mcpServerId": "13001",
+      "mcpProtocolVersion": "2025-06-18",
+      "adapterVersion": "1.0.0",
+      "transport": "STREAMABLE_HTTP",
+      "tools": [
+        {
+          "remoteToolName": "get_customer",
+          "description": "Query customer by id",
+          "inputSchemaHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "outputSchemaHash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "schemaStatus": "VALID",
+          "platformToolId": "90001"
+        }
+      ],
+      "capabilityHash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "discoveredAt": "2026-12-15T08:00:00.000Z",
+      "discoveryStatus": "SUCCESS",
+      "discoveryError": null
+    }
+  ]
+}

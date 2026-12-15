@@ -1,0 +1,286 @@
+# 状态投影映射 —— 唯一真源
+#
+# 真源设计：docs/07-接口与事件契约/CONTRACT-008-Run-Task-Execution与状态投影契约.md §7
+# 裁定：docs/00-项目治理/DEC-API-003-状态枚举与投影映射裁定.md
+#
+# ⚠️ 本文件是 Execution → Task → Run 状态映射的唯一真源。
+#    文档 §7.5 只引用，不得重复定义。
+#    Java 投影逻辑、测试断言、前端状态机均应消费本文件。
+#
+# ⚠️ 三层状态不得混用（DEC-API-003 §2.3）：
+#    - Execution 用 SUCCESS（执行器事实）
+#    - Run/Task  用 SUCCEEDED（Java 业务结论）
+#    二者**故意不同名**，跨层比较必须走本映射表，不得用 == 直比。
+
+version: "1.0"
+lastModified: "2026-12-15"
+
+# ============================================================================
+# 执行层状态（真源：database/ai_engine_db/ddl/01_engine_core.sql
+#                  ck_engine_execution_status）
+# ============================================================================
+executionStatus:
+  source: "ai_engine_db.engine_execution.execution_status"
+  owner: python-ai-engine
+  values:
+    ACCEPTED:
+      description: "执行请求已被接受（消息已消费）"
+      terminal: false
+    QUEUED:
+      description: "等待调度"
+      terminal: false
+    RUNNING:
+      description: "执行中"
+      terminal: false
+    WAITING:
+      description: "等待外部条件（回调/核验/审批之外）"
+      terminal: false
+    WAITING_APPROVAL:
+      description: "等待人工审批"
+      terminal: false
+    CANCEL_REQUESTED:
+      description: "已记录取消意图，尚未确认停止"
+      terminal: false
+      # ⚠️ 这是控制意图，不是终态（CONTRACT-008 §7.6）
+    SUCCESS:
+      description: "执行器报告执行成功"
+      terminal: true
+    FAILED:
+      description: "执行器报告执行失败"
+      terminal: true
+    CANCELED:
+      description: "已确认停止"
+      terminal: true
+    UNKNOWN:
+      description: >-
+        无法确定执行结果（典型：外部调用超时，副作用可能已发生）。
+        ⚠️ 不得折叠为 FAILED —— 须走核验流程（DEC-API-003 §2.5）。
+      terminal: false
+      requiresReconciliation: true
+    TIMED_OUT:
+      description: "已确认超时"
+      terminal: true
+
+# ============================================================================
+# 业务投影层状态
+# ============================================================================
+runStatus:
+  source: "platform_db.ai_run.status"
+  owner: java-platform
+  description: "Java 根据业务规则与 Execution 事实计算（CONTRACT-008 §7.2）"
+  values:
+    ACCEPTED:
+      description: "Run 已被平台接受"
+      terminal: false
+    QUEUED:
+      description: "等待调度"
+      terminal: false
+    RUNNING:
+      description: "关联执行正在运行"
+      terminal: false
+    WAITING:
+      description: "等待审批、回调或核验"
+      terminal: false
+    SUCCEEDED:
+      description: "业务运行成功"
+      terminal: true
+    FAILED:
+      description: "业务运行失败"
+      terminal: true
+    CANCEL_REQUESTED:
+      description: "已请求取消，尚未确认"
+      terminal: false
+    CANCELED:
+      description: "执行已确认取消"
+      terminal: true
+    TIMED_OUT:
+      description: "业务运行超时"
+      terminal: true
+    REJECTED:
+      description: "创建或启动前被拒绝"
+      terminal: true
+
+taskStatus:
+  source: "platform_db.ai_task.status"
+  owner: java-platform
+  description: "Task 状态由 Java 维护，执行进度来源于 Python Execution 事件"
+  values:
+    CREATED:
+      description: "已创建"
+      terminal: false
+    QUEUED:
+      description: "排队中"
+      terminal: false
+    DISPATCHING:
+      description: "命令正在投递"
+      terminal: false
+    ACCEPTED:
+      description: "Python 已接受"
+      terminal: false
+    RUNNING:
+      description: "执行中"
+      terminal: false
+    WAITING:
+      description: "等待恢复条件"
+      terminal: false
+    CANCEL_REQUESTED:
+      description: "取消请求中"
+      terminal: false
+    SUCCEEDED:
+      description: "执行成功"
+      terminal: true
+    FAILED:
+      description: "执行失败"
+      terminal: true
+    CANCELED:
+      description: "已确认取消"
+      terminal: true
+    TIMED_OUT:
+      description: "已确认超时"
+      terminal: true
+    REJECTED:
+      description: "任务被拒绝"
+      terminal: true
+
+# ============================================================================
+# 映射表（唯一真源）
+# ============================================================================
+#
+# 单个主要 Execution 的基础映射（CONTRACT-008 §7.5）。
+# ⚠️ 一个 Task 有多个 Execution 时须用 aggregateRules，不得直接套用本表。
+projectionMapping:
+  - execution: ACCEPTED
+    task: ACCEPTED
+    run: ACCEPTED
+    note: "执行已接受但未开始"
+
+  - execution: QUEUED
+    task: QUEUED
+    run: QUEUED
+    note: "排队中"
+
+  - execution: RUNNING
+    task: RUNNING
+    run: RUNNING
+
+  - execution: WAITING
+    task: WAITING
+    run: WAITING
+
+  - execution: WAITING_APPROVAL
+    task: WAITING
+    run: WAITING
+    note: "审批等待折叠为 WAITING；具体等待原因由 waitingReason 字段表达"
+
+  - execution: CANCEL_REQUESTED
+    task: CANCEL_REQUESTED
+    run: CANCEL_REQUESTED
+    note: "仅表取消意图，不得投影为 CANCELED（§7.6）"
+
+  - execution: SUCCESS
+    task: SUCCEEDED
+    run: SUCCEEDED
+    note: "⚠️ 执行层 SUCCESS → 投影层 SUCCEEDED，非同名"
+
+  - execution: FAILED
+    task: FAILED
+    run: FAILED
+
+  - execution: CANCELED
+    task: CANCELED
+    run: CANCELED
+
+  - execution: UNKNOWN
+    task: WAITING
+    run: WAITING
+    note: >-
+      ⚠️ 不得映射为 FAILED。UNKNOWN 表示结果不确定（外部副作用可能已发生），
+      须进入核验流程。折叠为 FAILED 会掩盖真实副作用（DEC-API-003 §2.5）。
+    requiresReconciliation: true
+
+  - execution: TIMED_OUT
+    task: TIMED_OUT
+    run: TIMED_OUT
+
+# ============================================================================
+# 多 Execution 聚合规则
+# ============================================================================
+aggregateRules:
+  description: >-
+    一个 Task 可能有多个 Execution（重试、恢复、多阶段）。
+    此时不得直接套用单 Execution 映射，须按以下优先级聚合。
+
+  # 优先级从高到低：先匹配者生效
+  precedence:
+    - condition: "任一 Execution 为 UNKNOWN"
+      task: WAITING
+      run: WAITING
+      reason: "存在未核验的副作用，不得宣告终态"
+
+    - condition: "任一 Execution 为 CANCEL_REQUESTED"
+      task: CANCEL_REQUESTED
+      run: CANCEL_REQUESTED
+      reason: "取消意图优先于其他非终态"
+
+    - condition: "任一 Execution 为 RUNNING 或 WAITING_APPROVAL"
+      task: RUNNING
+      run: RUNNING
+      reason: "仍有活跃执行"
+
+    - condition: "全部 Execution 为成功类（SUCCESS）"
+      task: SUCCEEDED
+      run: SUCCEEDED
+      reason: "所有执行均成功"
+
+    - condition: "任一 Execution 为 FAILED 且无活跃执行"
+      task: FAILED
+      run: FAILED
+      reason: "存在失败且无恢复可能"
+
+    - condition: "全部 Execution 为 CANCELED"
+      task: CANCELED
+      run: CANCELED
+
+    - condition: "全部 Execution 为 TIMED_OUT"
+      task: TIMED_OUT
+      run: TIMED_OUT
+
+# ============================================================================
+# 禁止的映射（校验脚本会检查）
+# ============================================================================
+forbidden:
+  - from: UNKNOWN
+    to: FAILED
+    reason: "掩盖外部副作用，违反 CONTRACT-005 §13.4 与 DEC-API-003 §2.5"
+
+  - from: CANCEL_REQUESTED
+    to: CANCELED
+    reason: "取消意图不等于已确认取消（CONTRACT-008 §7.6）"
+
+  - from: SUCCESS
+    to: SUCCESS
+    reason: >-
+      投影层不得出现 SUCCESS。执行层 SUCCESS 必须映射为投影层 SUCCEEDED，
+      否则开发者会直接把 Execution 状态拷进 Run.status，绕过 Java 业务判断（§4.4）
+
+  - from: TIMEOUT
+    to: "*"
+    reason: "TIMEOUT 非合法值，统一为 TIMED_OUT（DEC-API-003 §2.2）"
+
+# ============================================================================
+# 拒绝与失败的区分（CONTRACT-008 §7.7）
+# ============================================================================
+rejectedVsFailed:
+  REJECTED:
+    meaning: "在实际执行前被拒绝"
+    examples:
+      - "无权执行"
+      - "资源不存在"
+      - "Manifest 非法"
+      - "版本不匹配"
+      - "输入 Schema 不通过"
+    note: "错误分类须统一，避免同一错误在不同服务分别标记为 REJECTED 和 FAILED"
+
+  FAILED:
+    meaning: "已开始执行或被执行器接受后发生不可恢复错误"
+    note: "REJECTED 与 FAILED 的边界是「执行是否已开始」"

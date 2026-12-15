@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/state/run-state.schema.json",
+  "title": "RunState",
+  "description": "Run 业务运行状态（Java 投影层）。真源：`CONTRACT-008` §7.2；映射：`contracts/state/state-projection.yaml`；裁定：`DEC-API-003` §2.3。\n\n## ⚠️ 这是业务结论，不是执行事实\n\nRun 状态由 **Java 根据业务规则与 Python Execution 事实计算**（§7.2）。\n\n| 层 | 成功值 | 权威主体 |\n|---|---|---|\n| 执行层 | `SUCCESS` | Python |\n| **投影层（本文件）** | **`SUCCEEDED`** | **Java** |\n\n命名故意不同，以防开发者直接把 Execution 状态拷进 `Run.status` 而绕过业务判断。\n\n## ⚠️ Java 不得抢跑\n\n§4.4：Java **不得**凭自己的定时器或页面操作将 Python 尚未确认的 Execution\n标记为 `SUCCEEDED`、`FAILED` 或 `CANCELED`。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["runId", "tenantId", "userId", "runType", "status", "rowVersion"],
+  "properties": {
+    "runId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "tenantId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "userId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "runType": {
+      "type": "string",
+      "enum": ["AGENT", "WORKFLOW", "RAG", "EVALUATION", "OTHER"],
+      "description": "Run 类型。必须使用平台注册表管理，**不允许客户端传入未注册类型**。"
+    },
+    "applicationId": {
+      "oneOf": [
+        { "type": "string", "pattern": "^[1-9][0-9]*$", "maxLength": 20 },
+        { "type": "null" }
+      ]
+    },
+    "resourceId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "关联的 Agent 或 Workflow 标识。"
+    },
+    "resourceVersionId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "固定的资源版本。**不得为浮动标识**。"
+    },
+    "taskId": {
+      "oneOf": [
+        { "type": "string", "pattern": "^[1-9][0-9]*$", "maxLength": 20 },
+        { "type": "null" }
+      ]
+    },
+    "manifestId": {
+      "oneOf": [
+        { "type": "string", "pattern": "^[1-9][0-9]*$", "maxLength": 20 },
+        { "type": "null" }
+      ]
+    },
+    "manifestHash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "inputRef": {
+      "oneOf": [
+        { "type": "string", "minLength": 1, "maxLength": 512 },
+        { "type": "null" }
+      ],
+      "description": "输入数据引用。敏感数据应使用受控存储引用，不得内联明文。"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "ACCEPTED",
+        "QUEUED",
+        "RUNNING",
+        "WAITING",
+        "SUCCEEDED",
+        "FAILED",
+        "CANCEL_REQUESTED",
+        "CANCELED",
+        "TIMED_OUT",
+        "REJECTED"
+      ],
+      "description": "Run 业务状态（投影层，10 态）。\n\n⚠️ **不包含 `SUCCESS`** —— 那是执行层值。若出现说明投影逻辑写错了。\n⚠️ `CANCEL_REQUESTED` 是控制意图，非终态。\n⚠️ `REJECTED`（执行前拒绝）与 `FAILED`（执行后失败）必须区分（§7.7）。"
+    },
+    "waitingReason": {
+      "type": "string",
+      "enum": ["APPROVAL", "CALLBACK", "RECONCILIATION", "RESOURCE", "OTHER"],
+      "description": "等待原因。`status=WAITING` 时用于区分具体类型。"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "startedAt": {
+      "oneOf": [
+        { "type": "string", "format": "date-time" },
+        { "type": "null" }
+      ]
+    },
+    "finishedAt": {
+      "oneOf": [
+        { "type": "string", "format": "date-time" },
+        { "type": "null" }
+      ]
+    },
+    "resultRef": {
+      "oneOf": [
+        { "type": "string", "minLength": 1, "maxLength": 512 },
+        { "type": "null" }
+      ]
+    },
+    "errorCode": {
+      "oneOf": [
+        { "type": "string", "minLength": 1, "maxLength": 128 },
+        { "type": "null" }
+      ]
+    },
+    "rowVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Java 业务记录版本（乐观锁）。"
+    }
+  },
+  "allOf": [
+    {
+      "description": "DEC-API-003 §2.3：投影层不得出现 SUCCESS（执行层值）。enum 已排除，此处再明确语义。",
+      "not": {
+        "properties": { "status": { "const": "SUCCESS" } },
+        "required": ["status"]
+      }
+    },
+    {
+      "description": "§7.6：CANCEL_REQUESTED 不得带 finishedAt。",
+      "if": {
+        "properties": { "status": { "const": "CANCEL_REQUESTED" } },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": { "finishedAt": { "type": "null" } }
+      }
+    }
+  ],
+  "examples": [
+    {
+      "runId": "20001",
+      "tenantId": "10001",
+      "userId": "30001",
+      "runType": "AGENT",
+      "applicationId": "1001",
+      "resourceId": "50001",
+      "resourceVersionId": "51001",
+      "taskId": "60001",
+      "manifestId": "40001",
+      "manifestHash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "inputRef": "obj://inputs/run-20001.json",
+      "status": "SUCCEEDED",
+      "createdAt": "2026-12-15T08:00:00.000Z",
+      "startedAt": "2026-12-15T08:00:02.000Z",
+      "finishedAt": "2026-12-15T08:05:00.000Z",
+      "resultRef": "obj://results/run-20001.json",
+      "errorCode": null,
+      "rowVersion": 3
+    }
+  ]
+}

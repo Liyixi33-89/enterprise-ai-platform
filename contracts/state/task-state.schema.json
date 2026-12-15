@@ -1,0 +1,191 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/state/task-state.schema.json",
+  "title": "TaskState",
+  "description": "Task 业务任务状态（Java 投影层）。真源：`CONTRACT-008` §7.3；映射：`contracts/state/state-projection.yaml`；裁定：`DEC-API-003` §2.3。\n\n## ⚠️ Task 不负责执行\n\nTask 是 Java 用于**调度与生命周期管理**的对象（§4.1）：任务列表、查询、控制、优先级、排队、用户可见状态、管理统计。\n\n**Task 不负责执行 Agent / Workflow / Tool 节点。**\n\n## ⚠️ Java 不得凭定时器抢跑\n\n§4.4：Java 不得凭自己的定时器或页面操作，将 Python 尚未确认的 Execution\n标记为 `SUCCEEDED`、`FAILED` 或 `CANCELED`。\n\nTask 状态由 Java 维护，但**执行进度来源于 Python Execution 事件**。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["taskId", "tenantId", "taskType", "status", "priority", "rowVersion"],
+  "properties": {
+    "taskId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "tenantId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "taskType": {
+      "type": "string",
+      "enum": [
+        "AI_EXECUTION",
+        "DOCUMENT_PROCESSING",
+        "INDEX_BUILD",
+        "EVALUATION",
+        "MAINTENANCE"
+      ],
+      "description": "任务类型。必须与 PRD、DB、API 文档保持一致。"
+    },
+    "runId": {
+      "oneOf": [
+        { "type": "string", "pattern": "^[1-9][0-9]*$", "maxLength": 20 },
+        { "type": "null" }
+      ],
+      "description": "关联 Run。非 AI 任务（如 MAINTENANCE）可为空。"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "CREATED",
+        "QUEUED",
+        "DISPATCHING",
+        "ACCEPTED",
+        "RUNNING",
+        "WAITING",
+        "CANCEL_REQUESTED",
+        "SUCCEEDED",
+        "FAILED",
+        "CANCELED",
+        "TIMED_OUT",
+        "REJECTED"
+      ],
+      "description": "Task 状态（投影层，12 态）。\n\n⚠️ **不包含 `SUCCESS`** —— 那是执行层值。\n⚠️ `DISPATCHING` 是 Task 特有：命令正在投递（Outbox），Execution 尚无对应状态。\n⚠️ 比 Run 多 `CREATED` / `DISPATCHING`：Task 负责调度投递，Run 负责业务语义。"
+    },
+    "waitingReason": {
+      "type": "string",
+      "enum": ["APPROVAL", "CALLBACK", "RECONCILIATION", "RESOURCE", "OTHER"]
+    },
+    "priority": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "业务优先级。数值语义由调度策略定义。"
+    },
+    "queueName": {
+      "oneOf": [
+        { "type": "string", "minLength": 1, "maxLength": 128 },
+        { "type": "null" }
+      ],
+      "description": "逻辑队列名。物理队列映射由部署配置决定。"
+    },
+    "scheduledAt": {
+      "oneOf": [
+        { "type": "string", "format": "date-time" },
+        { "type": "null" }
+      ]
+    },
+    "dispatchedAt": {
+      "oneOf": [
+        { "type": "string", "format": "date-time" },
+        { "type": "null" }
+      ],
+      "description": "命令投递时间（Outbox Relay 投递到 Python 的时刻）。"
+    },
+    "startedAt": {
+      "oneOf": [
+        { "type": "string", "format": "date-time" },
+        { "type": "null" }
+      ]
+    },
+    "finishedAt": {
+      "oneOf": [
+        { "type": "string", "format": "date-time" },
+        { "type": "null" }
+      ]
+    },
+    "attemptSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "执行尝试摘要。**仅为摘要**，明细在 Python 的 engine_attempt 表。",
+      "properties": {
+        "totalAttempts": { "type": "integer", "minimum": 0 },
+        "successAttempts": { "type": "integer", "minimum": 0 },
+        "failedAttempts": { "type": "integer", "minimum": 0 },
+        "unknownAttempts": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "⚠️ UNKNOWN 尝试数。大于 0 时不得宣告 SUCCEEDED/FAILED 终态。"
+        },
+        "lastAttemptAt": {
+          "oneOf": [
+            { "type": "string", "format": "date-time" },
+            { "type": "null" }
+          ]
+        }
+      }
+    },
+    "errorCode": {
+      "oneOf": [
+        { "type": "string", "minLength": 1, "maxLength": 128 },
+        { "type": "null" }
+      ]
+    },
+    "cancelRequestedAt": {
+      "oneOf": [
+        { "type": "string", "format": "date-time" },
+        { "type": "null" }
+      ],
+      "description": "取消请求时间。有值不代表已取消——须等 Python 确认。"
+    },
+    "rowVersion": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "allOf": [
+    {
+      "description": "§7.6：CANCEL_REQUESTED 不得带 finishedAt（取消意图未确认）。",
+      "if": {
+        "properties": { "status": { "const": "CANCEL_REQUESTED" } },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": { "finishedAt": { "type": "null" } }
+      }
+    },
+    {
+      "description": "存在 UNKNOWN 尝试时不得宣告成功或失败终态（DEC-API-003 §2.5）。",
+      "if": {
+        "properties": {
+          "attemptSummary": {
+            "properties": { "unknownAttempts": { "minimum": 1 } },
+            "required": ["unknownAttempts"]
+          }
+        },
+        "required": ["attemptSummary"]
+      },
+      "then": {
+        "properties": {
+          "status": { "enum": ["WAITING", "RUNNING"] }
+        }
+      }
+    }
+  ],
+  "examples": [
+    {
+      "taskId": "60001",
+      "tenantId": "10001",
+      "taskType": "AI_EXECUTION",
+      "runId": "20001",
+      "status": "SUCCEEDED",
+      "priority": 50,
+      "queueName": "ai-exec-default",
+      "scheduledAt": "2026-12-15T08:00:00.000Z",
+      "dispatchedAt": "2026-12-15T08:00:01.000Z",
+      "startedAt": "2026-12-15T08:00:02.000Z",
+      "finishedAt": "2026-12-15T08:05:00.000Z",
+      "attemptSummary": {
+        "totalAttempts": 1,
+        "successAttempts": 1,
+        "failedAttempts": 0,
+        "unknownAttempts": 0,
+        "lastAttemptAt": "2026-12-15T08:05:00.000Z"
+      },
+      "errorCode": null,
+      "cancelRequestedAt": null,
+      "rowVersion": 5
+    }
+  ]
+}

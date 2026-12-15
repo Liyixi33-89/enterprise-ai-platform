@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/state/execution-state.schema.json",
+  "title": "ExecutionState",
+  "description": "Execution 执行状态。真源：`database/ai_engine_db/ddl/01_engine_core.sql` 的 `ck_engine_execution_status`；映射：`contracts/state/state-projection.yaml`；裁定：`DEC-API-003` §2.1。\n\n## ⚠️ 执行层 ≠ 业务投影层\n\n本 Schema 描述**执行器事实**（Python 上报）。业务结论见 `run-state.schema.json` / `task-state.schema.json`。\n\n| 层 | 成功值 | 权威主体 |\n|---|---|---|\n| 执行层（本文件） | `SUCCESS` | Python AI Engine |\n| 投影层 | `SUCCEEDED` | Java Platform |\n\n二者**故意不同名**，跨层比较必须走映射表，不得用 `==` 直比（`DEC-API-003` §2.3）。\n\n## ⚠️ UNKNOWN 不可折叠为 FAILED\n\n`UNKNOWN` 表示结果不确定（典型：外部调用超时，副作用可能已发生）。\n未经核验不得认定失败——否则会掩盖真实副作用（`CONTRACT-005` §13.4）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["executionId", "runId", "tenantId", "status"],
+  "properties": {
+    "executionId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "runId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "tenantId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "ACCEPTED",
+        "QUEUED",
+        "RUNNING",
+        "WAITING",
+        "WAITING_APPROVAL",
+        "CANCEL_REQUESTED",
+        "SUCCESS",
+        "FAILED",
+        "CANCELED",
+        "UNKNOWN",
+        "TIMED_OUT"
+      ],
+      "description": "执行状态（11 态，与 DDL 完全一致）。\n\n- `ACCEPTED`：消息已消费，执行未开始\n- `QUEUED`：等待调度\n- `RUNNING`：执行中\n- `WAITING`：等待外部条件\n- `WAITING_APPROVAL`：等待人工审批\n- `CANCEL_REQUESTED`：**控制意图**，非终态\n- `SUCCESS`：执行器报告成功\n- `FAILED`：执行器报告失败\n- `CANCELED`：已确认停止\n- `UNKNOWN`：结果不确定，须核验\n- `TIMED_OUT`：已确认超时"
+    },
+    "waitingReason": {
+      "type": "string",
+      "enum": ["APPROVAL", "CALLBACK", "RECONCILIATION", "RESOURCE", "OTHER"],
+      "description": "等待原因。当 `status` 为 `WAITING` / `WAITING_APPROVAL` / `UNKNOWN` 时用于区分具体等待类型。\n\n⚠️ 投影层会将这些折叠为 `WAITING`，故须保留原因以免丢失信息。"
+    },
+    "reconciliationRequired": {
+      "type": "boolean",
+      "description": "是否需要核验。\n\n⚠️ `status=UNKNOWN` 时**必须为 true**（Schema 已用 if/then 约束）。"
+    },
+    "fencingToken": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "租约围栏令牌（`engine_execution.fencing_token`）。用于防止过期 Worker 写入状态。"
+    },
+    "lastEventSequence": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "最后事件序号（`engine_execution.last_event_sequence`）。用于事件流续传与乱序检测。"
+    },
+    "manifestHash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "绑定的 Manifest Hash。须与 Delegation 中的值一致。"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$"
+    },
+    "startedAt": {
+      "oneOf": [
+        { "type": "string", "format": "date-time" },
+        { "type": "null" }
+      ]
+    },
+    "finishedAt": {
+      "oneOf": [
+        { "type": "string", "format": "date-time" },
+        { "type": "null" }
+      ],
+      "description": "结束时间。`status` 为终态时应非空。"
+    },
+    "errorCode": {
+      "oneOf": [
+        { "type": "string", "minLength": 1, "maxLength": 128 },
+        { "type": "null" }
+      ],
+      "description": "错误码（应来自 `contracts/errors/error-catalog.yaml`）。"
+    }
+  },
+  "allOf": [
+    {
+      "description": "DEC-API-003 §2.5：UNKNOWN 必须标记需核验。",
+      "if": {
+        "properties": { "status": { "const": "UNKNOWN" } },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": { "reconciliationRequired": { "const": true } },
+        "required": ["reconciliationRequired"]
+      }
+    },
+    {
+      "description": "CONTRACT-008 §7.6：CANCEL_REQUESTED 是控制意图，不是终态，不得带 finishedAt。",
+      "if": {
+        "properties": { "status": { "const": "CANCEL_REQUESTED" } },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": { "finishedAt": { "type": "null" } }
+      }
+    }
+  ],
+  "examples": [
+    {
+      "executionId": "20001",
+      "runId": "20001",
+      "tenantId": "10001",
+      "status": "RUNNING",
+      "fencingToken": 3,
+      "lastEventSequence": 42,
+      "manifestHash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "createdAt": "2026-12-15T08:00:00.000Z",
+      "startedAt": "2026-12-15T08:00:02.000Z",
+      "finishedAt": null,
+      "errorCode": null
+    },
+    {
+      "executionId": "20002",
+      "runId": "20002",
+      "tenantId": "10001",
+      "status": "UNKNOWN",
+      "waitingReason": "RECONCILIATION",
+      "reconciliationRequired": true,
+      "manifestHash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "createdAt": "2026-12-15T08:00:00.000Z",
+      "startedAt": "2026-12-15T08:00:02.000Z",
+      "finishedAt": null,
+      "errorCode": null
+    }
+  ]
+}

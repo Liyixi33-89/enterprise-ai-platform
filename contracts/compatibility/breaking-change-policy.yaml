@@ -1,0 +1,188 @@
+# 破坏性变更规则 —— 唯一真源
+#
+# 真源设计：CONTRACT-001 §4.5「兼容性规则」
+#
+# ⚠️ 本文件的检测规则会被 scripts/contracts/validate_contracts.py 的 L4 校验消费。
+#    规则不是建议，是可执行的判定条件。
+
+version: "1.0"
+lastModified: "2026-12-15"
+
+# ============================================================================
+# 变更分类判定树
+# ============================================================================
+classification:
+  # 判定顺序：从高到低，先匹配先定级
+  rules:
+    - id: BC-001
+      name: "字段删除"
+      severity: BREAKING
+      condition: "旧版有、新版无的 required 或 optional 字段"
+      detection: "diff: properties[old] - properties[new]"
+      reason: "消费者依赖的字段消失，解析会失败或拿到 undefined"
+
+    - id: BC-002
+      name: "字段重命名"
+      severity: BREAKING
+      condition: "旧字段消失且新增同名语义字段"
+      detection: "diff: (removed ∩ added) 且 type 相同、描述高度相似"
+      reason: "本质是删除+新增，老消费者读到 undefined"
+      notes: |
+        ⚠️ 自动检测只能给出候选，须人工确认。
+        不能因为「看起来像重命名」就自动判为兼容。
+
+    - id: BC-003
+      name: "字段类型变更"
+      severity: BREAKING
+      condition: "同一字段的 type 不兼容"
+      detection: "diff: type[old] != type[new]"
+      reason: "string -> number 之类必然导致解析失败"
+      exceptions:
+        - "integer -> number（整数是 number 的子集）"
+        - "string 增加 enum 约束但原值集合被覆盖（属收紧，见 BC-005）"
+
+    - id: BC-004
+      name: "新增必填字段"
+      severity: BREAKING
+      condition: "required 集合增大"
+      detection: "diff: required[new] - required[old]"
+      reason: "老消费者不提供该字段，会被校验拒绝"
+
+    - id: BC-005
+      name: "约束收紧"
+      severity: BREAKING
+      condition: "校验更严格"
+      detection: |
+        以下任一成立：
+        - maxLength / maximum 减小
+        - minLength / minimum 增大
+        - pattern 变更（更严格）
+        - minItems 增大 / maxItems 减小
+        - enum 值减少
+        - additionalProperties: true -> false
+      reason: "原先合法的实例可能变得非法"
+
+    - id: BC-006
+      name: "枚举值删除"
+      severity: BREAKING
+      condition: "enum 中的值消失"
+      detection: "diff: enum[old] - enum[new]"
+      reason: "老数据或老请求带该值时校验失败"
+      notes: |
+        ⚠️ 添加枚举值是兼容的（BC-101），删除是破坏性的。
+        这个不对称性必须记住。
+
+    - id: BC-007
+      name: "字段语义变更"
+      severity: BREAKING
+      condition: "字段名与类型不变但含义改变"
+      detection: "人工标记"
+      reason: "类型校验会通过，但业务逻辑出错——最难发现的一类"
+      notes: |
+        ⚠️ 无法自动检测，必须靠变更说明显式登记。
+        典型例子：argsHash 从「原始参数 Hash」改为「RFC8785 规范化后 Hash」。
+        值全变但结构没变，会导致审批票据全部失配。
+        参见 version-policy.yaml 的 semanticChange 段。
+
+    - id: BC-008
+      name: "路径/方法变更"
+      severity: BREAKING
+      condition: "HTTP path 或 method 变化"
+      detection: "diff: paths 键集合、methods"
+      scope: "openapi"
+
+    - id: BC-009
+      name: "错误码语义变更"
+      severity: BREAKING
+      condition: "错误码的 httpStatus 或 retryable 改变"
+      detection: "diff: error-catalog 的 httpStatus / retryable"
+      reason: |
+        retryable 改变会直接改变客户端重试行为：
+        从 false 改 true 可能导致重复副作用。
+      notes: |
+        ⚠️ retryable 不得由 httpStatus 推导（error-catalog.yaml 文件头已明确）。
+
+    # ---------------- 兼容变更 ----------------
+    - id: BC-101
+      name: "新增可选字段"
+      severity: COMPATIBLE
+      condition: "properties 增大，required 不变"
+      detection: "diff: properties[new] - properties[old] 且不在 required"
+
+    - id: BC-102
+      name: "新增枚举值"
+      severity: COMPATIBLE
+      condition: "enum 值增加"
+      detection: "diff: enum[new] - enum[old]"
+      precondition: "消费者必须用 default 分支处理未知值"
+      notes: |
+        ⚠️ 这条兼容性**依赖消费者正确实现**（容错未知值）。
+        L4 校验只能检查 Schema 层面，无法验证消费者的容错实现。
+        须由 contract-consumers.yaml 登记消费者的容错能力。
+
+    - id: BC-103
+      name: "放宽约束"
+      severity: COMPATIBLE
+      condition: "校验变宽松"
+      detection: |
+        - maxLength / maximum 增大
+        - minLength / minimum 减小
+        - minItems 减小 / maxItems 增大
+        - enum 值增加
+        - required 减小
+        - additionalProperties: false -> true
+
+    - id: BC-104
+      name: "新增端点"
+      severity: COMPATIBLE
+      condition: "paths 新增键"
+      detection: "diff: paths[new] - paths[old]"
+      scope: "openapi"
+
+    - id: BC-105
+      name: "描述/示例变更"
+      severity: COMPATIBLE
+      condition: "description / title / examples 变化"
+      detection: "diff: 仅文档性字段"
+      notes: "纯文档变更，不影响运行时行为"
+
+# ============================================================================
+# 审批与发布流程
+# ============================================================================
+approvalProcess:
+  COMPATIBLE:
+    approvers: ["owner"]
+    requiresConsumerNotice: false
+    requiresMigrationPlan: false
+    requiresRollbackPlan: false
+
+  BREAKING:
+    approvers: ["owner", "consumer-owner"]
+    requiresConsumerNotice: true
+    requiresMigrationPlan: true
+    requiresRollbackPlan: true
+    requiresDualRun: true
+    notes: |
+      ⚠️ 破坏性变更必须：
+      1. 旧版本保持 ACTIVE 直到迁移窗口结束（见 deprecation-policy.yaml）
+      2. 新旧版本并行运行（dual-run）验证
+      3. 所有登记消费者确认完成迁移
+
+# ============================================================================
+# 明确不做的事
+# ============================================================================
+notDoing:
+  noFieldReuse:
+    rule: "不为兼容性做字段复用"
+    description: |
+      不复用已删除字段的名字来承载新含义。
+      例：删除 argsHash 后，不用 argsHash 承载别的东西。
+      复用会让「版本兼容」变成「语义陷阱」。
+      应新增字段名。
+
+  noOptionalSemanticChange:
+    rule: "不允许无版本的可选字段语义变更"
+    description: |
+      「加个可选字段而已」是常见的破坏性变更伪装。
+      若该可选字段影响业务判断（如审批是否必需），
+      即使技术上可选，业务上是破坏性的，须走 breaking 流程。

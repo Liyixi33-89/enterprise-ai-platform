@@ -1,0 +1,122 @@
+# 消费方登记 —— 唯一真源
+#
+# 真源设计：CONTRACT-001 §4.5「消费方升级顺序」
+#
+# ⚠️ 这份登记是「能否安全废弃」的唯一依据。
+#    未登记不代表无使用——可能是登记缺失。见 deprecation-policy.yaml DP-H2。
+
+version: "1.0"
+lastModified: "2026-12-15"
+
+# ============================================================================
+# 登记格式说明
+# ============================================================================
+# 每个消费者须声明：
+#   - id / name / kind（进程类型）
+#   - consumes: 消费的契约清单
+#   - tolerance: 容错能力（决定 BC-102 新增枚举值是否真兼容）
+#   - upgradeOrder: 相对其他消费者的升级顺序
+
+toleranceLevels:
+  STRICT:
+    description: "严格校验，遇到未知字段/枚举值即报错"
+    implication: |
+      ⚠️ 该消费者**不能**享受 BC-101（新增字段）/ BC-102（新增枚举值）的兼容性。
+      对它而言，任何新增都是破坏性的。
+    risk: HIGH
+
+  LENIENT:
+    description: "容忍未知字段与未知枚举值（使用 default 分支）"
+    implication: "满足 BC-101 / BC-102 的兼容前提"
+    risk: LOW
+
+  UNKNOWN:
+    description: "容错能力未确认"
+    implication: |
+      ⚠️ 视为 STRICT 处理——保守假设它不容错。
+      须尽快确认并更新登记。
+
+# ============================================================================
+# 消费者登记
+# ============================================================================
+consumers:
+  - id: web-console
+    name: "Web 管理控制台"
+    kind: "frontend"
+    path: "frontend/"
+    tolerance: UNKNOWN
+    # ⚠️ 前端 TS 代码目前未对未知枚举值做统一容错，保守标为 UNKNOWN
+    consumes:
+      - contract: "contracts/openapi/*.yaml"
+        dimensions: ["http-api"]
+        currentVersion: "v1"
+      - contract: "contracts/errors/error-catalog.yaml"
+        note: "通过 error.code 分支处理"
+      - contract: "contracts/security/manifest.schema.json"
+        note: "预览校验结果"
+    upgradeOrder: 1
+    notes: |
+      ⚠️ 因 tolerance=UNKNOWN，任何契约变更都须先确认前端容错实现。
+      尤其状态枚举：DEC-API-003 已把 Execution 扩到 11 态，
+      若前端直接消费 Execution 状态，须补 default 分支。
+
+  - id: python-ai-engine
+    name: "Python AI Engine"
+    kind: "backend"
+    path: "python-ai/"
+    tolerance: LENIENT
+    consumes:
+      - contract: "contracts/security/delegation.schema.json"
+        note: "验证 Delegation"
+      - contract: "contracts/security/manifest.schema.json"
+        note: "验证 Manifest 并重算 Hash"
+      - contract: "contracts/security/tool-policy.schema.json"
+        note: "执行前策略检查"
+      - contract: "contracts/adapters/*.json"
+        note: "Adapter 执行与 MCP 能力发现"
+      - contract: "contracts/state/execution-state.schema.json"
+        note: "上报执行状态"
+    upgradeOrder: 2
+    notes: |
+      ⚠️ 本消费者是**状态枚举的生产者**（执行层）。
+      DEC-API-003 的 11 态即以它的 DDL 为真源——
+      它先具备，Java 与前端后跟进。
+
+  - id: java-platform
+    name: "Java Platform"
+    kind: "backend"
+    path: "（本仓库外，尚未建立）"
+    tolerance: LENIENT
+    consumes:
+      - contract: "contracts/state/state-projection.yaml"
+        note: "用于计算 Run/Task 投影"
+      - contract: "contracts/errors/error-catalog.yaml"
+        note: "签发错误响应"
+      - contract: "contracts/security/*.schema.json"
+        note: "签发 Delegation / Manifest / ApprovalTicket"
+    upgradeOrder: 3
+    notes: |
+      ⚠️ **该消费者当前不在本仓库内**。
+      登记在此是为了让「契约的签发方」在消费方清单中可见，
+      避免误以为「仓库里没有 = 没有消费者」。
+      实际实现落地后须补全 path 与 tolerance。
+
+# ============================================================================
+# 升级顺序原则
+# ============================================================================
+upgradeOrderPrinciple:
+  rule: "生产者先于消费者升级，或在兼容窗口内并行"
+  rationale: |
+    - 若先升消费者：它会收到生产者尚未发送的新格式 → 无影响（兼容）
+    - 若先升生产者：消费者可能收到不认识的格式 → 依赖容错能力
+  practicalOrder:
+    - "1. 生产者在兼容范围内先行（新增可选字段，不改变既有语义）"
+    - "2. 消费者跟进解析新字段"
+    - "3. 确认全部消费者就绪后，生产者方可执行破坏性变更"
+
+  violationExample: |
+    ⚠️ 反面案例（本仓库曾出现）：
+    CONTRACT-005/006 用 argumentsHash，CONTRACT-010 用 argsHash。
+    这是**同一字段两个名字**，而非版本演进——
+    属于契约内部不一致，不是兼容性问题，须直接裁定统一（DEC-API-002）。
+    这类问题不应进入废弃流程，应作为缺陷修正。

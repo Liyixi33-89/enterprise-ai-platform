@@ -1,0 +1,228 @@
+# 正向 Fixture 用例
+#
+# 真源设计：CONTRACT-001 §4.5「测试 Fixture」
+#
+# ⚠️ 每个用例必须通过其目标 Schema。
+#    由 scripts/contracts/validate_contracts.py 的 L4 校验消费。
+
+version: "1.0"
+lastModified: "2026-12-15"
+
+cases:
+  # ---------------- 安全契约 ----------------
+  - id: PF-SEC-001
+    description: "合法 Delegation（最小权限）"
+    schema: "contracts/security/delegation.schema.json"
+    valid: true
+    instance:
+      iss: "https://platform.internal"
+      aud: "python-ai-engine"
+      sub: "100002"
+      tenantId: "100001"
+      userId: "100002"
+      runId: "100004"
+      manifestHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      allowedActions: ["agent.execute", "rag.retrieve"]
+      resourceScopes:
+        - resourceType: "knowledge_base"
+          resourceId: "300001"
+          actions: ["rag.retrieve"]
+      authEpoch: 12
+      iat: 1797321600
+      exp: 1797321900
+      jti: "delegation-pf-001"
+
+  - id: PF-SEC-002
+    description: "合法 Manifest（单一模型，无 Workflow）"
+    schema: "contracts/security/manifest.schema.json"
+    valid: true
+    instance:
+      manifestSchemaVersion: "1.0"
+      manifestId: "40001"
+      manifestVersion: 1
+      createdAt: "2026-12-15T08:00:00.000Z"
+      identity:
+        tenantId: "10001"
+        runId: "20001"
+        userId: "30001"
+        conversationId: null
+        agentId: "50001"
+      agent:
+        agentId: "50001"
+        agentVersionId: "51001"
+        version: "1.0.0"
+        contentHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        configSchemaVersion: "1.0"
+      prompts: []
+      models:
+        - modelConfigId: "80001"
+          modelConfigVersionId: "81001"
+          providerConfigId: "82001"
+          providerConfigVersionId: "83001"
+          logicalModelCode: "default-chat"
+          providerCode: "provider-a"
+          modelCode: "model-x"
+          contentHash: "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      tools: []
+      knowledge: []
+      execution:
+        timeoutSeconds: 1800
+        maxSteps: 100
+        maxRetries: 3
+        configSchemaVersion: "1.0"
+      configurationReferences:
+        - resourceType: "AGENT_VERSION"
+          resourceId: "50001"
+          versionId: "51001"
+          contentHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          schemaVersion: "1.0"
+      integrity:
+        canonicalization: "RFC8785"
+        canonicalizationVersion: "1"
+        hashAlgorithm: "SHA-256"
+        manifestHash: "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+
+  - id: PF-SEC-003
+    description: "合法 ApprovalTicket（R3 已批准）"
+    schema: "contracts/security/approval-ticket.schema.json"
+    valid: true
+    instance:
+      approvalId: "70001"
+      tenantId: "100001"
+      userId: "100002"
+      runId: "100004"
+      toolVersionId: "50002"
+      action: "tool.invoke"
+      argsHash: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      nonce: "nonce-7f3c9a2e4b1d"
+      expiry: "2026-12-15T09:30:00.000Z"
+      status: "APPROVED"
+
+  - id: PF-SEC-004
+    description: "合法 ToolPolicy（R2 + 网络白名单）"
+    schema: "contracts/security/tool-policy.schema.json"
+    valid: true
+    instance:
+      policyVersionId: "93001"
+      toolId: "90001"
+      toolVersionId: "91001"
+      toolType: "HTTP_API"
+      ownerTenantId: "10001"
+      riskLevel: "R2"
+      actionPolicies:
+        - action: "crm.customer.read"
+          actionCategory: "READ"
+          riskLevel: "R1"
+          approvalRequired: false
+      resourceScopeType: "EXACT"
+      resourceScopes:
+        - resourceType: "business_resource"
+          resourceIds: ["customer-001"]
+          operations: ["crm.customer.read"]
+      networkPolicy:
+        allowedSchemes: ["https"]
+        allowedHosts: ["api.example.com"]
+        allowedPorts: [443]
+        allowPrivateNetworks: false
+        allowRedirects: false
+        maxResponseBytes: 10485760
+        timeoutSeconds: 15
+      approvalRequired: false
+
+  # ---------------- 状态契约 ----------------
+  - id: PF-ST-001
+    description: "合法 ExecutionState（RUNNING 中间态）"
+    schema: "contracts/state/execution-state.schema.json"
+    valid: true
+    instance:
+      executionId: "20001"
+      runId: "20001"
+      tenantId: "10001"
+      status: "RUNNING"
+      manifestHash: "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      createdAt: "2026-12-15T08:00:00.000Z"
+      startedAt: "2026-12-15T08:00:02.000Z"
+      finishedAt: null
+      errorCode: null
+
+  - id: PF-ST-002
+    description: "合法 ExecutionState（UNKNOWN + 需核验）"
+    schema: "contracts/state/execution-state.schema.json"
+    valid: true
+    instance:
+      executionId: "20002"
+      runId: "20002"
+      tenantId: "10001"
+      status: "UNKNOWN"
+      waitingReason: "RECONCILIATION"
+      reconciliationRequired: true
+      manifestHash: "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      createdAt: "2026-12-15T08:00:00.000Z"
+      startedAt: "2026-12-15T08:00:02.000Z"
+      finishedAt: null
+      errorCode: null
+
+  - id: PF-ST-003
+    description: "合法 RunState（SUCCEEDED 终态）"
+    schema: "contracts/state/run-state.schema.json"
+    valid: true
+    instance:
+      runId: "20001"
+      tenantId: "10001"
+      userId: "30001"
+      runType: "AGENT"
+      resourceId: "50001"
+      resourceVersionId: "51001"
+      manifestId: "40001"
+      manifestHash: "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      status: "SUCCEEDED"
+      createdAt: "2026-12-15T08:00:00.000Z"
+      startedAt: "2026-12-15T08:00:02.000Z"
+      finishedAt: "2026-12-15T08:05:00.000Z"
+      errorCode: null
+      rowVersion: 3
+
+  - id: PF-ST-004
+    description: "合法 TaskState（DISPATCHING 投递中）"
+    schema: "contracts/state/task-state.schema.json"
+    valid: true
+    instance:
+      taskId: "60001"
+      tenantId: "10001"
+      taskType: "AI_EXECUTION"
+      runId: "20001"
+      status: "DISPATCHING"
+      priority: 50
+      queueName: "ai-exec-default"
+      rowVersion: 2
+
+  # ---------------- Adapter 契约 ----------------
+  - id: PF-AD-001
+    description: "合法 AdapterExecuteRequest（无审批）"
+    schema: "contracts/adapters/adapter-execute-request.schema.json"
+    valid: true
+    instance:
+      toolExecutionId: "14001"
+      runId: "20001"
+      tenantId: "10001"
+      toolId: "90001"
+      toolVersionId: "91001"
+      connectorId: "11001"
+      connectorVersionId: "11101"
+      action: "crm.customer.read"
+      arguments:
+        customerId: "customer-001"
+      argsHash: "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      deadlineAt: "2026-12-15T09:00:00.000Z"
+      idempotencyKey: "logical-op-run20001-step3"
+
+  # ---------------- 错误契约 ----------------
+  - id: PF-ER-001
+    description: "合法错误响应（401 UNAUTHORIZED）"
+    schema: "contracts/errors/error-response.schema.json"
+    valid: true
+    instance:
+      error:
+        code: "UNAUTHORIZED"
+        message: "缺少有效凭证"
+      traceId: "trace-abc-123"

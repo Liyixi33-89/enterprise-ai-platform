@@ -55,6 +55,26 @@ except ImportError:
     HAS_JSONSCHEMA = False
     warn("jsonschema 未安装，Schema 元结构校验降级为人工规则")
 
+# ⚠️ 依赖缺失不得静默通过。
+#    实测发现：用无依赖的解释器运行时，多项检查被跳过但结果仍是 PASS，
+#    这会让人误以为校验通过。必须显式失败。
+#
+#    若确实需要在无依赖环境跑「仅语法」模式，须显式传 --allow-degraded。
+_ALLOW_DEGRADED = "--allow-degraded" in sys.argv
+
+if not HAS_YAML or not HAS_JSONSCHEMA:
+    missing = []
+    if not HAS_YAML:
+        missing.append("PyYAML")
+    if not HAS_JSONSCHEMA:
+        missing.append("jsonschema")
+    msg = (f"校验依赖缺失: {', '.join(missing)} —— L3/L4 检查将无法执行")
+    if _ALLOW_DEGRADED:
+        warn(msg + "（因 --allow-degraded 而放行，结果不完整）")
+    else:
+        fail(msg + "。请在有依赖的环境中运行（如项目 venv），"
+                   "或显式传 --allow-degraded 仅做语法校验")
+
 
 # ---------------------------------------------------------------------------
 # L2: 语法校验
@@ -875,10 +895,18 @@ def check_tool_policy_semantics() -> None:
 def check_naming_consistency() -> None:
     """DEC-API-002 §2.1：全库禁止 argumentsHash（统一为 argsHash）。
 
-    同时校验 DEC-API-002 §2.2 的规范化标准已在 CONTRACT-010 落地。
+    例外：记录废弃关系的文件需保留该词用于说明。
+    判定方式不是按文件名豁免（那会变成后门），而是按**上下文**：
+    若该词只出现在 `replacedBy` / `status: RETIRED` / 裁定文档中，
+    视为合法引用；若出现在字段定义位置，则 FAIL。
     """
     scan_roots = [ROOT / "docs", CONTRACTS]
-    legacy_hits = []
+    offenders: list[str] = []
+    legal_refs: list[str] = []
+
+    # 允许「引用废弃项」的结构键——出现这些键的附近提及不算违规
+    LEGAL_MARKERS = ("replacedBy", "deprecatedSince", "legacyCode",
+                     "早期笔误", "已废弃", "废弃", "旧字段", "统一为")
 
     for base in scan_roots:
         if not base.is_dir():
@@ -886,19 +914,52 @@ def check_naming_consistency() -> None:
         for p in base.rglob("*"):
             if not p.is_file() or p.suffix not in (".md", ".json", ".yaml", ".yml"):
                 continue
-            # 裁定文档本身需保留该词用于说明废弃关系
             if p.name.startswith("DEC-API-002"):
-                continue
+                continue  # 裁定文档本身须引用以说明废弃
             try:
                 text = p.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 continue
-            if "argumentsHash" in text:
-                legacy_hits.append(p.relative_to(ROOT).as_posix())
+            if "argumentsHash" not in text:
+                continue
 
-    if legacy_hits:
+            rel = p.relative_to(ROOT).as_posix()
+            # 逐行判定：区分「当作字段名使用」与「说明某个名字已废弃」
+            #
+            # 违规形态：作为字段键或 JSON 键出现，例如
+            #     "argumentsHash": "sha256:..."
+            #     argumentsHash = ...
+            #
+            # 合规形态：作为被谈论的对象，例如
+            #     CONTRACT-005/006 用 argumentsHash，CONTRACT-010 用 argsHash
+            #     - contract: "argumentsHash"   (deprecations 段)
+            violation_lines: list[str] = []
+            for line in text.splitlines():
+                if "argumentsHash" not in line:
+                    continue
+                if any(m in line for m in LEGAL_MARKERS):
+                    continue
+                # YAML/JSON 键：引号包裹 + 紧跟冒号
+                if re.search(r'["\']?argumentsHash["\']?\s*:', line):
+                    violation_lines.append(line.strip())
+                    continue
+                # 赋值形态
+                if re.search(r'argumentsHash\s*=', line):
+                    violation_lines.append(line.strip())
+                    continue
+                # 其余视为文本引用，不判违规
+
+            if violation_lines:
+                offenders.append(f"{rel}（{violation_lines[0]}）")
+            else:
+                legal_refs.append(rel)
+
+    if offenders:
         fail(f"[L3/naming] DEC-API-002 §2.1 规定统一为 argsHash，"
-             f"但以下文件仍有 argumentsHash: {legacy_hits}")
+             f"但以下文件在字段位置使用了 argumentsHash: {offenders}")
+
+    if legal_refs:
+        stats["naming_legal_refs"] = len(legal_refs)
 
     # 校验 CONTRACT-010 已把规范化标准冻结为 RFC 8785
     c010 = ROOT / "docs" / "07-接口与事件契约" / (
@@ -921,9 +982,309 @@ def _validates(validator_cls, schema, instance) -> bool:
         return False
 
 
+# ---------------------------------------------------------------------------
+# L4: 兼容性校验（CONTRACT-001 §4.5）
+# ---------------------------------------------------------------------------
+COMPAT_DIR = CONTRACTS / "compatibility"
+
+REQUIRED_COMPAT = [
+    "version-policy.yaml",
+    "breaking-change-policy.yaml",
+    "deprecation-policy.yaml",
+    "contract-consumers.yaml",
+    "compatibility-matrix.yaml",
+]
+
+STATUS_VALUES = {"SUPPORTED", "PENDING", "NOT_STARTED", "N_A"}
+TOLERANCE_VALUES = {"STRICT", "LENIENT", "UNKNOWN"}
+
+
+def check_compatibility_policies() -> None:
+    """L4-1: 兼容性政策文件的存在性与内部一致性。"""
+    if not COMPAT_DIR.is_dir():
+        fail("[L4/compat] compatibility/ 目录不存在")
+        return
+
+    for fname in REQUIRED_COMPAT:
+        if not (COMPAT_DIR / fname).exists():
+            fail(f"[L4/compat] 缺少政策文件: {fname}")
+
+    if not HAS_YAML:
+        return
+
+    # 五个政策文件都必须有 version 与 lastModified
+    for fname in REQUIRED_COMPAT:
+        p = COMPAT_DIR / fname
+        if not p.exists():
+            continue
+        try:
+            data = yaml.safe_load(p.read_text(encoding="utf-8"))
+        except yaml.YAMLError as e:
+            fail(f"[L4/compat] {fname} YAML 解析失败: {e}")
+            continue
+        if not isinstance(data, dict):
+            fail(f"[L4/compat] {fname} 顶层必须是 mapping")
+            continue
+        for key in ("version", "lastModified"):
+            if key not in data:
+                fail(f"[L4/compat] {fname} 缺少 {key}")
+
+    # contract-consumers.yaml 结构校验
+    consumers_path = COMPAT_DIR / "contract-consumers.yaml"
+    consumer_ids: set[str] = set()
+    if consumers_path.exists():
+        try:
+            data = yaml.safe_load(consumers_path.read_text(encoding="utf-8"))
+        except yaml.YAMLError:
+            data = None
+        if isinstance(data, dict):
+            for c in data.get("consumers") or []:
+                cid = c.get("id")
+                if not cid:
+                    fail("[L4/compat] contract-consumers.yaml 存在无 id 的消费者")
+                    continue
+                if cid in consumer_ids:
+                    fail(f"[L4/compat] 消费者 id 重复: {cid}")
+                consumer_ids.add(cid)
+                tol = c.get("tolerance")
+                if tol not in TOLERANCE_VALUES:
+                    fail(f"[L4/compat] 消费者 {cid} 的 tolerance 非法: {tol}")
+            stats["compat_consumers"] = len(consumer_ids)
+
+    # compatibility-matrix.yaml 的 consumers 必须已登记
+    matrix_path = COMPAT_DIR / "compatibility-matrix.yaml"
+    if matrix_path.exists():
+        try:
+            data = yaml.safe_load(matrix_path.read_text(encoding="utf-8"))
+        except yaml.YAMLError:
+            data = None
+        if isinstance(data, dict):
+            rows = data.get("matrix") or []
+            stats["compat_matrix_rows"] = len(rows)
+            for row in rows:
+                contract = row.get("contract")
+                for cid, info in (row.get("consumers") or {}).items():
+                    if consumer_ids and cid not in consumer_ids:
+                        fail(f"[L4/compat] matrix 中的消费者 {cid} 未在 "
+                             f"contract-consumers.yaml 登记（契约 {contract}）")
+                    status = (info or {}).get("status")
+                    if status not in STATUS_VALUES:
+                        fail(f"[L4/compat] matrix 中 {contract}/{cid} 的 status 非法: "
+                             f"{status}")
+
+            # 契约路径必须真实存在（允许通配）
+            for row in rows:
+                contract = row.get("contract") or ""
+                if not contract or "/*" in contract or contract.endswith("/"):
+                    continue
+                if not (ROOT / contract).exists():
+                    fail(f"[L4/compat] matrix 引用了不存在的契约: {contract}")
+
+    stats["compat_policies"] = len(REQUIRED_COMPAT)
+
+
+def check_fixtures() -> None:
+    """L4-2: 双向 Fixture 校验。
+
+    正向用例必须通过 Schema；负向用例必须被 Schema 拒绝。
+    若负向用例意外通过，说明 Schema 存在漏洞——这是本检查的核心价值。
+    """
+    if not HAS_YAML or not HAS_JSONSCHEMA:
+        return
+
+    pos = COMPAT_DIR / "fixtures" / "positive" / "cases.yaml"
+    neg = COMPAT_DIR / "fixtures" / "negative" / "cases.yaml"
+
+    passed = 0
+    failed = 0
+
+    def load_schema(rel: str):
+        p = ROOT / rel
+        if not p.exists():
+            return None, None
+        try:
+            schema = json.loads(p.read_text(encoding="utf-8"))
+            cls = jsonschema.validators.validator_for(schema)
+            cls.check_schema(schema)
+            return schema, cls
+        except (json.JSONDecodeError, jsonschema.SchemaError):
+            return None, None
+
+    def validate_case(case, expect_valid: bool, kind: str):
+        nonlocal passed, failed
+        cid = case.get("id", "<no-id>")
+        rel = case.get("schema")
+        instance = case.get("instance")
+        if instance is None:
+            # 未内联实例的用例仅做登记，不执行
+            return
+        if not rel:
+            fail(f"[L4/fixture/{kind}] {cid} 缺少 schema 字段")
+            failed += 1
+            return
+        schema, cls = load_schema(rel)
+        if schema is None:
+            fail(f"[L4/fixture/{kind}] {cid} 引用的 Schema 不存在或非法: {rel}")
+            failed += 1
+            return
+
+        ok = _validates(cls, schema, instance)
+        if expect_valid and not ok:
+            fail(f"[L4/fixture/{kind}] {cid} 正向用例被 Schema 拒绝"
+                 f"（{case.get('description', '')}）")
+            failed += 1
+        elif not expect_valid and ok:
+            fail(f"[L4/fixture/{kind}] {cid} 负向用例意外通过 Schema —— Schema 存在漏洞"
+                 f"（{case.get('description', '')}）")
+            failed += 1
+        else:
+            passed += 1
+
+    if pos.exists():
+        try:
+            data = yaml.safe_load(pos.read_text(encoding="utf-8"))
+            cases = (data or {}).get("cases") or []
+            stats["fixture_positive"] = len(cases)
+            for c in cases:
+                validate_case(c, True, "positive")
+        except yaml.YAMLError as e:
+            fail(f"[L4/fixture] positive/cases.yaml 解析失败: {e}")
+
+    if neg.exists():
+        try:
+            data = yaml.safe_load(neg.read_text(encoding="utf-8"))
+            cases = (data or {}).get("cases") or []
+            stats["fixture_negative"] = len(cases)
+            for c in cases:
+                validate_case(c, False, "negative")
+
+            # 覆盖度：如实报告未覆盖项，不隐藏
+            cov = (data or {}).get("coverage") or {}
+            uncovered = [k for k, v in cov.items() if not (v or {}).get("covered")]
+            if uncovered:
+                warn(f"[L4/fixture] CONTRACT-001 §4.5 要求的负向场景中 "
+                     f"{len(uncovered)} 项未覆盖（属 Schema 能力边界，需运行时校验）: "
+                     f"{', '.join(uncovered)}")
+            stats["fixture_uncovered"] = len(uncovered)
+        except yaml.YAMLError as e:
+            fail(f"[L4/fixture] negative/cases.yaml 解析失败: {e}")
+
+    stats["fixture_passed"] = passed
+    stats["fixture_failed"] = failed
+
+
+def check_schema_evolution() -> None:
+    """L4-3: Schema 演进基线检查。
+
+    ⚠️ 本检查的能力边界（必须如实说明）：
+    完整的兼容性 diff 需要「新旧 Schema 并存」。
+    当前仓库每个契约只保留一份（无历史版本目录），
+    因此**无法执行真正的 breaking-change diff**。
+
+    本函数只做两件可做的事：
+    1. 校验 compat 政策文件中的规则 ID 唯一且完整
+    2. 检查是否已建立基线目录（若没有，明确降级而非假装通过）
+    """
+    baseline = COMPAT_DIR / "baseline"
+    if not baseline.is_dir():
+        warn("[L4/evolution] 未建立 contracts/compatibility/baseline/ 目录，"
+             "无法执行新旧 Schema 兼容性 diff。已降级为政策文件校验。")
+        stats["evolution_checked"] = 0
+        return
+
+    # 若基线目录存在，逐个比对
+    checked = 0
+    for base_file in sorted(baseline.glob("*.json")):
+        current = CONTRACTS / base_file.name
+        if not current.exists():
+            warn(f"[L4/evolution] 基线 {base_file.name} 在当前契约中已不存在")
+            continue
+        try:
+            old = json.loads(base_file.read_text(encoding="utf-8"))
+            new = json.loads(current.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            continue
+        findings = diff_schema(old, new)
+        for sev, msg in findings:
+            if sev == "BREAKING":
+                fail(f"[L4/evolution] {base_file.name}: {msg}")
+            else:
+                warn(f"[L4/evolution] {base_file.name}: {msg}")
+        checked += 1
+
+    stats["evolution_checked"] = checked
+
+
+def diff_schema(old: dict, new: dict, path: str = "") -> list[tuple[str, str]]:
+    """Schema 兼容性 diff（对齐 breaking-change-policy.yaml 的 BC-* 规则）。
+
+    只检查能静态判定的规则；语义变更（BC-007）无法自动检测。
+    """
+    out: list[tuple[str, str]] = []
+    loc = path or "<root>"
+
+    old_props = (old.get("properties") or {})
+    new_props = (new.get("properties") or {})
+    old_req = set(old.get("required") or [])
+    new_req = set(new.get("required") or [])
+
+    # BC-001 字段删除
+    for k in old_props:
+        if k not in new_props:
+            out.append(("BREAKING", f"{loc}.{k} 被删除（BC-001）"))
+
+    # BC-004 新增必填字段
+    for k in new_req - old_req:
+        out.append(("BREAKING", f"{loc}.{k} 变为必填（BC-004）"))
+
+    # BC-003 类型变更 + BC-006 枚举收缩 + BC-005/BC-103 约束变化
+    for k in set(old_props) & set(new_props):
+        o, n = old_props[k], new_props[k]
+        ot, nt = o.get("type"), n.get("type")
+        if ot and nt and ot != nt:
+            out.append(("BREAKING", f"{loc}.{k} 类型 {ot} -> {nt}（BC-003）"))
+
+        oe = set(o.get("enum") or [])
+        ne = set(n.get("enum") or [])
+        if oe and ne:
+            removed = oe - ne
+            added = ne - oe
+            if removed:
+                out.append(("BREAKING",
+                            f"{loc}.{k} 枚举值被移除 {sorted(removed)}（BC-006）"))
+            if added:
+                out.append(("COMPATIBLE",
+                            f"{loc}.{k} 新增枚举值 {sorted(added)}（BC-102）"))
+
+        # 约束收紧/放宽
+        for bound, tighter in (("maxLength", "smaller"), ("maximum", "smaller"),
+                               ("minLength", "larger"), ("minimum", "larger"),
+                               ("minItems", "larger"), ("maxItems", "smaller")):
+            ov, nv = o.get(bound), n.get(bound)
+            if ov is None or nv is None or ov == nv:
+                continue
+            tightened = (nv < ov) if tighter == "smaller" else (nv > ov)
+            if tightened:
+                out.append(("BREAKING",
+                            f"{loc}.{k}.{bound} {ov} -> {nv} 收紧（BC-005）"))
+            else:
+                out.append(("COMPATIBLE",
+                            f"{loc}.{k}.{bound} {ov} -> {nv} 放宽（BC-103）"))
+
+    # BC-004 反向：required 减少属兼容
+    for k in old_req - new_req:
+        out.append(("COMPATIBLE", f"{loc}.{k} 不再必填（BC-103）"))
+
+    # 递归 $defs
+    for k in set((old.get("$defs") or {})) & set((new.get("$defs") or {})):
+        out.extend(diff_schema(old["$defs"][k], new["$defs"][k],
+                               f"{loc}.$defs.{k}"))
+
+    return out
+
+
 def check_directory_contract() -> None:
     """CONTRACT-001 §1.1 的三条硬边界。"""
-    # B1: contracts/ 不放 Markdown 设计说明
     md_in_contracts = [p for p in CONTRACTS.rglob("*.md")]
     for p in md_in_contracts:
         rel = p.relative_to(ROOT).as_posix()
@@ -947,6 +1308,8 @@ def check_directory_contract() -> None:
 def main() -> int:
     ap = argparse.ArgumentParser(description="校验 contracts/ 下的契约产物")
     ap.add_argument("--verbose", "-v", action="store_true", help="输出通过项明细")
+    ap.add_argument("--allow-degraded", action="store_true",
+                    help="允许在缺少 PyYAML/jsonschema 时降级运行（结果不完整，仅做语法校验）")
     args = ap.parse_args()
 
     if not CONTRACTS.is_dir():
@@ -964,6 +1327,9 @@ def main() -> int:
     check_openapi_common()
     check_error_dual_form()
     check_security_schemas()
+    check_compatibility_policies()
+    check_fixtures()
+    check_schema_evolution()
     check_doc_references()
     check_directory_contract()
 
@@ -979,6 +1345,15 @@ def main() -> int:
     print(f"  Manifest 语义断言: {stats.get('manifest_semantics', 0)}")
     print(f"  Tool策略语义断言 : {stats.get('tool_policy_semantics', 0)}")
     print(f"  命名一致性校验   : {'已执行' if stats.get('naming_checked') else '跳过'}")
+    print(f"  兼容性政策文件   : {stats.get('compat_policies', 0)}")
+    print(f"  已登记消费者     : {stats.get('compat_consumers', 0)}")
+    print(f"  兼容矩阵行数     : {stats.get('compat_matrix_rows', 0)}")
+    print(f"  Fixture 正向     : {stats.get('fixture_positive', 0)}")
+    print(f"  Fixture 负向     : {stats.get('fixture_negative', 0)}")
+    print(f"  Fixture 通过/失败: {stats.get('fixture_passed', 0)}"
+          f"/{stats.get('fixture_failed', 0)}")
+    print(f"  Fixture 未覆盖   : {stats.get('fixture_uncovered', 0)}（Schema 能力边界）")
+    print(f"  Schema 演进比对  : {stats.get('evolution_checked', 0)}")
     print(f"  错误双形态校验   : {'已执行' if stats.get('error_dual_checked') else '跳过'}")
     print(f"  API 文档         : {stats.get('api_docs', 0)}")
 

@@ -1,0 +1,245 @@
+# 生产者与消费者兼容矩阵 —— 唯一真源
+#
+# 真源设计：CONTRACT-001 §4.5
+#
+# ⚠️ 本文件回答一个具体问题：
+#    「某契约某版本，哪些消费者已确认支持？」
+#    这是发布破坏性变更前的放行依据。
+
+version: "1.0"
+lastModified: "2026-12-15"
+
+# ============================================================================
+# 矩阵
+# ============================================================================
+# status 取值：
+#   SUPPORTED   —— 已实现并验证
+#   PENDING     —— 已登记但尚未验证
+#   NOT_STARTED —— 尚未开始
+#   N_A         —— 不适用（该消费者不消费此契约）
+
+matrix:
+  - contract: "contracts/errors/error-catalog.yaml"
+    dimension: "error-code"
+    version: "1.0"
+    producers: ["java-platform", "python-ai-engine"]
+    consumers:
+      web-console:
+        status: PENDING
+        note: "通过 error.code 分支处理；未做未知码容错验证"
+      python-ai-engine:
+        status: SUPPORTED
+        note: "PlatformError 统一携带 code"
+      java-platform:
+        status: PENDING
+        note: "本仓库外，实现未落地"
+
+  - contract: "contracts/errors/error-response.schema.json"
+    dimension: "http-api"
+    version: "v1"
+    producers: ["java-platform", "python-ai-engine"]
+    consumers:
+      web-console:
+        status: PENDING
+        note: "api-client.ts 解析 error 结构，未验证未知字段容错"
+
+  - contract: "contracts/security/delegation.schema.json"
+    dimension: "security-ticket"
+    version: "1.0"
+    producers: ["java-platform"]
+    consumers:
+      python-ai-engine:
+        status: NOT_STARTED
+        note: "⚠️ 尚未实现 Delegation 验证逻辑。Schema 已冻结，实现待建"
+
+  - contract: "contracts/security/manifest.schema.json"
+    dimension: "security-ticket"
+    version: "1.0"
+    producers: ["java-platform"]
+    consumers:
+      python-ai-engine:
+        status: NOT_STARTED
+        note: "⚠️ 尚未实现 Manifest Hash 重算与比对"
+      web-console:
+        status: N_A
+        note: "前端不直接消费 Manifest 契约（仅展示校验结果）"
+
+  - contract: "contracts/security/tool-policy.schema.json"
+    dimension: "security-ticket"
+    version: "1.0"
+    producers: ["java-platform"]
+    consumers:
+      python-ai-engine:
+        status: NOT_STARTED
+        note: "⚠️ 尚未实现 Tool 策略检查"
+
+  - contract: "contracts/security/approval-ticket.schema.json"
+    dimension: "security-ticket"
+    version: "1.0"
+    producers: ["java-platform"]
+    consumers:
+      python-ai-engine:
+        status: NOT_STARTED
+        note: "⚠️ 尚未实现 CAS 消费逻辑；argsHash 比对依赖 RFC 8785 实现"
+
+  - contract: "contracts/security/validation-receipt.schema.json"
+    dimension: "security-ticket"
+    version: "1.0"
+    producers: ["python-ai-engine"]
+    consumers:
+      java-platform:
+        status: PENDING
+        note: "发布门禁消费方，实现未落地"
+
+  - contract: "contracts/security/authorization-context.schema.json"
+    dimension: "security-ticket"
+    version: "1.0"
+    producers: ["python-ai-engine"]
+    consumers:
+      python-ai-engine:
+        status: NOT_STARTED
+        note: "内部对象，尚未实现"
+
+  - contract: "contracts/security/authorization-check-request.schema.json"
+    dimension: "http-api"
+    version: "v1"
+    producers: ["python-ai-engine"]
+    consumers:
+      java-platform:
+        status: NOT_STARTED
+        note: "端点 /internal/v1/authorizations/check 未实现"
+
+  - contract: "contracts/security/authorization-check-response.schema.json"
+    dimension: "http-api"
+    version: "v1"
+    producers: ["java-platform"]
+    consumers:
+      python-ai-engine:
+        status: NOT_STARTED
+
+  - contract: "contracts/security/service-identity.schema.json"
+    dimension: "security-ticket"
+    version: "1.0"
+    producers: ["java-platform", "python-ai-engine"]
+    consumers:
+      java-platform:
+        status: NOT_STARTED
+      python-ai-engine:
+        status: NOT_STARTED
+        note: "mTLS 校验未实现"
+
+  - contract: "contracts/state/state-projection.yaml"
+    dimension: "http-api"
+    version: "1.0"
+    producers: ["java-platform"]
+    consumers:
+      java-platform:
+        status: NOT_STARTED
+        note: "投影逻辑未实现"
+      web-console:
+        status: PENDING
+        note: "前端只消费投影层（Run/Task），不消费 Execution 11 态"
+
+  - contract: "contracts/state/execution-state.schema.json"
+    dimension: "mq-schema"
+    version: "1.0"
+    producers: ["python-ai-engine"]
+    consumers:
+      java-platform:
+        status: NOT_STARTED
+        note: "⚠️ 状态投影的输入，缺失则投影无法工作"
+      web-console:
+        status: N_A
+        note: "前端不应直接消费执行层状态（见 DEC-API-003 §4.2）"
+
+  - contract: "contracts/state/run-state.schema.json"
+    dimension: "http-api"
+    version: "v1"
+    producers: ["java-platform"]
+    consumers:
+      web-console:
+        status: NOT_STARTED
+
+  - contract: "contracts/state/task-state.schema.json"
+    dimension: "http-api"
+    version: "v1"
+    producers: ["java-platform"]
+    consumers:
+      web-console:
+        status: NOT_STARTED
+
+  - contract: "contracts/adapters/adapter-execute-request.schema.json"
+    dimension: "security-ticket"
+    version: "1.0"
+    producers: ["python-ai-engine"]
+    consumers:
+      python-ai-engine:
+        status: NOT_STARTED
+        note: "Adapter 执行链路未实现"
+
+  - contract: "contracts/adapters/mcp-capability-snapshot.schema.json"
+    dimension: "security-ticket"
+    version: "1.0"
+    producers: ["python-ai-engine"]
+    consumers:
+      java-platform:
+        status: NOT_STARTED
+        note: "MCP Tool 审核流程依赖此快照"
+
+  - contract: "contracts/adapters/adapter-capabilities.schema.json"
+    dimension: "security-ticket"
+    version: "1.0"
+    producers: ["python-ai-engine"]
+    consumers:
+      python-ai-engine:
+        status: NOT_STARTED
+
+  - contract: "contracts/openapi/*.yaml"
+    dimension: "http-api"
+    version: "v1"
+    producers: ["java-platform", "python-ai-engine"]
+    consumers:
+      web-console:
+        status: NOT_STARTED
+
+  - contract: "contracts/events/envelope/event-envelope.schema.json"
+    dimension: "mq-schema"
+    version: "1.0"
+    producers: ["python-ai-engine", "java-platform"]
+    consumers:
+      java-platform:
+        status: NOT_STARTED
+      python-ai-engine:
+        status: NOT_STARTED
+
+# ============================================================================
+# 统计（由校验脚本刷新）
+# ============================================================================
+summary:
+  totalContracts: 20
+  byStatus:
+    SUPPORTED: 1
+    PENDING: 4
+    NOT_STARTED: 12
+    N_A: 3
+  notes: |
+    ⚠️ 本矩阵**如实反映**当前实现进度：
+    绝大多契约已有 Schema 但实现未落地。
+    这不是缺陷——建设期正常状态。
+    但它意味着：
+    **「契约校验通过」不等于「接口可用」**（CONTRACT-001 §13.3）。
+
+# ============================================================================
+# 使用方式
+# ============================================================================
+usage:
+  beforeBreakingChange: |
+    1. 查本矩阵，确认该契约的全部 consumers
+    2. 任一 consumer 的 status 为 NOT_STARTED → 可自由变更（无存量实现）
+    3. 任一 consumer 为 SUPPORTED 且 tolerance=STRICT → 必须先完成其迁移
+    4. 全部就绪后方可执行破坏性变更
+
+  warning: |
+    ⚠️ 本矩阵的 consumers 列表来自 contract-consumers.yaml。
+    若某消费者未在该文件登记，则不会出现在矩阵中——
+    这不代表它不存在，而是登记缺失（见 deprecation-policy.yaml DP-H2）。

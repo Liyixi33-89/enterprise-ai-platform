@@ -1,0 +1,126 @@
+# 废弃与迁移规则 —— 唯一真源
+#
+# 真源设计：CONTRACT-001 §4.5「废弃接口的迁移窗口」
+
+version: "1.0"
+lastModified: "2026-12-15"
+
+# ============================================================================
+# 废弃流程（四阶段，不可跳步）
+# ============================================================================
+phases:
+  - id: DP-1
+    name: ANNOUNCE
+    description: "公告废弃意图"
+    entryCondition: "已确定替代方案"
+    actions:
+      - "在 contract 中标 deprecated: true"
+      - "补充 deprecatedSince 与 sunsetDate"
+      - "通知所有登记消费者（见 contract-consumers.yaml）"
+    requiredBeforeNext: "所有消费者确认收到通知"
+    minimumDuration: "30d"
+
+  - id: DP-2
+    name: MIGRATE
+    description: "消费者迁移"
+    entryCondition: "公告期结束"
+    actions:
+      - "消费者切换到新方案"
+      - "记录迁移进度"
+      - "提供迁移期间的双写/兼容层（如需要）"
+    requiredBeforeNext: "所有消费者迁移完成率达 100%"
+    minimumDuration: "无固定期限，以迁移完成率为准"
+
+  - id: DP-3
+    name: DEPRECATE
+    description: "进入只读废弃期"
+    entryCondition: "迁移完成"
+    actions:
+      - "停止接受新使用"
+      - "保留现有调用的可用性"
+      - "监控残留调用量"
+    requiredBeforeNext: "监控期内残留调用量为 0"
+    minimumDuration: "14d"
+
+  - id: DP-4
+    name: RETIRE
+    description: "停用"
+    entryCondition: "残留调用为 0 且监控期结束"
+    actions:
+      - "从 ACTIVE 移除"
+      - "标记 RETIRED"
+      - "保留历史记录用于审计"
+    requiredBeforeNext: null
+    minimumDuration: null
+
+# ============================================================================
+# 禁止跳过的情况
+# ============================================================================
+hardRules:
+  - id: DP-H1
+    rule: "不得跳过 ANNOUNCE 直接 RETIRE"
+    reason: "消费者会静默失效，且无迁移时间"
+
+  - id: DP-H2
+    rule: "不得以「无人使用」为由跳过消费者通知"
+    reason: |
+      「无人使用」的判断必须来自 contract-consumers.yaml 的登记记录与监控数据，
+      不能凭感觉。未登记不代表无使用——可能是登记缺失。
+
+  - id: DP-H3
+    rule: "安全相关的强制废弃可以缩短窗口"
+    condition: "存在安全漏洞、数据泄露风险或合规要求"
+    allowedAcceleration: "ANNOUNCE 可缩短至 7d，MIGRATE/DEPRECATE 可合并"
+    requiresApproval: "security-owner"
+    notes: |
+      ⚠️ 即使加速，也不能跳过「通知消费者」这一步。
+      安全废弃的典型场景：密钥泄露导致旧票据格式必须立即作废。
+
+  - id: DP-H4
+    rule: "废弃期间不得修改旧版契约的行为"
+    reason: |
+      废弃 ≠ 放任。
+      在 RETIRE 之前，旧版契约仍须保持其声明的行为，
+      否则消费者在迁移期会遇到「说好还能用，但行为变了」的陷阱。
+
+# ============================================================================
+# 迁移窗口参考值
+# ============================================================================
+defaultWindows:
+  http-api: "90d"
+  mq-schema: "60d"
+  sse-event: "60d"
+  security-ticket: "30d"
+  error-code: "120d"
+  notes: |
+    参考值，非强制。实际窗口须结合消费者数量与迁移复杂度确定。
+    ⚠️ security-ticket 窗口最短——票据有天然过期时间，拖长窗口意义不大。
+    ⚠️ error-code 窗口最长——错误码分散在各处，且常被硬编码。
+
+# ============================================================================
+# 当前已登记的废弃项
+# ============================================================================
+deprecations:
+  - contract: "argumentsHash"
+    replacedBy: "argsHash"
+    decision: "DEC-API-002 §2.1"
+    status: RETIRED
+    notes: |
+      该字段名从未进入实现（只在 CONTRACT-005/006 的示例 JSON 中出现过），
+      故直接 RETIRED，不进入四阶段流程。
+      ⚠️ 但校验脚本仍会扫描其残留，防止回退。
+
+  - contract: "TIMEOUT"
+    replacedBy: "TIMED_OUT"
+    decision: "DEC-API-003 §2.2"
+    status: RETIRED
+    notes: |
+      同上，文档笔误，未进入实现，直接 RETIRED。
+
+  - contract: "ExecutionStatus.CREATED"
+    replacedBy: "ACCEPTED"
+    decision: "DEC-API-003 §2.1"
+    status: RETIRED
+    notes: |
+      CONTRACT-008 §7.4 曾列出 CREATED，但 DDL 中不存在该值。
+      直接 RETIRED，以 DDL 为准。

@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/adapters/adapter-execute-request.schema.json",
+  "title": "AdapterExecuteRequest",
+  "description": "Adapter 执行请求。真源：`CONTRACT-006` §6.2、§6.3。\n\n## ⚠️ 本请求是「已校验的最小上下文」\n\nDelegation 验证由 **Tool Runtime 执行**，不交给 Adapter（§6.3）。\nAdapter 只接收已经过校验的最小执行上下文。\n\n## ⚠️ 不得包含的内容（§6.3）\n\n- Delegation Token 明文\n- API Key 明文\n- 长期凭据\n- 数据库密码\n- 无限制文件系统路径\n- 未授权的任意 URL\n- 任意 Python 类名\n- 任意模块导入路径\n\n这些字段在本 Schema 中**根本不存在**（`additionalProperties: false`），\n尝试传入会被直接拒绝。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "toolExecutionId",
+    "runId",
+    "tenantId",
+    "toolId",
+    "toolVersionId",
+    "connectorId",
+    "connectorVersionId",
+    "action",
+    "arguments",
+    "argsHash",
+    "deadlineAt"
+  ],
+  "properties": {
+    "toolExecutionId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "runId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "tenantId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "toolId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "平台内部稳定 Tool ID。**调用标识以本字段为准**（§9.4）。"
+    },
+    "toolVersionId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "connectorId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "connectorVersionId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "action": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,3}$",
+      "maxLength": 128,
+      "examples": ["crm.customer.read"]
+    },
+    "arguments": {
+      "type": "object",
+      "description": "执行参数。\n\n⚠️ 授权检查必须基于**实际执行参数**解析出的资源范围，\n不得只校验模型声明的资源 ID（`CONTRACT-005` §5.4）。",
+      "additionalProperties": true
+    },
+    "argsHash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "参数摘要。计算式：`SHA-256(RFC8785(normalize(arguments)))`（`CONTRACT-010` §7.1、`DEC-API-002` §2.2）。\n\n⚠️ 与审批票据绑定的 `argsHash` 必须是同一值——不一致即拒绝消费。\n⚠️ 顺序：先归一化，再规范化，最后摘要（`DEC-API-002` §2.2）。"
+    },
+    "resourceScopeHash": {
+      "oneOf": [
+        { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        { "type": "null" }
+      ],
+      "description": "资源范围摘要。与审批票据的 `resourceScopeHash` 比对。"
+    },
+    "deadlineAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "description": "执行截止时间（UTC）。超过此时间不得发起外部调用。"
+    },
+    "idempotencyKey": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128,
+      "description": "稳定逻辑操作键。\n\n⚠️ 必须在同一逻辑操作的**重试过程中保持不变**——否则无法防止重复副作用\n（`CONTRACT-005` §13.2 `logicalOperationId`）。\n⚠️ 不得使用每次 Attempt 的随机 ID。"
+    },
+    "approvalTicketId": {
+      "oneOf": [
+        { "type": "string", "pattern": "^[1-9][0-9]*$", "maxLength": 20 },
+        { "type": "null" }
+      ],
+      "description": "已消费的审批票据 ID。需要审批的 Action 必须非空。"
+    },
+    "traceId": {
+      "oneOf": [
+        { "type": "string", "minLength": 1, "maxLength": 128 },
+        { "type": "null" }
+      ],
+      "description": "追踪标识。**不属于 Manifest**（`CONTRACT-004` §12.2）。"
+    }
+  },
+  "examples": [
+    {
+      "toolExecutionId": "14001",
+      "runId": "20001",
+      "tenantId": "10001",
+      "toolId": "90001",
+      "toolVersionId": "91001",
+      "connectorId": "11001",
+      "connectorVersionId": "11101",
+      "action": "crm.customer.read",
+      "arguments": { "customerId": "customer-001" },
+      "argsHash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "resourceScopeHash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "deadlineAt": "2026-12-15T09:00:00.000Z",
+      "idempotencyKey": "logical-op-run20001-step3",
+      "approvalTicketId": null,
+      "traceId": "trace-abc-123"
+    }
+  ]
+}

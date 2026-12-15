@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/adapters/adapter-capabilities.schema.json",
+  "title": "AdapterCapabilities",
+  "description": "Adapter 能力声明。真源：`CONTRACT-006` §5.3、§7.2。\n\n## ⚠️ 能力声明 ≠ 实际能力\n\n能力声明在 **Adapter 发布或注册时确定**。\n运行时**不得仅因为接口存在**就假设底层外部系统支持对应能力（§5.3）。\n\n对于不支持的方法**必须明确声明**，不允许返回伪造的成功结果（§5.2）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["adapterType", "adapterVersion", "capabilities"],
+  "properties": {
+    "adapterType": {
+      "type": "string",
+      "enum": [
+        "HTTP",
+        "MCP",
+        "DATABASE",
+        "S3_COMPATIBLE",
+        "MESSAGE_BROKER",
+        "SDK",
+        "CUSTOM"
+      ],
+      "description": "Adapter 类型（§4.2，Python 执行层概念）。\n\n⚠️ 与 Connector Type（管理层概念）通过明确映射关联，\n**不允许由模型自由指定 Adapter 类名或 Python 模块路径**（§4.3）。"
+    },
+    "adapterVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "description": "语义化版本号。Adapter 版本必须可追踪（§7.3）。"
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["healthCheck", "cancellation", "idempotency"],
+      "description": "能力布尔声明。\n\n⚠️ 这三项**必须显式声明**——它们直接影响执行语义：\n- `cancellation=false` 时，取消只能尽力而为，不得承诺已停止\n- `idempotency=false` 时，重试可能产生重复副作用\n- `healthCheck=false` 时，不得依赖健康检查做路由决策",
+      "properties": {
+        "healthCheck": {
+          "type": "boolean",
+          "description": "是否支持健康检查（`health_check()`）。"
+        },
+        "discoverCapabilities": {
+          "type": "boolean",
+          "description": "是否支持能力发现（`discover_capabilities()`）。\nMCP Adapter 通常为 true。"
+        },
+        "cancellation": {
+          "type": "boolean",
+          "description": "是否支持取消（`cancel()`）。\n\n⚠️ 为 false 时，取消是**尽力而为**，不能承诺外部副作用已停止。"
+        },
+        "idempotency": {
+          "type": "boolean",
+          "description": "是否支持幂等。\n\n⚠️ 为 false 时，重试**可能产生重复副作用**，须走审批或核验。"
+        },
+        "reconciliation": {
+          "type": "boolean",
+          "description": "是否支持结果核验（`reconcile()`）。\n\n⚠️ 与 UNKNOWN 状态强相关：为 false 时，外部超时后无法确认副作用，\n须人工介入（`CONTRACT-005` §13.4）。"
+        },
+        "streaming": {
+          "type": "boolean",
+          "description": "是否支持流式响应。"
+        },
+        "batchExecution": {
+          "type": "boolean",
+          "description": "是否支持批量执行。"
+        }
+      }
+    },
+    "supportedConnectorTypes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "enum": [
+          "HTTP_API",
+          "MCP_SERVER",
+          "DATABASE",
+          "FILE_STORAGE",
+          "MESSAGE_BROKER",
+          "SAAS",
+          "CLOUD_SERVICE",
+          "CUSTOM_SDK",
+          "INTERNAL_SERVICE"
+        ]
+      },
+      "description": "支持的 Connector 类型（§4.1，管理层概念）。"
+    },
+    "supportedProtocolVersions": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1, "maxLength": 64 },
+      "examples": [["HTTP/1.1", "HTTP/2"]],
+      "description": "支持的协议版本。"
+    }
+  },
+  "examples": [
+    {
+      "adapterType": "HTTP",
+      "adapterVersion": "1.0.0",
+      "capabilities": {
+        "healthCheck": true,
+        "discoverCapabilities": false,
+        "cancellation": false,
+        "idempotency": true,
+        "reconciliation": false,
+        "streaming": false,
+        "batchExecution": false
+      },
+      "supportedConnectorTypes": ["HTTP_API", "SAAS", "INTERNAL_SERVICE"],
+      "supportedProtocolVersions": ["HTTP/1.1", "HTTP/2"]
+    }
+  ]
+}
