@@ -1,0 +1,50 @@
+# 公共请求头参数：If-Match
+#
+# 真源：CONTRACT-002 §10.2
+# 校验：scripts/contracts/validate_contracts.py
+#
+# 适用操作：修改有版本控制的资源、更新 Agent/Workflow 定义、修改 Prompt、
+#          修改 Model 配置、发布需要校验父版本的资源、其他防并发覆盖的操作。
+#
+# ⚠️ 服务端必须**原子**校验版本并执行更新。
+#    不能先查询版本，再在不加锁/不带条件更新的情况下写库。
+# ⚠️ If-Match 与业务字段 rowVersion 的具体映射由对应 API 定义。
+# ⚠️ 状态语义：
+#    缺少必需 If-Match -> 428
+#    If-Match 与当前版本不匹配 -> 412
+#    资源不存在或无权访问 -> 按统一资源隐藏策略（通常 404，不泄露越权信息）
+
+components:
+  parameters:
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: >
+        Entity tag of the resource version that the client expects to update.
+        ETag must correspond to an explicit resource version.
+
+        Server behavior:
+        - missing when required: 428
+        - mismatch with current version: 412
+        - match: perform the atomic update and return the new ETag
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 256
+      example: '"resource-version-12"'
+
+    # 响应侧：返回新版本 ETag 时使用
+    ETag:
+      name: ETag
+      in: header
+      required: false
+      description: >
+        Entity tag of the current resource version.
+        Must be returned after a successful update so the client can
+        issue the next conditional request.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 256
+      example: '"resource-version-13"'

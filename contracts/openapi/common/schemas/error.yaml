@@ -1,0 +1,112 @@
+# 公共错误响应 Schema（OpenAPI component 形态）
+#
+# 真源：CONTRACT-002 §9（统一错误响应）
+# 校验：scripts/contracts/validate_contracts.py
+#
+# ⚠️ 单一真源声明：
+#   错误响应的**结构定义**（字段、类型、必填）在本文件与
+#   contracts/errors/error-response.schema.json 中必须完全等价。
+#   为避免双真源漂移，二者由 validate_contracts.py 做结构一致性校验：
+#   一旦任一方字段发生变化而另一方未同步，校验立即失败。
+#
+#   分工：
+#   - 本文件（OpenAPI component 形态）：供 *.yaml 通过 $ref 引用
+#   - contracts/errors/error-response.schema.json（JSON Schema 形态）：
+#     供 MQ/独立 JSON 校验器、非 OpenAPI 场景直接使用
+#   两者是**同一契约的两种序列化形态**，不是两套定义。
+#
+# ⚠️ 错误码必须全局唯一且在 contracts/errors/error-catalog.yaml 注册。
+# ⚠️ 不得返回 SQL、堆栈、内部路径、Provider Key、Provider 原始错误响应。
+
+components:
+  schemas:
+
+    ErrorFieldDetail:
+      type: object
+      additionalProperties: true
+      required:
+        - path
+        - code
+        - message
+      properties:
+        path:
+          type: string
+          description: >
+            JSON Pointer identifying the invalid field or structure.
+            Special characters must follow JSON Pointer escaping:
+            ~ -> ~0, / -> ~1. Do not mix Java field paths or Python
+            exception paths with JSON Pointer.
+          examples:
+            - /name
+            - /nodes/0/config/modelId
+        code:
+          type: string
+          minLength: 1
+          maxLength: 128
+        message:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        nodeId:
+          type: string
+          description: Workflow graph node identifier (graph validation only).
+        edgeId:
+          type: string
+          description: Workflow graph edge identifier (graph validation only).
+
+    ErrorDetails:
+      type: object
+      additionalProperties: true
+      properties:
+        errors:
+          type: array
+          items:
+            $ref: '#/components/schemas/ErrorFieldDetail'
+
+    ErrorBody:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: >
+            Stable error code registered in contracts/errors/error-catalog.yaml.
+            Must not change when the human-readable message is reworded.
+        message:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: >
+            Human-readable message. Must be desensitized: no SQL, stack trace,
+            internal path, Provider Key or raw Provider error body.
+        details:
+          $ref: '#/components/schemas/ErrorDetails'
+
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - error
+        - traceId
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorBody'
+        traceId:
+          type: string
+          minLength: 1
+          maxLength: 128
+      examples:
+        - error:
+            code: VALIDATION_ERROR
+            message: Request validation failed.
+            details:
+              errors:
+                - path: /name
+                  code: REQUIRED_FIELD
+                  message: Name is required.
+          traceId: trace-123456

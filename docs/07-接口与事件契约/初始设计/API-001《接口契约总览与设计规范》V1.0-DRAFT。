@@ -1,0 +1,2034 @@
+# API-001《接口契约总览与设计规范》
+
+**文档编号：** API-001  
+**文档名称：** 接口契约总览与设计规范  
+**文档版本：** V1.0-DRAFT  
+**所属项目：** 企业级 AI Agent / RAG 平台  
+**所属阶段：** 07-接口与事件契约  
+**适用架构：** React + Java Platform + Python AI Engine  
+**关联文档：** ARCH-001～ARCH-013、DB-001～DB-012、PRD-01～PRD-17  
+**文档状态：** 草案，待后续接口文档细化与决策冻结
+
+---
+
+## 1. 文档目的
+
+### 1.1 编写目的
+
+本文定义企业级 AI Agent / RAG 平台的统一接口契约规范，明确：
+
+1. React 前端、Java Platform、Python AI Engine 之间的通信边界。
+2. 公网 REST API、内部 REST API、回调 API、MQ 命令与事件的适用范围。
+3. 统一请求、响应、错误码、分页、ID、时间和版本表达方式。
+4. 身份认证、服务认证、Delegation 和动态授权要求。
+5. 异步 Run、Task、取消、恢复、状态投影和 SSE 事件语义。
+6. 幂等、重试、超时、限流、并发和故障处理规范。
+7. 多租户隔离、数据脱敏、审计和链路追踪要求。
+8. OpenAPI、JSON Schema、事件 Schema 的版本治理方式。
+
+本文件是后续 API-002～API-015 的公共规范。
+
+### 1.2 设计目标
+
+| 目标 | 说明 |
+|---|---|
+| 边界明确 | 每项接口必须有明确的生产者、消费者和数据所有者 |
+| 权限可信 | 客户端身份不能替代服务端授权 |
+| 契约稳定 | 接口结构、错误码和事件语义可版本化 |
+| 执行可靠 | 长任务支持异步执行、断线续传和状态核验 |
+| 幂等安全 | 重复请求不能造成重复业务操作 |
+| 多租户隔离 | 每次资源访问均绑定可信 tenant 上下文 |
+| 可观测 | HTTP、MQ、Worker、模型调用贯穿统一 Trace |
+| 可演进 | API、消息和数据库结构能够独立演进 |
+
+### 1.3 非目标
+
+本文不负责：
+
+- 具体业务模块的完整 API 列表。
+- 每个数据库表的 CRUD 接口定义。
+- 每个事件的完整 JSON Schema。
+- Java Controller、Service 的代码实现。
+- Python FastAPI Router、Worker 的代码实现。
+- MQ 产品及集群的最终选型。
+- 所有业务错误码的最终编号分配。
+- OpenAPI 文档生成与部署流水线的实际实施。
+
+上述内容分别由后续接口文档、架构决策和开发任务定义。
+
+---
+
+## 2. 系统架构与接口边界
+
+### 2.1 系统逻辑架构
+
+平台采用三个逻辑层次：
+
+| 层次 | 技术 | 职责 |
+|---|---|---|
+| 前端交互层 | React | 管理工作台、AI 应用工作区、可视化和用户交互 |
+| 业务管理层 | Java Platform | 身份、租户、配置、权限、审批、计费、审计和任务管理 |
+| AI 执行层 | Python AI Engine | 模型调用、RAG、Agent、Tool、Workflow、Memory 和 Evaluation |
+
+核心原则：
+
+**Java 管理配置与治理，Python 管理执行事实。**
+
+React 不直接访问 Python 内部执行 API。
+
+Java 和 Python 不共享业务数据库，不允许跨库 JOIN、外键和直接访问对方数据库。
+
+### 2.2 接口通信关系
+
+```mermaid
+flowchart TB
+    UI[React 前端]
+    JAVA[Java Platform]
+    JDB[(platform_db)]
+    PY[Python AI Engine API]
+    WORKER[Python AI Worker]
+    EDB[(ai_engine_db)]
+    MQ[消息队列]
+    PROVIDER[模型供应商]
+    TOOL[外部 Tool / MCP]
+    OBJ[对象存储]
+
+    UI -->|公网 REST API| JAVA
+    UI -->|SSE 订阅| JAVA
+
+    JAVA --> JDB
+    JAVA -->|内部 REST API| PY
+    JAVA -->|Outbox 命令| MQ
+
+    MQ -->|执行命令| WORKER
+    WORKER --> EDB
+    PY --> EDB
+
+    PY -->|授权 / Secret Lease / Approval| JAVA
+    WORKER --> PROVIDER
+    WORKER --> TOOL
+
+    WORKER -->|执行事实事件| MQ
+    MQ -->|事件消费| JAVA
+
+    JAVA --> OBJ
+    WORKER --> OBJ
+```
+
+### 2.3 接口类型划分
+
+| 编号 | 接口类型 | 通信方向 | 主要用途 |
+|---|---|---|---|
+| IF-001 | 公网 REST API | React → Java | 平台业务操作 |
+| IF-002 | SSE API | React → Java | Run 事件订阅和续传 |
+| IF-003 | 内部 REST API | Java → Python | 校验、执行、状态查询 |
+| IF-004 | 内部授权 API | Python → Java | 授权检查、Secret Lease、审批消费 |
+| IF-005 | 内部回调 API | Python → Java | 受控事件补报和执行事实上报 |
+| IF-006 | MQ 命令 | Java → Python | Run、Cancel、Resume、Document 等命令 |
+| IF-007 | MQ 事件 | Python → Java | 执行状态、Usage、删除 ACK 等事实 |
+| IF-008 | 对象存储接口 | 前后端或执行服务 → 对象存储 | 受控文件上传、下载和产物访问 |
+
+### 2.4 各类接口的使用边界
+
+#### 2.4.1 React → Java
+
+React 只调用 Java 公网 API：
+
+```text
+/api/v1/**
+```
+
+主要包含：
+
+- 登录和用户信息。
+- 租户、组织、用户和权限管理。
+- Provider、Model、Prompt 配置。
+- Knowledge Base、Document 管理。
+- Agent、Tool、Workflow 管理。
+- Conversation、Run 和 Task 管理。
+- Approval、Usage、Audit 查询。
+- 文件上传、下载授权。
+- Run SSE 订阅。
+
+禁止：
+
+- 浏览器直接访问 Python 内部 API。
+- 浏览器直接操作 `ai_engine_db`。
+- 浏览器自行创建 Delegation。
+- 浏览器自行批准高风险 Tool。
+- 浏览器通过 GET 请求触发 AI 执行。
+- 在 URL 中传递 Prompt、Key、Token 或完整消息正文。
+
+#### 2.4.2 Java → Python
+
+Java 调用 Python 内部接口：
+
+```text
+/internal/v1/**
+```
+
+主要包含：
+
+- 配置和执行定义校验。
+- Run 执行入口。
+- Execution 状态查询。
+- Execution Event 读取。
+- Retrieval 请求。
+- Provider 连接测试。
+- 执行结果核验和对账。
+
+所有调用必须携带可信服务身份及受限 Delegation。
+
+长时间执行任务优先通过 MQ 提交命令，不应将长时间模型调用绑定在普通 HTTP 请求生命周期内。
+
+#### 2.4.3 Python → Java
+
+Python 调用 Java 内部授权及治理接口。
+
+主要包含：
+
+- 当前用户和资源授权检查。
+- Manifest 获取和核验。
+- Secret Lease 申请。
+- Approval 一次性消费。
+- 受控执行事实补报。
+
+Python 不拥有 Java 的身份、配置发布、审批和账本管理权限。
+
+#### 2.4.4 MQ
+
+MQ 用于跨服务可靠传递命令和事实事件。
+
+Java → Python：
+
+- ExecuteRun
+- CancelRun
+- ResumeRun
+- ProcessDocument
+- DeleteDocument
+- ActivateGeneration
+- Evaluate
+
+Python → Java：
+
+- RunStatusChanged
+- UsageMeasured
+- DocumentReady
+- DocumentDeleted
+- EvaluationFinished
+
+MQ 采用至少一次投递和消费者幂等机制。
+
+不承诺跨服务端到端 Exactly Once。
+
+---
+
+## 3. 接口公共规范
+
+### 3.1 URL 规范
+
+公网 API 统一使用：
+
+```text
+/api/v1/{resource}
+```
+
+Python 内部 API 统一使用：
+
+```text
+/internal/v1/{resource}
+```
+
+示例：
+
+```http
+GET /api/v1/agents
+GET /api/v1/agents/10001
+POST /api/v1/ai/runs
+
+POST /internal/v1/definitions/validate
+POST /internal/v1/executions
+GET  /internal/v1/executions/20001
+```
+
+要求：
+
+1. URL 使用小写英文。
+2. 多单词使用连字符或统一的资源命名方式。
+3. 资源使用名词表达。
+4. 资源集合使用复数形式。
+5. 不在 URL 中暴露数据库表名。
+6. 不允许客户端传入任意表名、SQL 或内部模块名称。
+7. 不通过 GET 请求执行具有业务副作用的操作。
+
+### 3.2 HTTP Method 规范
+
+| Method | 使用场景 | 是否允许产生业务副作用 |
+|---|---|---|
+| GET | 查询资源 | 否 |
+| POST | 创建资源、提交命令、执行动作 | 是 |
+| PUT | 完整替换资源或配置 | 是 |
+| PATCH | 部分更新资源或配置 | 是 |
+| DELETE | 删除或发起删除流程 | 是 |
+| HEAD | 查询资源元信息 | 否 |
+| OPTIONS | CORS 预检 | 否 |
+
+补充要求：
+
+- GET 不得触发模型调用、Tool 执行或 Run 创建。
+- DELETE 对异步删除任务应返回明确的受理结果。
+- PUT/PATCH 必须校验调用者权限和资源版本。
+- 发布、审批、取消、恢复等业务动作应使用明确的动作接口。
+
+### 3.3 Content-Type
+
+JSON 接口统一：
+
+```http
+Content-Type: application/json
+Accept: application/json
+```
+
+字符集：
+
+```text
+UTF-8
+```
+
+文件上传可以采用 `multipart/form-data` 或受控对象存储上传协议。
+
+文件下载使用正确的媒体类型，并设置安全的 `Content-Disposition`。
+
+SSE：
+
+```http
+Content-Type: text/event-stream
+Cache-Control: no-cache
+```
+
+### 3.4 ID 规范
+
+数据库内部主键采用 BIGINT。
+
+API 层统一将 ID 序列化为十进制字符串。
+
+示例：
+
+```json
+{
+  "id": "10001",
+  "tenantId": "20001",
+  "runId": "30001"
+}
+```
+
+原因：
+
+- 避免 JavaScript Number 对大整数精度的限制。
+- 保持 Java Long 与 Python 整数之间的映射一致。
+- 避免前端因超过安全整数范围产生错误。
+
+要求：
+
+1. ID 不得使用浮点数表达。
+2. 不允许前端自行生成数据库主键。
+3. runId、eventId、commandId 必须具有明确的全局或约定作用域唯一性。
+4. 跨数据库引用使用字符串 ID，不建立跨库外键。
+5. 对外 API 不暴露数据库内部自增策略。
+
+### 3.5 时间规范
+
+所有 API 时间统一使用 UTC ISO-8601 格式。
+
+示例：
+
+```json
+{
+  "createdAt": "2026-12-15T06:00:00Z",
+  "updatedAt": "2026-12-15T06:05:00Z"
+}
+```
+
+规则：
+
+- 统一使用 UTC。
+- 必须包含时区信息。
+- 不允许仅返回无时区的本地时间字符串。
+- 时间区间查询使用明确的起止边界。
+- 内部数据库时间采用 `TIMESTAMPTZ`。
+- 过期时间、租约时间和 Deadline 必须由服务端计算并验证。
+
+### 3.6 金额和计量数值
+
+金额使用 Decimal 字符串，必须携带币种。
+
+示例：
+
+```json
+{
+  "amount": "12.50000000",
+  "currency": "USD"
+}
+```
+
+Token、文件大小和计数等整数使用整数表达。
+
+Usage 未知时使用 `null`，不得用 `0` 表示未知。
+
+### 3.7 布尔值与枚举
+
+布尔值使用 JSON 原生 Boolean：
+
+```json
+{
+  "enabled": true
+}
+```
+
+枚举使用稳定字符串：
+
+```json
+{
+  "status": "RUNNING"
+}
+```
+
+要求：
+
+- 枚举值必须有明确语义。
+- 不允许直接将数据库内部状态编码为无文档说明的数字。
+- 新增枚举值时必须考虑旧消费者兼容。
+- 消费者遇到无法识别的非关键扩展字段可以忽略；遇到无法识别的关键业务状态必须安全失败。
+
+---
+
+## 4. 请求与响应契约
+
+### 4.1 标准请求头
+
+公网请求建议统一使用以下请求头：
+
+```http
+Authorization: Bearer <access_token>
+Content-Type: application/json
+Accept: application/json
+X-Request-Id: <request-id>
+traceparent: <w3c-traceparent>
+Idempotency-Key: <idempotency-key>
+If-Match: <etag>
+```
+
+其中：
+
+| Header | 作用 | 使用要求 |
+|---|---|---|
+| Authorization | 用户身份认证 | 由 Java 验证 |
+| X-Request-Id | 请求标识 | 建议每次请求提供或由网关生成 |
+| traceparent | 分布式链路追踪 | 遵循 W3C Trace Context |
+| Idempotency-Key | 幂等请求标识 | 有副作用的创建和动作接口使用 |
+| If-Match | 并发版本控制 | 更新、发布等接口按需要求 |
+
+以上请求头不是每个接口都必须同时提供，具体由接口文档确定。
+
+### 4.2 标准成功响应
+
+普通单资源响应：
+
+```json
+{
+  "data": {
+    "id": "10001",
+    "name": "Example Agent",
+    "status": "ACTIVE"
+  },
+  "traceId": "trace-xxxxxxxx"
+}
+```
+
+分页响应：
+
+```json
+{
+  "data": {
+    "items": [
+      {
+        "id": "10001",
+        "name": "Agent A"
+      },
+      {
+        "id": "10002",
+        "name": "Agent B"
+      }
+    ],
+    "total": 2,
+    "page": 1,
+    "size": 20
+  },
+  "traceId": "trace-xxxxxxxx"
+}
+```
+
+无内容响应：
+
+```http
+HTTP/1.1 204 No Content
+```
+
+204 响应不返回 JSON Body。
+
+### 4.3 标准错误响应
+
+统一错误结构：
+
+```json
+{
+  "error": {
+    "code": "RESOURCE_VERSION_CONFLICT",
+    "message": "The resource has been modified.",
+    "details": {
+      "expectedVersion": 3,
+      "currentVersion": 4
+    }
+  },
+  "traceId": "trace-xxxxxxxx"
+}
+```
+
+字段说明：
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| error.code | String | 稳定错误码 |
+| error.message | String | 可供调用方理解的错误描述 |
+| error.details | Object | 可选的结构化错误信息 |
+| traceId | String | 链路追踪标识 |
+
+错误信息不得包含：
+
+- SQL 原始语句。
+- 数据库账号或密码。
+- Provider API Key。
+- Secret Lease 内容。
+- 内部服务器文件路径。
+- 完整堆栈信息。
+- 未经授权的其他租户信息。
+- 未经授权的 Prompt、消息或 Tool 参数正文。
+
+### 4.4 参数校验错误
+
+对于 Schema、字段类型、参数范围等错误，统一采用结构化错误详情。
+
+示例：
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "Request validation failed.",
+    "details": {
+      "errors": [
+        {
+          "path": "/config/maxIterations",
+          "code": "OUT_OF_RANGE",
+          "message": "Value must be between 1 and 20."
+        }
+      ]
+    }
+  },
+  "traceId": "trace-xxxxxxxx"
+}
+```
+
+`path` 使用 JSON Pointer。
+
+对于 Workflow 图校验，还可以提供：
+
+- nodeId
+- edgeId
+- field
+- ruleCode
+
+错误详情不应依赖不可稳定解析的自然语言。
+
+---
+
+## 5. HTTP 状态码规范
+
+### 5.1 通用状态码
+
+| HTTP 状态码 | 含义 | 使用场景 |
+|---|---|---|
+| 200 | OK | 查询或同步操作成功 |
+| 201 | Created | 同步创建资源成功 |
+| 202 | Accepted | 异步任务已受理 |
+| 204 | No Content | 操作成功，无返回内容 |
+| 400 | Bad Request | 请求格式错误 |
+| 401 | Unauthorized | 未认证或认证失效 |
+| 403 | Forbidden | 已认证但无操作权限 |
+| 404 | Not Found | 资源不存在或按安全策略隐藏 |
+| 405 | Method Not Allowed | HTTP 方法不支持 |
+| 409 | Conflict | 业务状态或幂等冲突 |
+| 410 | Gone | 资源或事件已过期，不再可用 |
+| 412 | Precondition Failed | If-Match 版本不匹配 |
+| 413 | Payload Too Large | 请求体或文件超过限制 |
+| 415 | Unsupported Media Type | 媒体类型不支持 |
+| 422 | Unprocessable Entity | Schema 或业务参数校验失败 |
+| 428 | Precondition Required | 缺少强制版本条件 |
+| 429 | Too Many Requests | 限流或预算限制 |
+| 500 | Internal Server Error | 未预期服务端错误 |
+| 502 | Bad Gateway | 上游服务响应异常 |
+| 503 | Service Unavailable | 服务暂不可用 |
+| 504 | Gateway Timeout | 请求超过网关或服务端等待时间 |
+
+### 5.2 关键业务语义
+
+#### 401 与 403
+
+- 401：没有有效身份。
+- 403：身份有效，但不具备目标操作权限。
+- 对于需要隐藏资源存在性的越权查询，可以统一返回 404。
+
+#### 409 与 412
+
+- 409：业务状态冲突、幂等键冲突、重复动作冲突。
+- 412：客户端提交的资源版本与服务端当前版本不一致。
+
+#### 422
+
+用于表达：
+
+- JSON Schema 校验失败。
+- Agent 配置不合法。
+- Workflow 图结构不合法。
+- Prompt 变量定义不符合要求。
+- Model Capability 不满足执行条件。
+- 参数类型或取值不满足业务约束。
+
+#### 429
+
+用于表达：
+
+- 用户请求频率超限。
+- Tenant 配额不足。
+- Run 并发数超限。
+- Token 预算超限。
+- Provider 调用频率受限。
+
+响应可以包含：
+
+```http
+Retry-After: 10
+```
+
+但只有明确可重试的错误才应建议调用方重试。
+
+---
+
+## 6. 身份认证与授权规范
+
+### 6.1 身份认证原则
+
+Java Platform 是唯一身份认证和授权管理中心。
+
+React → Java：
+
+```text
+Browser
+  |
+  | Bearer Access Token
+  v
+Java Security
+  |
+  | 验证用户、租户、会话和权限
+  v
+Business API
+```
+
+要求：
+
+1. 用户身份必须由 Java 验证。
+2. tenantId 不得直接信任客户端提交的值。
+3. userId 不得通过请求 Header 自行声明。
+4. role、permission 不得通过裸 Header 伪造。
+5. 不能因为用户登录成功，就认为其拥有所有资源访问权限。
+6. Java 必须在服务端执行资源级授权。
+
+### 6.2 Java → Python 服务认证
+
+Java 调用 Python 时必须具备：
+
+- 服务身份认证。
+- 受限 Delegation。
+- Manifest 绑定。
+- Tenant 和 Run 绑定。
+- 明确的有效期。
+- 明确的调用范围。
+
+推荐信任上下文：
+
+```json
+{
+  "iss": "java-platform",
+  "aud": "python-ai-engine",
+  "tenantId": "10001",
+  "userId": "20001",
+  "runId": "30001",
+  "manifestHash": "sha256:xxxx",
+  "allowedActions": [
+    "EXECUTE_AGENT",
+    "RETRIEVE_KNOWLEDGE"
+  ],
+  "resourceScopes": [
+    {
+      "type": "AGENT_VERSION",
+      "id": "40001"
+    },
+    {
+      "type": "KNOWLEDGE_BASE",
+      "id": "50001"
+    }
+  ],
+  "authEpoch": 12,
+  "iat": "2026-12-15T06:00:00Z",
+  "exp": "2026-12-15T06:05:00Z",
+  "jti": "delegation-unique-id"
+}
+```
+
+该结构用于说明 Delegation 的绑定语义，具体签名格式和字段编码由后续安全与接口决策确定。
+
+### 6.3 Delegation 强制要求
+
+Delegation 至少绑定：
+
+| 字段 | 作用 |
+|---|---|
+| iss | 签发方 |
+| aud | 目标服务 |
+| tenantId | 租户 |
+| userId | 用户 |
+| runId | 运行实例 |
+| manifestHash | 执行配置快照 |
+| allowedActions | 允许执行的动作 |
+| resourceScopes | 允许访问的资源范围 |
+| authEpoch | 授权版本 |
+| iat | 签发时间 |
+| exp | 过期时间 |
+| jti | 唯一票据标识 |
+
+必须验证：
+
+- 签名有效。
+- issuer 合法。
+- audience 匹配。
+- tenant 匹配。
+- runId 匹配。
+- manifestHash 匹配。
+- action 在允许范围内。
+- 当前时间严格早于 exp。
+- jti 未被不合法复用。
+
+服务身份不能替代用户授权。
+
+### 6.4 动态授权
+
+Manifest 冻结的是执行配置，不是永久授权。
+
+以下动作必须重新检查当前授权：
+
+1. Tool 调用。
+2. 知识检索。
+3. 敏感资源读取。
+4. Run 恢复。
+5. 高风险副作用执行。
+6. 最终输出。
+7. Memory 读取和写入。
+8. 文件和对象下载。
+
+授权撤销后，即使旧 Manifest 中存在资源引用，也不能继续访问已经失去权限的资源。
+
+### 6.5 Fail-Closed
+
+当 Java 授权服务不可用时：
+
+- 不得继续执行新的受保护 Tool。
+- 不得绕过 ACL 继续检索。
+- 不得自动批准高风险操作。
+- 不得通过本地缓存角色永久放行。
+- 不得将服务身份当作用户授权。
+
+受保护操作必须失败关闭。
+
+---
+
+## 7. 版本控制与并发更新规范
+
+### 7.1 配置版本
+
+以下管理对象采用不可变版本：
+
+- Model Version
+- Prompt Version
+- Agent Version
+- Tool Version
+- Workflow Version
+- Knowledge Base Profile Version
+
+发布后不得直接修改历史版本内容。
+
+运行时必须引用明确版本 ID 和 Hash。
+
+禁止在运行 Manifest 中使用：
+
+```json
+{
+  "agentVersion": "latest"
+}
+```
+
+必须使用：
+
+```json
+{
+  "agentVersionId": "10001",
+  "definitionHash": "sha256:xxxx"
+}
+```
+
+### 7.2 If-Match
+
+管理类更新、发布和并发修改接口使用版本条件控制。
+
+请求示例：
+
+```http
+PUT /api/v1/agents/10001
+If-Match: "3"
+```
+
+服务端发现版本不一致时：
+
+```http
+HTTP/1.1 412 Precondition Failed
+```
+
+建议使用：
+
+- `rowVersion` 控制数据库并发更新。
+- `ETag` 表达资源版本。
+- `If-Match` 作为更新前置条件。
+
+不得仅依赖前端按钮禁用来防止并发修改。
+
+### 7.3 发布流程
+
+推荐流程：
+
+```mermaid
+sequenceDiagram
+    participant UI as React
+    participant J as Java Platform
+    participant P as Python Engine
+    participant DB as platform_db
+
+    UI->>J: 提交发布请求
+    J->>DB: 获取目标版本和Hash
+    J->>P: Validate(versionId, hash)
+    P-->>J: Validation Receipt
+    J->>J: 校验Receipt与依赖Hash
+    J->>DB: CAS发布事务
+    DB-->>J: 发布成功
+    J-->>UI: 返回Published Version
+```
+
+要求：
+
+1. Python Validate 必须绑定准确版本和 Hash。
+2. 校验过程不能产生模型调用或 Tool 副作用。
+3. Java 验证 Validation Receipt。
+4. 发布必须使用 CAS 或等价并发控制。
+5. 发布成功后历史版本不可变。
+6. 发布不等于授权冻结。
+
+---
+
+## 8. 幂等性规范
+
+### 8.1 使用场景
+
+以下接口必须重点支持幂等：
+
+- 创建 Run。
+- 创建 Task。
+- 提交异步文档处理。
+- 删除 Document。
+- 取消 Run。
+- 恢复 Run。
+- Approval 消费。
+- Tool 外部副作用。
+- MQ 命令消费。
+- Usage 事件入账。
+
+### 8.2 Idempotency-Key
+
+请求示例：
+
+```http
+POST /api/v1/ai/runs
+Idempotency-Key: run-create-unique-001
+```
+
+幂等记录应绑定：
+
+```text
+tenantId
+userId
+action
+idempotencyKey
+requestHash
+resultReference
+status
+createdAt
+expiresAt
+```
+
+唯一约束建议：
+
+```text
+UNIQUE(tenant_id, user_id, action, idempotency_key)
+```
+
+实际作用域必须在具体业务接口中进一步明确。
+
+### 8.3 幂等处理规则
+
+| 场景 | 处理方式 |
+|---|---|
+| 首次请求 | 正常执行 |
+| 相同 Key、相同请求内容 | 返回已有结果或执行状态 |
+| 相同 Key、不同请求内容 | 返回 409 |
+| 相同消息重复投递 | Inbox 去重 |
+| 同一审批票据重复消费 | 不重复授权新动作 |
+| 同一 Tool 逻辑调用重复请求 | 依据 logicalCallId 和业务幂等键恢复 |
+
+幂等结果必须与原始请求内容绑定，不能只比较 Key。
+
+### 8.4 UNKNOWN 处理
+
+外部写操作可能出现：
+
+```text
+请求已经发出
+    |
+    v
+外部系统可能已完成
+    |
+    v
+客户端没有收到响应
+    |
+    v
+结果 UNKNOWN
+```
+
+此时不得简单重试。
+
+必须：
+
+1. 保留原始 logicalCallId。
+2. 保留业务幂等键。
+3. 查询外部系统执行结果。
+4. 根据结果完成状态核验。
+5. 无法确认时保持 UNKNOWN。
+6. 只有确认可安全执行后，才允许进入新的执行决策。
+
+**UNKNOWN 不等于 FAILED，也不等于 SUCCESS。**
+
+---
+
+## 9. 异步执行 API 规范
+
+### 9.1 适用场景
+
+以下业务采用异步执行：
+
+- Agent Run。
+- Workflow Run。
+- 文档解析和索引。
+- Generation 构建。
+- Evaluation。
+- 批量处理。
+- 其他长时间 AI 执行任务。
+
+### 9.2 异步请求示例
+
+```http
+POST /api/v1/ai/runs
+Content-Type: application/json
+Idempotency-Key: run-create-001
+```
+
+请求：
+
+```json
+{
+  "agentVersionId": "10001",
+  "conversationId": "20001",
+  "input": {
+    "message": "请总结这份技术文档。"
+  }
+}
+```
+
+响应：
+
+```http
+HTTP/1.1 202 Accepted
+```
+
+```json
+{
+  "data": {
+    "runId": "30001",
+    "taskId": "40001",
+    "status": "ACCEPTED",
+    "eventsUrl": "/api/v1/ai/runs/30001/events"
+  },
+  "traceId": "trace-xxxxxxxx"
+}
+```
+
+具体字段由 API-008 进一步冻结。
+
+### 9.3 运行状态所有权
+
+| 状态或信息 | 唯一管理方 |
+|---|---|
+| 用户提交的执行意图 | Java |
+| Run 创建和授权 | Java |
+| Task 管理与控制意图 | Java |
+| Execution Lease | Python |
+| Worker Attempt | Python |
+| Checkpoint | Python |
+| 实际执行状态 | Python |
+| 执行事件序列 | Python |
+| 执行终态事实 | Python |
+| Java Run/Task 状态展示 | Java 投影 |
+
+Java 的状态投影不能成为第二套独立执行状态机。
+
+### 9.4 取消语义
+
+取消请求：
+
+```http
+POST /api/v1/ai/runs/30001/cancel
+```
+
+Java 首先记录：
+
+```text
+cancelRequested = true
+```
+
+随后向 Python 发送取消命令。
+
+Python 在安全检查点确认停止后，才能报告：
+
+```text
+CANCELED
+```
+
+以下状态不得混淆：
+
+- CANCEL_REQUESTED：取消请求已提交。
+- CANCELED：执行层已确认取消。
+- UNKNOWN：执行结果尚未核实。
+
+Java 不得仅因收到取消请求就将运行显示为已取消。
+
+### 9.5 恢复语义
+
+恢复接口：
+
+```http
+POST /api/v1/ai/runs/30001/resume
+```
+
+恢复前必须检查：
+
+- 当前用户是否仍有权限。
+- Run 是否允许恢复。
+- 原 Manifest 是否完整。
+- Deadline 是否有效。
+- Lease 和 Fencing 状态。
+- Checkpoint 是否兼容。
+- Secret Lease 是否需要重新申请。
+- 是否存在 UNKNOWN 外部副作用。
+- Approval 是否仍有效且已按规定消费。
+
+恢复必须使用原 Run 的 Manifest，不得静默切换到最新配置版本。
+
+---
+
+## 10. SSE 事件接口规范
+
+### 10.1 SSE 使用原则
+
+浏览器只能订阅 Java 提供的 SSE：
+
+```http
+GET /api/v1/ai/runs/{runId}/events
+```
+
+Java 负责：
+
+- 用户身份验证。
+- Run 访问权限验证。
+- 代理 Python 事件。
+- 授权失效时关闭订阅。
+- 按事件游标提供续传。
+
+Python 是执行事件的事实来源。
+
+### 10.2 SSE 事件格式
+
+示例：
+
+```text
+id: 12
+event: tool_result
+data: {"runId":"30001","traceId":"trace-xxx","eventType":"tool_result","payload":{"toolExecutionId":"50001","status":"SUCCESS"},"createdAt":"2026-12-15T06:10:00Z"}
+
+```
+
+字段说明：
+
+| 字段 | 说明 |
+|---|---|
+| id | Event Sequence |
+| event | SSE 事件类型 |
+| data | JSON 事件内容 |
+
+### 10.3 事件类型
+
+建议支持：
+
+| 事件 | 说明 |
+|---|---|
+| run_status | Run 状态变化 |
+| message_start | 消息开始 |
+| text_delta | 增量文本 |
+| tool_call | Tool 调用请求 |
+| tool_result | Tool 执行结果 |
+| citation | RAG 引用信息 |
+| usage | Usage 事实或展示信息 |
+| node_start | Workflow 节点开始 |
+| node_end | Workflow 节点结束 |
+| error | 执行错误 |
+| message_end | 消息结束 |
+
+事件类型和 Payload 由 API-011 进一步定义。
+
+### 10.4 断线续传
+
+客户端断线后：
+
+```http
+Last-Event-ID: 12
+```
+
+Java 根据原 Run 的事件序列继续传输。
+
+必须遵守：
+
+1. 断线不等于取消 Run。
+2. 重新连接不得重新创建 Run。
+3. 不得重新执行模型调用。
+4. 客户端通过 `runId + eventSeq` 去重。
+5. 事件必须先持久化，再对外推送。
+6. 不得跳过缺失的事件序列。
+7. 过期事件返回 410。
+8. 未来游标返回 422。
+9. 授权撤销后关闭连接。
+10. SSE URL 不允许携带永久 Token 或完整消息正文。
+
+### 10.5 事件过期
+
+当事件保留期已过，无法继续重放时：
+
+```http
+HTTP/1.1 410 Gone
+```
+
+客户端应重新查询 Run 当前状态及可访问结果，而不是重新提交执行请求。
+
+---
+
+## 11. MQ 命令与事件契约规范
+
+### 11.1 消息 Envelope
+
+统一消息结构：
+
+```json
+{
+  "messageId": "message-unique-id",
+  "messageType": "RunStatusChanged",
+  "messageKind": "EVENT",
+  "schemaVersion": "1.0",
+  "producer": "python-ai-engine",
+  "consumer": "java-platform",
+  "tenantId": "10001",
+  "aggregateType": "RUN",
+  "aggregateId": "30001",
+  "aggregateSequence": 12,
+  "commandId": null,
+  "correlationId": "correlation-001",
+  "causationId": "message-previous-id",
+  "runId": "30001",
+  "generationId": null,
+  "manifestHash": "sha256:xxxx",
+  "traceparent": "00-xxxx-xxxx-01",
+  "occurredAt": "2026-12-15T06:10:00Z",
+  "payload": {
+    "status": "RUNNING"
+  },
+  "payloadHash": "sha256:xxxx"
+}
+```
+
+字段说明：
+
+| 字段 | 说明 |
+|---|---|
+| messageId | 消息唯一标识 |
+| messageType | 消息类型 |
+| messageKind | COMMAND 或 EVENT |
+| schemaVersion | 消息结构版本 |
+| producer | 生产者 |
+| consumer | 逻辑消费者 |
+| tenantId | 租户 |
+| aggregateType | 聚合类型 |
+| aggregateId | 聚合标识 |
+| aggregateSequence | 聚合事件序号 |
+| commandId | 命令标识 |
+| correlationId | 关联请求标识 |
+| causationId | 上游消息标识 |
+| runId | 关联 Run |
+| generationId | 关联索引 Generation |
+| manifestHash | 执行配置快照 Hash |
+| traceparent | 链路上下文 |
+| occurredAt | 业务发生时间 |
+| payload | 业务数据 |
+| payloadHash | Payload 校验 Hash |
+
+非适用字段可以为空。
+
+### 11.2 消息安全要求
+
+消息中禁止存放：
+
+- Provider API Key。
+- 用户永久 Access Token。
+- Secret Lease 明文。
+- 完整文件二进制内容。
+- 不必要的完整 Prompt 或会话正文。
+- 可直接绕过 Java 授权的 Approval 凭证。
+
+敏感内容使用受权限保护的引用，并在消费端重新验证访问权限。
+
+### 11.3 消息可靠性
+
+采用：
+
+```text
+业务数据 + Outbox
+        |
+        v
+Relay 至少一次投递
+        |
+        v
+Inbox 去重
+        |
+        v
+本地事务处理
+        |
+        v
+提交业务结果
+```
+
+要求：
+
+1. Outbox 与业务数据在同一数据库事务提交。
+2. Relay 允许重复投递。
+3. Inbox 使用稳定消息标识和业务幂等键。
+4. Inbox 去重和业务处理在同一数据库事务内完成。
+5. 失败消息进入受控重试或 DEAD 状态。
+6. 消息乱序必须有明确处理规则。
+7. 使用 aggregateSequence 或 eventSeq 判断顺序。
+8. 不使用 occurredAt 时间戳替代严格事件顺序。
+9. 必须支持死信排查和人工恢复。
+10. 不承诺跨服务 Exactly Once。
+
+### 11.4 事件消费者规则
+
+消费者必须：
+
+- 校验消息结构。
+- 校验 Producer 身份。
+- 校验 tenantId。
+- 校验聚合标识。
+- 校验版本和 Hash。
+- 校验消息幂等性。
+- 校验事件序号。
+- 对无法处理的消息记录原因。
+
+对于重复事件：
+
+- 不重复产生业务副作用。
+- 不重复计入 Usage。
+- 不重复改变终态。
+- 不重复执行删除动作。
+
+对于乱序事件：
+
+- 不允许旧事件覆盖新状态。
+- 通过序号和状态机约束判断是否接受。
+- 缺失事件应通过对账机制修复。
+
+---
+
+## 12. 分页、排序和过滤规范
+
+### 12.1 分页请求
+
+第一版统一采用页码分页：
+
+```http
+GET /api/v1/agents?page=1&size=20
+```
+
+参数：
+
+| 参数 | 类型 | 默认值 | 约束 |
+|---|---|---|---|
+| page | Integer | 1 | 必须大于等于 1 |
+| size | Integer | 20 | 1～100 |
+| sort | String | 按接口定义 | 仅允许白名单字段 |
+| direction | String | desc | asc / desc |
+
+### 12.2 分页响应
+
+```json
+{
+  "data": {
+    "items": [],
+    "total": 0,
+    "page": 1,
+    "size": 20
+  },
+  "traceId": "trace-xxxxxxxx"
+}
+```
+
+### 12.3 排序规则
+
+不允许用户任意传入 SQL 字段名。
+
+错误示例：
+
+```text
+?sort=任意数据库字段
+```
+
+正确做法：
+
+```text
+?sort=createdAt&direction=desc
+```
+
+服务端将公开字段映射到受控查询字段。
+
+排序必须具有稳定的次级排序字段，避免相同排序值导致分页数据重复或遗漏。
+
+### 12.4 游标分页
+
+对于以下场景，可以使用游标分页：
+
+- 大量事件读取。
+- Run Event 历史查询。
+- Usage 明细查询。
+- 审计日志查询。
+- 大规模执行记录查询。
+
+示例：
+
+```http
+GET /api/v1/ai/runs/30001/events?after=12&limit=100
+```
+
+游标必须绑定查询范围，不能通过修改游标访问其他租户的数据。
+
+---
+
+## 13. 超时、重试和限流规范
+
+### 13.1 超时分层
+
+接口调用应分别控制：
+
+| 层级 | 控制内容 |
+|---|---|
+| Gateway | HTTP 请求总等待时间 |
+| Java API | 业务处理时间 |
+| Java → Python | 内部 HTTP 等待时间 |
+| MQ | 消息投递与消费期限 |
+| Python Worker | Run Deadline |
+| Provider Adapter | 单次模型请求超时 |
+| Tool Adapter | 单次外部工具请求超时 |
+| Authorization | 授权检查等待时间 |
+
+所有长时间执行都必须具有明确的绝对 Deadline。
+
+不能仅依靠 HTTP Timeout 终止后台 Run。
+
+### 13.2 重试原则
+
+| 操作 | 是否允许重试 | 约束 |
+|---|---|---|
+| GET 查询 | 通常允许 | 受限次数和退避 |
+| 配置读取 | 通常允许 | 只读 |
+| 配置更新 | 有条件允许 | 必须幂等或使用版本控制 |
+| 创建 Run | 有条件允许 | 必须携带 Idempotency-Key |
+| MQ 投递 | 允许 | Outbox/Inbox 去重 |
+| Model 请求 | 有条件允许 | 依据 Provider 请求结果和预算 |
+| Tool 只读操作 | 有条件允许 | 必须明确安全重试语义 |
+| Tool 外部写操作 | 禁止盲重试 | 必须业务幂等或先核验结果 |
+| Approval 消费 | 不允许重复授权 | CAS 一次消费 |
+| UNKNOWN 操作 | 禁止直接重放 | 先核验外部结果 |
+
+### 13.3 退避策略
+
+建议使用指数退避并加入随机抖动：
+
+```text
+delay = min(maxDelay, baseDelay × 2^attempt) + jitter
+```
+
+具体：
+
+- 最大尝试次数。
+- 初始退避时间。
+- 最大退避时间。
+- 随机抖动比例。
+- DEAD 阈值。
+
+均由后续 ADR 和具体接口策略冻结。
+
+### 13.4 限流
+
+限流至少考虑以下维度：
+
+```text
+tenantId
+userId
+apiKey / clientId
+resourceId
+providerId
+modelId
+runId
+```
+
+不同维度承担不同职责：
+
+- Tenant：租户整体配额。
+- User：用户级请求频率。
+- Provider：供应商调用限制。
+- Model：模型级并发与预算。
+- Run：单次执行预算。
+- Resource：高成本资源保护。
+
+### 13.5 并发控制
+
+必须区分：
+
+1. HTTP 请求并发。
+2. Tenant Run 并发。
+3. Worker 并发。
+4. Provider 并发。
+5. Tool 并发。
+6. Workflow 节点并发。
+
+不得使用单一线程池大小代表整个系统的并发能力。
+
+---
+
+## 14. 安全规范
+
+### 14.1 TLS 与服务间通信
+
+- 公网入口必须使用 TLS。
+- Java 与 Python 内部通信采用受控服务身份认证。
+- 服务间建议采用 mTLS 与短期签名 Delegation。
+- MQ 连接使用独立账号和最小权限。
+- 对象存储使用独立身份和受限 Bucket 权限。
+- 禁止通过普通 HTTP 明文传递 Secret。
+
+### 14.2 多租户隔离
+
+每个企业资源必须绑定可信 tenant 上下文。
+
+服务端必须从认证上下文或经过验证的服务上下文获取 tenantId。
+
+禁止：
+
+```java
+// 错误示例
+Long tenantId = request.getTenantId();
+```
+
+直接将客户端 tenantId 作为授权依据。
+
+正确原则：
+
+```text
+认证身份
+    |
+    v
+可信租户上下文
+    |
+    v
+资源 tenant 校验
+    |
+    v
+操作权限校验
+    |
+    v
+执行业务操作
+```
+
+数据库层还需要通过 tenant 复合约束防止跨租户引用。
+
+### 14.3 输入校验
+
+所有外部输入必须进行：
+
+- 类型校验。
+- 长度校验。
+- 枚举校验。
+- 范围校验。
+- Schema 校验。
+- 资源归属校验。
+- 权限校验。
+- 文件类型校验。
+- 内容大小限制。
+
+不能仅依靠 React 前端表单验证。
+
+### 14.4 SSRF 与外部网络访问
+
+Provider、HTTP Tool 和 MCP 连接配置必须执行服务端网络安全策略。
+
+至少防护：
+
+- 内网地址访问。
+- 云 Metadata 地址访问。
+- IPv4 / IPv6 地址变体。
+- DNS Rebinding。
+- 恶意重定向。
+- 非授权端口。
+- 跨域 Authorization Header 泄露。
+- 超大响应体。
+- 无限响应时间。
+
+模型不能自行修改已审核的外部请求地址和网络权限。
+
+### 14.5 文件安全
+
+文件上传必须考虑：
+
+- 文件大小限制。
+- MIME 类型检查。
+- 文件内容识别。
+- 病毒扫描。
+- 压缩炸弹。
+- 解压深度限制。
+- XXE。
+- 恶意宏。
+- HTML/SVG 执行风险。
+- 对象存储私有访问。
+
+对象 Key 不是授权凭证。
+
+下载必须通过 Java 权限校验或短期受限授权。
+
+### 14.6 Secret 管理
+
+Provider Key 由 Java 管理。
+
+Python 通过短期 Secret Lease 获取最小执行所需凭证。
+
+禁止在以下位置保存明文 Secret：
+
+- Prompt。
+- Manifest。
+- Checkpoint。
+- MQ 消息。
+- SSE。
+- 普通日志。
+- 前端 LocalStorage。
+- 普通数据库 JSON 配置。
+
+### 14.7 日志脱敏
+
+默认只记录：
+
+- tenantId。
+- userId。
+- runId。
+- taskId。
+- traceId。
+- resourceId。
+- eventId。
+- 状态。
+- 时间。
+- 错误码。
+- Usage 数量。
+- 必要的 Hash。
+
+完整正文、Prompt、Tool 参数和文件内容必须按最小权限、保留策略和审计要求处理。
+
+---
+
+## 15. 可观测性规范
+
+### 15.1 Trace 贯穿
+
+一次 AI Run 必须能关联：
+
+```text
+Browser Request
+    |
+    v
+Java API
+    |
+    v
+Platform Task
+    |
+    v
+Python Execution
+    |
+    v
+Agent / Workflow
+    |
+    +--> Model Call
+    |
+    +--> Retrieval
+    |
+    +--> Tool Call
+    |
+    +--> Checkpoint
+    |
+    v
+Execution Event
+    |
+    v
+Java Projection
+```
+
+统一使用 W3C Trace Context。
+
+### 15.2 标识字段
+
+| 字段 | 作用 |
+|---|---|
+| traceId | 一次分布式链路追踪 |
+| requestId | 一次请求标识 |
+| correlationId | 多消息关联 |
+| causationId | 消息因果关系 |
+| runId | AI 运行标识 |
+| taskId | 平台任务标识 |
+| executionId | Python 执行标识 |
+| eventId | 事件标识 |
+| commandId | 命令标识 |
+| tenantId | 租户标识 |
+
+### 15.3 关键监控指标
+
+建议建立：
+
+| 指标 | 说明 |
+|---|---|
+| api_request_total | API 请求总量 |
+| api_request_duration | API 请求耗时 |
+| api_error_total | API 错误数量 |
+| api_rate_limit_total | 限流次数 |
+| run_created_total | Run 创建量 |
+| run_success_total | Run 成功量 |
+| run_failed_total | Run 失败量 |
+| run_unknown_total | UNKNOWN Run 数量 |
+| run_duration | Run 执行耗时 |
+| worker_queue_lag | Worker 消费延迟 |
+| outbox_pending_count | Outbox 积压 |
+| inbox_duplicate_count | Inbox 重复消息 |
+| dead_message_count | DEAD 消息数量 |
+| authorization_denied_total | 授权拒绝次数 |
+| provider_error_total | Provider 错误数量 |
+| tool_unknown_total | UNKNOWN Tool 数量 |
+| usage_reconciliation_gap | Usage 对账差异 |
+
+高基数标识（如 runId、userId）不得直接作为 Prometheus 指标标签。
+
+### 15.4 执行事实与日志
+
+Python 的执行事件是执行事实来源。
+
+Java 保存状态投影和必要审计信息。
+
+当 Java 丢失事件时，必须能够通过 Python 按游标对账恢复。
+
+日志不能代替事件持久化。
+
+---
+
+## 16. API 版本与兼容性治理
+
+### 16.1 HTTP API 版本
+
+公网 API 第一版：
+
+```text
+/api/v1/**
+```
+
+内部 API 第一版：
+
+```text
+/internal/v1/**
+```
+
+主版本变化表示存在不兼容变更。
+
+以下变化通常属于不兼容变更：
+
+- 删除已有字段。
+- 修改字段类型。
+- 修改已有字段含义。
+- 删除已有枚举值。
+- 修改认证方式。
+- 改变幂等语义。
+- 改变异步任务状态语义。
+- 改变事件顺序保证。
+
+### 16.2 兼容变更
+
+通常可以作为兼容扩展：
+
+- 增加可选字段。
+- 增加新的独立接口。
+- 增加消费者可安全忽略的扩展信息。
+- 增加新的事件类型，但必须确保旧消费者不会误判为已知状态。
+
+增加枚举值不一定兼容。必须先确认所有消费者具备未知枚举的安全处理能力。
+
+### 16.3 消息 Schema 版本
+
+消息必须包含：
+
+```json
+{
+  "schemaVersion": "1.0"
+}
+```
+
+版本管理应独立于 HTTP API 版本。
+
+不能因为 HTTP API 是 v1，就认为所有 MQ 事件都必须使用相同版本号。
+
+### 16.4 废弃流程
+
+废弃接口必须：
+
+1. 明确废弃原因。
+2. 提供替代接口。
+3. 公布废弃时间。
+4. 监控旧接口调用量。
+5. 完成调用方迁移。
+6. 满足兼容窗口后才允许移除。
+
+不允许静默改变现有接口语义。
+
+---
+
+## 17. OpenAPI 与 Schema 管理规范
+
+### 17.1 OpenAPI
+
+Java Platform 使用 OpenAPI 描述公网 API。
+
+Python AI Engine 使用 OpenAPI 描述内部 REST API。
+
+建议分别生成：
+
+```text
+openapi/
+├── java-platform-public.yaml
+├── java-platform-internal.yaml
+└── python-ai-engine-internal.yaml
+```
+
+文件名为建议组织方式，实际目录由工程结构阶段确定。
+
+### 17.2 JSON Schema
+
+以下内容应有独立 Schema：
+
+- Standard Request。
+- Standard Response。
+- Standard Error。
+- Manifest。
+- Delegation。
+- Validation Receipt。
+- Tool Input / Output。
+- Workflow Definition。
+- MQ Envelope。
+- Run Event。
+- Usage Event。
+- Document Processing Command。
+
+### 17.3 契约测试
+
+需要建立：
+
+- 请求字段正向测试。
+- 请求字段负向测试。
+- 错误码测试。
+- 权限边界测试。
+- 多租户隔离测试。
+- 幂等重复请求测试。
+- 版本冲突测试。
+- MQ 重复消费测试。
+- MQ 乱序测试。
+- UNKNOWN 恢复测试。
+- SSE 断线续传测试。
+- Schema 兼容性测试。
+
+### 17.4 前端类型生成
+
+React 不应自行维护与后端长期漂移的接口类型。
+
+建议根据 OpenAPI 生成 TypeScript 类型。
+
+但生成的类型不能代替服务端运行时校验。
+
+---
+
+## 18. 接口文档组织与后续拆分
+
+本阶段接口契约按以下顺序展开：
+
+| 顺序 | 文档编号 | 文档名称 | 主要职责 |
+|---:|---|---|---|
+| 1 | API-001 | 接口契约总览与设计规范 | 全局公共规范 |
+| 2 | API-002 | Java Platform 公共 API 契约 | Java 公共接口总览 |
+| 3 | API-003 | 用户、租户与权限 API 契约 | 身份与授权接口 |
+| 4 | API-004 | 模型供应商与模型配置 API 契约 | Provider、Model、路由 |
+| 5 | API-005 | Prompt 模板与版本 API 契约 | Prompt 管理和发布 |
+| 6 | API-006 | 知识库与文档管理 API 契约 | KB、Document、生命周期 |
+| 7 | API-007 | Agent、Tool 与 Workflow API 契约 | Agent 和 Workflow 管理 |
+| 8 | API-008 | 对话、Run 与任务管理 API 契约 | Conversation、Run、Task、SSE |
+| 9 | API-009 | 审批、Usage 与审计 API 契约 | 审批、账本、审计 |
+| 10 | API-010 | Python AI Engine 内部 API 契约 | Java → Python |
+| 11 | API-011 | Python AI Engine 回调与事件契约 | Python → Java |
+| 12 | API-012 | Outbox、Inbox 与消息事件契约 | MQ 命令和事件 |
+| 13 | API-013 | 文件与对象存储 API 契约 | 上传、下载和文件授权 |
+| 14 | API-014 | RAG 与知识检索 API 契约 | Retrieval、Evidence、Generation |
+| 15 | API-015 | 错误码、异常处理与重试规范 | 全局错误与故障语义 |
+
+说明：
+
+- API-001 负责统一规范。
+- 后续文档负责具体接口字段和业务契约。
+- DB-011 负责 Outbox、Inbox 的数据库持久化设计。
+- API-012 负责 MQ 消息结构、消息类型和消费语义。
+- 两者相互引用，但不重复承担对方的设计职责。
+
+---
+
+## 19. 架构约束与待决策事项
+
+### 19.1 已确定的架构约束
+
+以下内容来自现有项目架构基线，后续接口文档必须遵守：
+
+| 编号 | 约束 | 说明 |
+|---|---|---|
+| API-CON-001 | React 只访问 Java 公网 API | 不直接调用 Python 内部运行接口 |
+| API-CON-002 | Java 是唯一身份权威 | Python 不独立管理平台用户身份 |
+| API-CON-003 | Java 管理配置和治理 | Python 不独立发布平台配置 |
+| API-CON-004 | Python 是执行事实来源 | Java 维护执行状态投影 |
+| API-CON-005 | 两个数据库独立 | 不跨库 JOIN、外键和直接访问 |
+| API-CON-006 | 服务间使用可信身份 | 不信任裸 Header 和客户端自报角色 |
+| API-CON-007 | Delegation 必须短期有效 | 绑定 tenant、user、run 和 manifest |
+| API-CON-008 | 授权必须动态检查 | Manifest 不代表永久授权 |
+| API-CON-009 | 高风险审批由 Java 控制 | 一次性 CAS 消费 |
+| API-CON-010 | UNKNOWN 不得盲重试 | 外部副作用必须先核验 |
+| API-CON-011 | MQ 至少一次投递 | 通过 Outbox/Inbox 和幂等实现可靠处理 |
+| API-CON-012 | 不承诺端到端 Exactly Once | 需要明确重复、乱序和补偿语义 |
+| API-CON-013 | SSE 经 Java 代理 | Python 事件不能直接开放给浏览器 |
+| API-CON-014 | 断线不取消 Run | 通过 Last-Event-ID 续传 |
+| API-CON-015 | 事件先持久化后推送 | 不以易失通知作为事件真源 |
+| API-CON-016 | 删除先撤销访问 | Python 清理 ACK 后 Java 才完成删除 |
+| API-CON-017 | Usage 唯一账本在 Java | Python 只报告原始计量事实 |
+| API-CON-018 | Manifest 使用显式版本 | 不允许运行期间使用 latest 替换版本 |
+
+### 19.2 待决策事项
+
+以下事项尚不能仅凭本文件认定为已冻结的实现决策：
+
+| 决策编号 | 待决策内容 | 建议方向 | 影响文档 |
+|---|---|---|---|
+| API-DEC-001 | 公网 API 域名和网关部署 | 统一 API Gateway / Nginx 入口 | API-002 |
+| API-DEC-002 | Access Token 具体方案 | Java 统一认证，短期访问凭证 | API-003 |
+| API-DEC-003 | Refresh Token 存储和轮换 | 服务端可撤销、轮换检测 | API-003 |
+| API-DEC-004 | Delegation 签名算法 | 非对称签名优先评估 | API-010、API-011 |
+| API-DEC-005 | 服务间 mTLS 证书管理 | 自动轮换与身份绑定 | API-010 |
+| API-DEC-006 | 公网与内部 API 超时值 | 按接口耗时和任务性质分层 | API-002、API-010 |
+| API-DEC-007 | 全局错误码编号规则 | 模块前缀 + 稳定错误标识 | API-015 |
+| API-DEC-008 | 分页策略扩展 | 普通列表页码，事件和大数据量游标 | API-002 |
+| API-DEC-009 | SSE 心跳和断线策略 | 心跳、续传、过期游标处理 | API-008 |
+| API-DEC-010 | 幂等记录保留期 | 根据业务重放窗口确定 | API-008、API-012 |
+| API-DEC-011 | MQ Schema Registry | 评估是否引入独立 Schema Registry | API-012 |
+| API-DEC-012 | MQ 消息最大尺寸 | 大对象使用引用而不是消息正文 | API-012 |
+| API-DEC-013 | MQ Topic 与 Partition Key | 按业务聚合顺序设计 | API-012 |
+| API-DEC-014 | API 限流具体阈值 | Tenant、User、Provider 多维度配置 | API-002、API-004 |
+| API-DEC-015 | API 请求体大小上限 | 按接口类别区分 | API-002、API-013 |
+| API-DEC-016 | OpenAPI 兼容性检查工具 | CI 自动化检查 | 后续工程规范 |
+| API-DEC-017 | API 废弃周期 | 结合客户端发布周期确定 | API-002 |
+| API-DEC-018 | 内部回调补报认证方式 | 服务身份、签名和幂等校验 | API-011 |
+
+上述建议不是已经批准的决策。具体数值、算法、组件和协议细节必须在对应文档或 ADR 中正式确认。
+
+---
+
+## 20. 验收标准
+
+API-001 的文档验收以规范完整性为主，不代表具体接口已经开发完成。
+
+### 20.1 架构边界
+
+| 验收编号 | 验收内容 | 通过标准 |
+|---|---|---|
+| API001-AC-001 | 前后端通信边界 | React 只调用 Java 公网 API |
+| API001-AC-002 | Java/Python 职责边界 | 配置治理与执行事实归属明确 |
+| API001-AC-003 | 数据库边界 | 不存在跨数据库直接访问约定 |
+| API001-AC-004 | API 分类 | REST、SSE、MQ 和文件接口分类明确 |
+
+### 20.2 公共契约
+
+| 验收编号 | 验收内容 | 通过标准 |
+|---|---|---|
+| API001-AC-005 | URL 规范 | 公网和内部 API 路径规则明确 |
+| API001-AC-006 | ID 规范 | API ID 统一字符串 |
+| API001-AC-007 | 时间规范 | UTC ISO-8601 |
+| API001-AC-008 | 响应结构 | 成功和错误结构统一 |
+| API001-AC-009 | HTTP 状态码 | 关键业务语义明确 |
+| API001-AC-010 | 分页 | 普通分页和游标分页边界明确 |
+
+### 20.3 安全与可靠性
+
+| 验收编号 | 验收内容 | 通过标准 |
+|---|---|---|
+| API001-AC-011 | 用户身份认证 | Java 唯一认证权威 |
+| API001-AC-012 | Delegation | 关键绑定字段明确 |
+| API001-AC-013 | 动态授权 | 受保护操作重新校验 |
+| API001-AC-014 | 幂等 | Key、Hash 和重复请求语义明确 |
+| API001-AC-015 | UNKNOWN | 禁止盲目重试 |
+| API001-AC-016 | MQ 可靠性 | Outbox/Inbox 与至少一次投递明确 |
+| API001-AC-017 | Approval | Java 一次性 CAS |
+| API001-AC-018 | Secret | 禁止进入普通消息和日志 |
+
+### 20.4 异步与可观测性
+
+| 验收编号 | 验收内容 | 通过标准 |
+|---|---|---|
+| API001-AC-019 | 异步执行 | 202 受理语义明确 |
+| API001-AC-020 | 状态所有权 | Python 执行事实、Java 状态投影 |
+| API001-AC-021 | 取消语义 | 请求取消不等于已经取消 |
+| API001-AC-022 | 恢复语义 | 原 Manifest 和动态授权校验 |
+| API001-AC-023 | SSE | Java 代理、Last-Event-ID 续传 |
+| API001-AC-024 | 事件持久化 | 先提交后推送 |
+| API001-AC-025 | Trace | W3C Trace Context 贯穿 |
+| API001-AC-026 | API 版本 | HTTP 和 MQ Schema 独立版本化 |
+
+### 20.5 文档交付
+
+| 验收编号 | 验收内容 | 通过标准 |
+|---|---|---|
+| API001-AC-027 | 后续文档引用 | API-002～API-015 有明确职责 |
+| API001-AC-028 | 数据库文档引用 | DB-001～DB-012 职责不冲突 |
+| API001-AC-029 | 架构文档引用 | 遵循 ARCH-001～ARCH-013 |
+| API001-AC-030 | 决策状态 | 已确定与待决策内容区分清楚 |
+
+---
+
+## 21. 关联文档
+
+### 21.1 架构文档
+
+- ARCH-001：总体系统架构。
+- ARCH-002：Java Platform 详细架构。
+- ARCH-003：Python AI Engine 详细架构。
+- ARCH-004～ARCH-013：相关模块架构、执行安全和配置版本设计。
+
+### 21.2 数据库文档
+
+- DB-001：Java 平台基础与租户管理。
+- DB-002：身份认证与授权。
+- DB-003：模型供应商与模型配置。
+- DB-004：Prompt 模板与版本管理。
+- DB-005：知识库与文档元数据。
+- DB-006：Agent、Tool 与 Workflow。
+- DB-007：对话、任务与运行管理。
+- DB-008：审批、Usage、计费与审计。
+- DB-009：Python AI Engine 执行。
+- DB-010：RAG、Chunk、Embedding 与 Generation。
+- DB-011：Outbox、Inbox 与事件持久化。
+- DB-012：文件、对象存储与数据生命周期。
+
+### 21.3 重要约束来源
+
+本文件尤其遵循以下项目既有架构事实：
+
+1. `docs/02-系统架构/Java-Python职责边界.md`
+2. `docs/02-系统架构/系统架构设计.md`
+3. `docs/07-API接口设计/API契约.md`
+4. `docs/06-数据库设计/数据字典.md`
+5. `docs/09-安全设计/安全设计.md`
+
+既有 `API契约.md` 已描述目标 API 的初步路径和请求语义。后续 API 文档应在此基础上细化，不能将其误认为已经实施的接口。
+
+---
+
+## 22. 文档结论
+
+API-001 建立整个企业级 AI Agent / RAG 平台的统一接口规范。
+
+必须长期保持以下原则：
+
+1. React 只访问 Java 公网 API。
+2. Java 是身份、授权、配置、审批和 Usage 账本的唯一权威。
+3. Python 是模型调用、Agent、Workflow、RAG 和执行事实的唯一权威。
+4. 两个后端通过受控 REST API 和 MQ 协作。
+5. 跨服务通信必须具有身份、租户、资源和版本绑定。
+6. 所有有副作用的操作必须考虑幂等。
+7. 外部副作用 UNKNOWN 时不得盲目重试。
+8. 长时间 AI 任务采用异步执行。
+9. SSE 只用于观察和续传，不负责创建或取消 Run。
+10. MQ 采用至少一次投递和 Inbox 去重，不宣称端到端 Exactly Once。
+11. 所有受保护资源访问必须动态授权。
+12. API 和事件契约必须版本化并接受兼容性治理。
+
+**文档状态：V1.0-DRAFT。**
+
+本文件完成的是接口公共规范设计，不代表 API 已经实现、OpenAPI 已经生成、契约测试已经通过或待决策事项已经冻结。

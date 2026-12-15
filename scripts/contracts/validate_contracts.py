@@ -6,12 +6,12 @@
 
 退出码：0 全部通过，1 有失败项
 
-覆盖（对齐 API-000 §12 四级验收）：
+覆盖（对齐 CONTRACT-001 §13 四级验收）：
   L2 语法有效  YAML / JSON 可解析
   L3 语义有效  Schema 结构正确、$ref 引用完整、错误码引用已注册
-  L4 兼容有效  （未实现——见 API-000 §12.1，需真实实现与契约测试）
+  L4 兼容有效  （未实现——见 CONTRACT-001 §13.3，需真实实现与契约测试）
 
-⚠️ 本脚本通过 ≠ 接口已实现。见 API-000 §12.1。
+⚠️ 本脚本通过 ≠ 接口已实现。见 CONTRACT-001 §13.3。
 """
 from __future__ import annotations
 
@@ -301,10 +301,10 @@ def check_doc_references() -> None:
     api_docs = sorted(docs_dir.glob("API-*.md"))
     stats["api_docs"] = len(api_docs)
 
-    # 检查 API-000 映射表中提到的 contracts/ 文件是否真实存在
-    index = docs_dir / "API-000-契约产物清单与目录映射.md"
+    # 检查契约映射表中提到的 contracts/ 文件是否真实存在
+    index = docs_dir / "CONTRACT-001-契约产物清单与目录映射.md"
     if not index.exists():
-        fail("[L3/docs] 缺少 API-000 契约产物清单与目录映射")
+        fail("[L3/docs] 缺少 CONTRACT-001 契约产物清单与目录映射")
         return
 
     text = index.read_text(encoding="utf-8")
@@ -319,7 +319,7 @@ def check_doc_references() -> None:
     if missing:
         # 计划中的文件尚未创建属正常，降级为提示
         warn(
-            f"[L3/docs] API-000 引用但尚未创建的契约文件 {len(missing)} 个"
+            f"[L3/docs] CONTRACT-001 引用但尚未创建的契约文件 {len(missing)} 个"
             f"（属建设期正常状态）: {', '.join(missing[:5])}"
             + (" ..." if len(missing) > 5 else "")
         )
@@ -328,8 +328,143 @@ def check_doc_references() -> None:
     existing_ids = {p.name.split("-")[1] for p in api_docs if p.name.startswith("API-")}
 
 
+# ---------------------------------------------------------------------------
+# L3: OpenAPI 公共 Schema 校验（CONTRACT-002 落地）
+# ---------------------------------------------------------------------------
+OPENAPI_COMMON = CONTRACTS / "openapi" / "common"
+
+REQUIRED_COMMON_SCHEMAS = {
+    "schemas/identifiers.yaml": ["Identifier", "NullableIdentifier"],
+    "schemas/timestamps.yaml": ["UtcTimestamp", "NullableUtcTimestamp"],
+    "schemas/common.yaml": ["TraceId", "CurrencyCode", "DecimalAmount", "Money",
+                            "SuccessEnvelope"],
+    "schemas/error.yaml": ["ErrorFieldDetail", "ErrorDetails", "ErrorBody",
+                           "ErrorResponse"],
+    "schemas/pagination.yaml": ["PaginationRequest", "PageMetadata", "PaginatedData",
+                                "PaginatedResponse"],
+    "parameters/idempotency-key.yaml": ["IdempotencyKey"],
+    "parameters/if-match.yaml": ["IfMatch"],
+    "parameters/last-event-id.yaml": ["LastEventId"],
+}
+
+
+def check_openapi_common() -> None:
+    """校验 CONTRACT-002 的 8 个公共契约文件与必要 schema 是否存在。"""
+    if not HAS_YAML:
+        return
+
+    total = 0
+    for rel, required_names in REQUIRED_COMMON_SCHEMAS.items():
+        path = OPENAPI_COMMON / rel
+        if not path.exists():
+            fail(f"[L3/openapi-common] 缺少文件: {rel}")
+            continue
+
+        try:
+            data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except yaml.YAMLError as e:
+            fail(f"[L3/openapi-common] {rel} YAML 解析失败: {e}")
+            continue
+
+        comp = (data or {}).get("components") or {}
+        bucket = comp.get("schemas") or comp.get("parameters") or {}
+        total += len(bucket)
+
+        for name in required_names:
+            if name not in bucket:
+                fail(f"[L3/openapi-common] {rel} 缺少定义: {name}")
+
+        # 公共 schema 内不应有悬空的组件内 $ref
+        for name, spec in bucket.items():
+            for ref in _collect_refs(spec):
+                if ref.startswith("#/components/"):
+                    parts = ref.lstrip("#/").split("/")
+                    node = data
+                    ok = True
+                    for token in parts:
+                        if not isinstance(node, dict) or token not in node:
+                            ok = False
+                            break
+                        node = node[token]
+                    if not ok:
+                        fail(f"[L3/openapi-common] {rel}#{name} $ref 无法解析: {ref}")
+
+    stats["openapi_common_defs"] = total
+
+
+def _collect_refs(node) -> list[str]:
+    out = []
+
+    def walk(n):
+        if isinstance(n, dict):
+            for k, v in n.items():
+                if k == "$ref" and isinstance(v, str):
+                    out.append(v)
+                else:
+                    walk(v)
+        elif isinstance(n, list):
+            for item in n:
+                walk(item)
+
+    walk(node)
+    return out
+
+
+def check_error_dual_form() -> None:
+    """error.yaml（OpenAPI 形态）与 error-response.schema.json（JSON Schema 形态）
+    必须是同一契约的两种序列化形态，字段不得漂移。
+
+    这是 CONTRACT-001 / CONTRACT-002 中「单一真源」承诺的可执行保证。
+    """
+    if not HAS_YAML:
+        return
+
+    y_path = OPENAPI_COMMON / "schemas" / "error.yaml"
+    j_path = CONTRACTS / "errors" / "error-response.schema.json"
+    if not y_path.exists() or not j_path.exists():
+        return
+
+    try:
+        y = yaml.safe_load(y_path.read_text(encoding="utf-8"))
+        j = json.loads(j_path.read_text(encoding="utf-8"))
+    except (yaml.YAMLError, json.JSONDecodeError) as e:
+        fail(f"[L3/error-dual] 解析失败: {e}")
+        return
+
+    ys = ((y or {}).get("components") or {}).get("schemas") or {}
+    y_resp = ys.get("ErrorResponse")
+    if not y_resp:
+        fail("[L3/error-dual] error.yaml 缺少 ErrorResponse")
+        return
+
+    # 顶层必填字段
+    y_req = set(y_resp.get("required") or [])
+    j_req = set(j.get("required") or [])
+    if y_req != j_req:
+        fail(f"[L3/error-dual] 顶层 required 不一致: yaml={sorted(y_req)} "
+             f"json={sorted(j_req)}")
+
+    # error 对象内部必填字段
+    y_err = ys.get("ErrorBody") or {}
+    j_err = ((j.get("properties") or {}).get("error") or {})
+    y_err_req = set(y_err.get("required") or [])
+    j_err_req = set(j_err.get("required") or [])
+    if y_err_req != j_err_req:
+        fail(f"[L3/error-dual] error.required 不一致: yaml={sorted(y_err_req)} "
+             f"json={sorted(j_err_req)}")
+
+    # 顶层属性名集合
+    y_props = set((y_resp.get("properties") or {}).keys())
+    j_props = set((j.get("properties") or {}).keys())
+    if y_props != j_props:
+        fail(f"[L3/error-dual] 顶层属性不一致: yaml={sorted(y_props)} "
+             f"json={sorted(j_props)}")
+
+    stats["error_dual_checked"] = 1
+
+
 def check_directory_contract() -> None:
-    """API-000 §2 的三条硬边界。"""
+    """CONTRACT-001 §1.1 的三条硬边界。"""
     # B1: contracts/ 不放 Markdown 设计说明
     md_in_contracts = [p for p in CONTRACTS.rglob("*.md")]
     for p in md_in_contracts:
@@ -361,23 +496,27 @@ def main() -> int:
         return 1
 
     print("=" * 70)
-    print("契约产物校验（API-000 §12）")
+    print("契约产物校验（CONTRACT-001 §13）")
     print("=" * 70)
 
     json_files = check_json_syntax()
     yaml_files = check_yaml_syntax()
     check_error_catalog()
     check_schema_refs(json_files)
+    check_openapi_common()
+    check_error_dual_form()
     check_doc_references()
     check_directory_contract()
 
     print()
     print("--- 统计 ---")
-    print(f"  JSON 文件      : {stats.get('json', 0)}")
-    print(f"  YAML 文件      : {stats.get('yaml', 0)}")
-    print(f"  错误码         : {stats.get('error_codes', 0)}")
-    print(f"  Schema ($id)   : {stats.get('schema_ids', 0)}")
-    print(f"  API 文档       : {stats.get('api_docs', 0)}")
+    print(f"  JSON 文件        : {stats.get('json', 0)}")
+    print(f"  YAML 文件        : {stats.get('yaml', 0)}")
+    print(f"  错误码           : {stats.get('error_codes', 0)}")
+    print(f"  Schema ($id)     : {stats.get('schema_ids', 0)}")
+    print(f"  公共契约定义     : {stats.get('openapi_common_defs', 0)}")
+    print(f"  错误双形态校验   : {'已执行' if stats.get('error_dual_checked') else '跳过'}")
+    print(f"  API 文档         : {stats.get('api_docs', 0)}")
 
     if args.verbose and (json_files or yaml_files):
         print()
@@ -400,7 +539,7 @@ def main() -> int:
 
     print("=== PASS（L2 语法 + L3 语义 + 引用完整性）===")
     print()
-    print("⚠️ L4 兼容性校验未实现；契约通过校验 ≠ 接口已实现（API-000 §12.1）。")
+    print("⚠️ L4 兼容性校验未实现；契约通过校验 ≠ 接口已实现（CONTRACT-001 §13.3）。")
     return 0
 
 

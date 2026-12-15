@@ -1,0 +1,99 @@
+# 公共分页 Schema
+#
+# 真源：CONTRACT-002 §8（统一分页响应）
+# 校验：scripts/contracts/validate_contracts.py
+#
+# ⚠️ page 从 1 开始；size 默认 20、最大 100；total 是**符合过滤条件的总数**，
+#    不是当前页数量。
+# ⚠️ items 即使无数据也必须返回空数组 []，不得返回 null。
+# ⚠️ 游标分页（cursor-based）不得包装成 page/size 结构 —— 必须由具体 API
+#    明确说明其分页语义，不可伪装成页码分页。
+# ⚠️ 排序必须稳定：仅用非唯一字段排序时，须追加唯一字段作为最终排序条件，
+#    否则翻页会出现重复或遗漏。
+
+components:
+  schemas:
+
+    PaginationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        page:
+          type: integer
+          minimum: 1
+          default: 1
+          description: 页码，从 1 开始。
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+          description: 每页数量。
+
+    PageMetadata:
+      type: object
+      additionalProperties: false
+      required:
+        - total
+        - page
+        - size
+      properties:
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 符合过滤条件的总记录数（非当前页数量）。
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+
+    PaginatedData:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+        - total
+        - page
+        - size
+      properties:
+        items:
+          type: array
+          # 占位：具体 API 必须通过 allOf 或独立 schema 约束元素类型
+          items: {}
+          description: 当前页数据。无数据时返回空数组，不得返回 null。
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+
+    PaginatedResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+        - traceId
+      properties:
+        data:
+          $ref: '#/components/schemas/PaginatedData'
+        traceId:
+          type: string
+          minLength: 1
+          maxLength: 128
+      examples:
+        - data:
+            items: []
+            total: 120
+            page: 1
+            size: 20
+          traceId: trace-123456

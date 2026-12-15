@@ -1,0 +1,50 @@
+# 公共时间类型定义
+#
+# 真源：CONTRACT-002 §4（时间公共类型）
+# 校验：scripts/contracts/validate_contracts.py
+#
+# ⚠️ 所有跨服务传输时间一律 UTC，格式 YYYY-MM-DDTHH:mm:ss.sssZ（毫秒精度）。
+#    本地时间、非 UTC 偏移、Unix Timestamp 均不接受。
+# ⚠️ 时间格式相同 ≠ 业务语义相同：
+#    createdAt（资源创建）/ occurredAt（事件发生）/ completedAt（任务完成）
+#    / expiresAt（票据失效）语义各异，由各业务模块定义。
+
+components:
+  schemas:
+    UtcTimestamp:
+      type: string
+      format: date-time
+      pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$'
+      examples:
+        - '2026-12-15T08:30:00.000Z'
+      description: >
+        UTC timestamp in RFC 3339 format with millisecond precision.
+        Local time and non-UTC offsets are not accepted.
+
+    NullableUtcTimestamp:
+      description: Optional nullable UTC timestamp.
+      oneOf:
+        - $ref: '#/components/schemas/UtcTimestamp'
+        - type: 'null'
+
+    # 高频时间字段的语义别名 —— 统一引用 UtcTimestamp，仅补充语义说明。
+    # 目的：防止各模块对同一字段写出不同的格式约束。
+    CreatedAt:
+      allOf:
+        - $ref: '#/components/schemas/UtcTimestamp'
+      description: 资源创建时间。
+
+    UpdatedAt:
+      allOf:
+        - $ref: '#/components/schemas/UtcTimestamp'
+      description: 资源最后更新时间。
+
+    OccurredAt:
+      allOf:
+        - $ref: '#/components/schemas/UtcTimestamp'
+      description: 事件实际发生时间（不是发送时间）。
+
+    ExpiresAt:
+      allOf:
+        - $ref: '#/components/schemas/UtcTimestamp'
+      description: 授权票据、租约或令牌的失效时间。

@@ -1,0 +1,100 @@
+# 公共基础 Schema：TraceId / 金额 / 成功响应
+#
+# 真源：CONTRACT-002 §5（金额）、§6（Trace ID）、§7（统一成功响应）
+# 校验：scripts/contracts/validate_contracts.py
+#
+# ⚠️ 金额一律 Decimal 字符串，禁止 JSON Number（浮点精度不可靠）。
+# ⚠️ traceId ≠ traceparent：
+#    traceId      用于 API 响应与日志排障
+#    traceparent  W3C 分布式追踪上下文传播
+#    二者职责不同，不可互相替代。
+
+components:
+  schemas:
+
+    # ------------------------------------------------------------------
+    # Trace / 追踪
+    # ------------------------------------------------------------------
+    TraceId:
+      type: string
+      minLength: 1
+      maxLength: 128
+      pattern: '^[A-Za-z0-9._:-]+$'
+      description: Request correlation identifier.
+      examples:
+        - 'trace-123456'
+
+    Traceparent:
+      type: string
+      pattern: '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
+      description: >
+        W3C Trace Context traceparent header value.
+        Propagated across service boundaries and MQ messages.
+      examples:
+        - '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01'
+
+    # ------------------------------------------------------------------
+    # 金额
+    # ------------------------------------------------------------------
+    CurrencyCode:
+      type: string
+      pattern: '^[A-Z]{3}$'
+      minLength: 3
+      maxLength: 3
+      description: ISO 4217 currency code (uppercase).
+      examples:
+        - 'USD'
+        - 'CNY'
+
+    DecimalAmount:
+      type: string
+      minLength: 1
+      maxLength: 40
+      # 可选负号 + 整数部分（无前导零，0 除外）+ 可选小数部分
+      # 明确排除：科学计数法(1e5)、千位分隔符(1,234.5)、货币符号($12)
+      pattern: '^-?(0|[1-9][0-9]*)(\.[0-9]+)?$'
+      description: >
+        Decimal amount represented as a string.
+        Scientific notation, thousands separators and currency symbols
+        are not allowed.
+      examples:
+        - '12.500000'
+        - '0.0001'
+        - '-3.25'
+
+    Money:
+      type: object
+      additionalProperties: false
+      required:
+        - amount
+        - currency
+      properties:
+        amount:
+          $ref: '#/components/schemas/DecimalAmount'
+        currency:
+          $ref: '#/components/schemas/CurrencyCode'
+      description: >
+        Monetary value. Use only for money; token counts, latencies and
+        request counts must use integer types instead.
+
+    # ------------------------------------------------------------------
+    # 统一成功响应
+    # ------------------------------------------------------------------
+    SuccessEnvelope:
+      type: object
+      additionalProperties: false
+      required:
+        - data
+        - traceId
+      properties:
+        data: {}
+        traceId:
+          $ref: '#/components/schemas/TraceId'
+      description: >
+        Standard successful API response envelope.
+        data is intentionally unconstrained here; each API must
+        narrow the actual type in its own operation definition.
+      examples:
+        - data:
+            id: '100001'
+          traceId: 'trace-123456'

@@ -9,7 +9,7 @@
 | 类别 | 方向 | 幂等字段 | 顺序字段 | 目录 |
 |---|---|---|---|---|
 | **A. MQ Commands** | Java → Python，要求执行 | `commandId` | `aggregateVersion` | `contracts/events/commands/` |
-| **B. MQ Events** | Python → Java，报告事实 | `eventId` | `aggregateVersion` | `contracts/events/events/` |
+| **B. MQ Events** | Python → Java，报告事实 | `eventId` | `aggregateVersion` | `contracts/events/messages/` |
 | **C. SSE Events** | Python→Java→React，流式 | 无（至少一次投递） | `eventSeq` | `contracts/events/sse/` |
 
 ### 为什么三个字段不能互相替代

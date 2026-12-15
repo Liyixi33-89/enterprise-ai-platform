@@ -1,0 +1,33 @@
+# 公共 ID 类型定义
+#
+# 真源：CONTRACT-002 §3（ID 公共类型）
+# 校验：scripts/contracts/validate_contracts.py
+#
+# ⚠️ 本文件是 ID 类型的唯一机器可读真源。
+#    各业务 OpenAPI 必须 $ref 引用，禁止自行定义不同的 ID 正则。
+# ⚠️ 业务 ID 一律用十进制字符串表达，原因见 CONTRACT-002 §3.1：
+#    Java long 可表示大整数，但 JavaScript Number 有安全整数上限，
+#    超过后前端会精度丢失。
+
+components:
+  schemas:
+    Identifier:
+      type: string
+      minLength: 1
+      maxLength: 20
+      # 十进制数字，不允许前导零（除 0 本身，但业务 ID 从 1 开始）
+      pattern: '^[1-9][0-9]*$'
+      description: >
+        Platform business identifier represented as a decimal string.
+        Must not be serialized as a JSON number.
+      examples:
+        - '100001'
+        - '20001'
+
+    NullableIdentifier:
+      description: >
+        Optional nullable business identifier.
+        Only use when the business field explicitly allows null.
+      oneOf:
+        - $ref: '#/components/schemas/Identifier'
+        - type: 'null'

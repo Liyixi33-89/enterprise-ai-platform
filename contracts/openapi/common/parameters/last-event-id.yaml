@@ -1,0 +1,40 @@
+# 公共请求头参数：Last-Event-ID
+#
+# 真源：CONTRACT-002 §10.3
+# 校验：scripts/contracts/validate_contracts.py
+#
+# 适用操作：SSE 事件流续传、Run 执行过程重连、浏览器断线恢复事件消费。
+#
+# ⚠️ Last-Event-ID 是 HTTP 请求头，**不是**业务事件中的 eventSeq 字段。
+#    具体编码方式由 API-008 / API-011 进一步定义。
+# ⚠️ 续传规则：
+#    1. SSE Event ID 必须对应持久化事件序号或可恢复的事件游标
+#    2. 事件必须先持久化，再向客户端推送
+#    3. Java 负责公网 SSE 代理
+#    4. Java 不得擅自重新分配 Python 事件的原始顺序标识
+#    5. 重放可能出现重复事件，客户端必须支持去重
+#    6. 已过期游标 -> 410
+#    7. 不合法或超前的游标 -> 422
+#    8. 权限撤销后不得继续推送受保护事件
+
+components:
+  parameters:
+    LastEventId:
+      name: Last-Event-ID
+      in: header
+      required: false
+      description: >
+        Last event cursor received by the client.
+        Used to resume a persisted SSE event stream.
+
+        This is an HTTP header, not the eventSeq field inside business events.
+        The concrete encoding is defined by API-008 (public SSE proxy) and
+        API-011 (engine event persistence).
+
+        Expired cursor: 410. Invalid or future cursor: 422.
+        Replay may deliver duplicates; clients must deduplicate.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 256
+      example: '12'

@@ -1,0 +1,36 @@
+# 公共请求头参数：Idempotency-Key
+#
+# 真源：CONTRACT-002 §10.1
+# 校验：scripts/contracts/validate_contracts.py
+#
+# 适用操作：创建 Run / Task / 需避免重复执行的资源、删除等有外部副作用的操作、
+#          审批消费、其他明确要求幂等的写操作。
+# 不要求普通 GET 携带。
+#
+# ⚠️ 服务端幂等作用域至少绑定：tenantId + userId + action + idempotencyKey
+# ⚠️ 服务端还必须保存**规范化请求内容的 Hash**。
+#    不能仅凭请求头相同就认定两个请求完全相同。
+
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >
+        Client-generated key used to make supported write operations idempotent.
+        Scope is bound to tenantId + userId + action + the key itself;
+        the server also persists a hash of the normalized request body.
+
+        Server behavior:
+        - first submission: execute the operation
+        - same key + same request hash: return the original result / task id
+        - same key + different request hash: 409
+        - original request still in flight: return a recognizable in-progress state
+        - external side effect unknown: enter UNKNOWN adjudication flow
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+        pattern: '^[A-Za-z0-9._:-]+$'
+      example: 'idem-7f3c9a2e-4b1d-4e8f-9a6c-2d5e8b1f3a7c'

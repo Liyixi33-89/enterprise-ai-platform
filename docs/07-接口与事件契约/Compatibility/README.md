@@ -10,8 +10,8 @@
 | `contracts/compatibility/breaking-change-policy.md` | 破坏性变更规则 | ⏳ 待建 |
 | `contracts/compatibility/deprecated-contracts.yaml` | 已废弃字段与事件清单 | ⏳ 待建 |
 | `contracts/compatibility/compatibility-matrix.yaml` | 每个契约的兼容规则与消费者清单 | ⏳ 待建 |
-| `contracts/compatibility/fixtures/valid/` | 正向样例（契约测试共用） | 📁 空 |
-| `contracts/compatibility/fixtures/invalid/` | 负向样例 | 📁 空 |
+| `contracts/compatibility/fixtures/positive/` | 正向样例（契约测试共用） | 📁 空 |
+| `contracts/compatibility/fixtures/negative/` | 负向样例 | 📁 空 |
 
 ## 为什么不能只存一份「版本说明」
 

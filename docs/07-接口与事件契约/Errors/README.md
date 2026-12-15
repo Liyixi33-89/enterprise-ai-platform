@@ -8,7 +8,7 @@
 |---|---|---|
 | `contracts/errors/error-catalog.yaml` | **22 个错误码注册表**（唯一真源） | ✅ 已建 |
 | `contracts/errors/error-response.schema.json` | 统一错误响应结构 | ✅ 已建 |
-| `contracts/errors/error-codes/` | 按模块拆分的错误码（大型化后启用） | 📁 空目录 |
+| `contracts/errors/modules/` | 按模块拆分的错误码（大型化后启用） | 📁 空目录 |
 
 ## 错误码模块前缀（`API-015` 定义）
 
