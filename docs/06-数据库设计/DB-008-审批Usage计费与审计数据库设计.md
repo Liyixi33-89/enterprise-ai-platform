@@ -1207,12 +1207,12 @@ CREATE TABLE ai_approval (
 
     CONSTRAINT fk_ai_approval_run
         FOREIGN KEY (tenant_id, run_id)
-        REFERENCES ai_run(tenant_id, id)
+        REFERENCES platform_run(tenant_id, id)
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_ai_approval_task
         FOREIGN KEY (tenant_id, task_id)
-        REFERENCES ai_task(tenant_id, id)
+        REFERENCES platform_task(tenant_id, id)
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_ai_approval_policy
@@ -1349,7 +1349,7 @@ CREATE TABLE ai_approval_consumption (
 
     CONSTRAINT fk_ai_approval_consumption_run
         FOREIGN KEY (tenant_id, run_id)
-        REFERENCES ai_run(tenant_id, id)
+        REFERENCES platform_run(tenant_id, id)
         ON DELETE RESTRICT,
 
     CONSTRAINT uk_ai_approval_consumption_request
@@ -1408,12 +1408,12 @@ CREATE TABLE ai_usage_record (
 
     CONSTRAINT fk_ai_usage_record_run
         FOREIGN KEY (tenant_id, run_id)
-        REFERENCES ai_run(tenant_id, id)
+        REFERENCES platform_run(tenant_id, id)
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_ai_usage_record_task
         FOREIGN KEY (tenant_id, task_id)
-        REFERENCES ai_task(tenant_id, id)
+        REFERENCES platform_task(tenant_id, id)
         ON DELETE RESTRICT,
 
     CONSTRAINT uk_ai_usage_record_id
