@@ -764,6 +764,15 @@ components:
 6. 不返回完整 Provider 原始错误响应。
 7. 不直接返回 SQL、堆栈和内部路径。
 
+> **常量真源**：错误码的 `code`/`module`/`httpStatus`/`retryable`/`owner` 以
+> `contracts/errors/error-catalog.yaml` 为唯一真源。本节只定义结构与要求，
+> 不重复列出常量清单（避免双真源）。
+>
+> **命名规范**见 `DEC-API-001` §2.2：存量 22 个码已冻结不迁移；**新增码必须带
+> 模块前缀**（`AUTH_`/`MODEL_`/`KB_`/`AGENT_`/`RUN_`/`APPROVAL_`/`FILE_`/
+> `CONFIG_`/`COMMON_`/`EVAL_`），与 HTTP 语义强绑定的通用码（如 `UNAUTHORIZED`）
+> 可标注 `generic: true` 后豁免。
+
 ## 9.3 文件：error.yaml
 
 ```yaml

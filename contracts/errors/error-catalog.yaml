@@ -1,11 +1,25 @@
 # ==============================================================================
-# 错误码注册表 —— 唯一真源
+# 错误码注册表 —— 常量唯一真源
 #
-# 来源：docs/07-接口与事件契约/API契约.md §9（22 个）
-# 治理：docs/07-接口与事件契约/API-015（待建）
+# 语义来源：docs/07-接口与事件契约/API契约.md §9
+# 治理规则：docs/00-项目治理/DEC-API-001-错误码前缀与治理裁定.md
 # 校验：scripts/contracts/validate_contracts.py
 #
-# ⚠️ 本文件是错误码的机器可读真源。Markdown 不得另起一套定义。
+# ⚠️ 本文件是错误码**常量**的唯一真源。
+#    API契约.md 只定分类与含义，不得重复定义常量值。
+#    新增/修改错误码：先改本文件，再回写文档。
+#
+# ⚠️ 命名规范（DEC-API-001 §2.2）：
+#    - 存量 22 个码已**冻结**，不得改名（含 11 个无模块前缀的码）。
+#    - **新增**码必须带模块前缀：AUTH_ / MODEL_ / KB_ / AGENT_ / RUN_ /
+#      APPROVAL_ / FILE_ / CONFIG_ / COMMON_ / EVAL_
+#    - 例外：与 HTTP 语义强绑定的通用码（UNAUTHORIZED / ACCESS_DENIED 等）
+#      允许无前缀，但须在条目上标注 `generic: true`。
+#
+# ⚠️ 登记边界：本表只登记**跨进程传输的 HTTP 错误码**。
+#    前端内部状态机取值（如 SSE 的 REAUTH_REQUIRED / PROTOCOL_ERROR）
+#    不属于本表，不得登记。
+#
 # ⚠️ retryable 不得由 httpStatus 推导——503 可能是 UNKNOWN 副作用，不可盲目重试。
 # ==============================================================================
 
@@ -41,8 +55,11 @@ modules:
 errors:
 
   # ===== 身份与授权（7 个，来源 API契约.md §9.1）=====
-  # ⚠️ 以下 7 个当前**无模块前缀**，迁移到 AUTH_ 前缀属破坏性变更。
-  #    见 API-000 §10 OPEN-001。当前保留原码，用 legacyCode 标注建议目标。
+  # ⚠️ DEC-API-001 §2.1：以下 7 个**无模块前缀的码已冻结，不迁移**。
+  #    真正被代码使用的仅 UNAUTHORIZED / ACCESS_DENIED 两个，且二者是
+  #    HTTP 语义标准词汇（AUTH_UNAUTHORIZED 反而冗余）。
+  #    legacyCode 字段仅记录「若未来重启迁移时的备选命名」，**不是待办事项**（§2.4）。
+  #    generic: true 表示该类码按 DEC-API-001 §2.2 例外，允许无模块前缀。
   UNAUTHORIZED:
     module: AUTH
     httpStatus: 401
@@ -50,6 +67,7 @@ errors:
     message: "Authentication required."
     description: "缺少有效凭证或用户身份校验失败。责任方：客户端。"
     owner: API-003
+    generic: true
     legacyCode: "AUTH_UNAUTHORIZED"
 
   SERVICE_IDENTITY_REJECTED:
@@ -59,6 +77,7 @@ errors:
     message: "Service identity rejected."
     description: "mTLS 服务身份不在白名单或证书无效。责任方：运维。"
     owner: API-003
+    generic: true
     legacyCode: "AUTH_SERVICE_IDENTITY_REJECTED"
 
   DELEGATION_INVALID:
@@ -68,6 +87,7 @@ errors:
     message: "Delegation invalid."
     description: "签名 / issuer / audience / scope 校验失败。责任方：Java 签发方。"
     owner: API-010
+    generic: true
     legacyCode: "AUTH_DELEGATION_INVALID"
 
   DELEGATION_EXPIRED:
@@ -77,6 +97,7 @@ errors:
     message: "Delegation expired."
     description: "已过 exp（含时钟偏差）。不得当作可重试——须重新申请授权。"
     owner: API-010
+    generic: true
     legacyCode: "AUTH_DELEGATION_EXPIRED"
 
   DELEGATION_SCOPE_EXCEEDED:
@@ -86,6 +107,7 @@ errors:
     message: "Operation exceeds delegation scope."
     description: "请求操作超出 delegation 允许范围。"
     owner: API-010
+    generic: true
     legacyCode: "AUTH_DELEGATION_SCOPE_EXCEEDED"
 
   ACCESS_DENIED:
@@ -95,6 +117,7 @@ errors:
     message: "Access denied."
     description: "用户当前权限不足。"
     owner: API-003
+    generic: true
     legacyCode: "AUTH_ACCESS_DENIED"
 
   ACCESS_REVOKED:
@@ -104,7 +127,26 @@ errors:
     message: "Access revoked."
     description: "执行期间权限被撤销。客户端须停止后续输出。"
     owner: API-003
+    generic: true
     legacyCode: "AUTH_ACCESS_REVOKED"
+
+  # ===== Agent / Tool / Workflow 定义（DEC-API-001 §2.5 补入）=====
+  # ⚠️ 本码在代码中已实际返回（python-ai/apps/api/main.py 的
+  #    "WORKFLOW_NODE_UNSUPPORTED"），此前未登记，属契约缺口。
+  #    按 DEC-API-001 §2.2 新增码须带模块前缀，故正式码为 AGENT_WORKFLOW_NODE_UNSUPPORTED；
+  #    原码登记为 legacyCode，供实现侧迁移时对照。
+  AGENT_WORKFLOW_NODE_UNSUPPORTED:
+    module: AGENT
+    httpStatus: 422
+    retryable: false
+    message: "Workflow node type is not supported."
+    description: >-
+      工作流定义中出现尚未装配执行器的节点类型。
+      责任方：配置方（须改用已支持的节点类型或等待平台支持）。
+      属配置校验类失败，不是服务故障，不可通过重试解决。
+    owner: API-007
+    sinceVersion: "1.0"
+    legacyCode: "WORKFLOW_NODE_UNSUPPORTED"
 
   # ===== 审批（8 个，来源 API契约.md §9.2，已有前缀）=====
   APPROVAL_NOT_FOUND:

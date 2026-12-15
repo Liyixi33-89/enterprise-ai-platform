@@ -417,7 +417,7 @@ def _build_workflow_engine() -> WorkflowEngine:
 
     async def unsupported(_: TrustedPrincipal, node: WorkflowNode, __: dict[str, _Any]) -> _Any:
         raise PlatformError(
-            "WORKFLOW_NODE_UNSUPPORTED", f"节点类型 {node.kind.value} 尚未装配执行器"
+            "AGENT_WORKFLOW_NODE_UNSUPPORTED", f"节点类型 {node.kind.value} 尚未装配执行器"
         )
 
     return WorkflowEngine(

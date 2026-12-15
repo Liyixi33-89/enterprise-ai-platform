@@ -190,6 +190,63 @@ def check_error_catalog() -> None:
                 f"（{', '.join(sorted(codes))}）——须逐个人工确认，不可由状态码推导"
             )
 
+    check_error_prefix_policy(errors_def, modules)
+
+
+# DEC-API-001 §2.1：存量 22 个码冻结，不得改名。此处固化名单，
+# 一旦有人改动存量码值，校验立即失败。
+FROZEN_CODES = frozenset({
+    "UNAUTHORIZED", "SERVICE_IDENTITY_REJECTED", "DELEGATION_INVALID",
+    "DELEGATION_EXPIRED", "DELEGATION_SCOPE_EXCEEDED", "ACCESS_DENIED",
+    "ACCESS_REVOKED",
+    "APPROVAL_NOT_FOUND", "APPROVAL_STATE_INVALID", "APPROVAL_EXPIRED",
+    "APPROVAL_REVOKED", "APPROVAL_ALREADY_CONSUMED", "APPROVAL_BINDING_MISMATCH",
+    "APPROVAL_NOT_PERMITTED", "APPROVAL_DECISION_DUPLICATED",
+    "RUN_BUDGET_EXCEEDED", "TOOL_RESULT_UNKNOWN", "TOOL_SCHEMA_INVALID",
+    "UPSTREAM_UNAVAILABLE", "UPSTREAM_TIMEOUT",
+    "CONFIG_VALIDATION_FAILED", "CONFIG_VALIDATION_INDETERMINATE",
+})
+
+
+def check_error_prefix_policy(errors_def: dict, modules: dict) -> None:
+    """DEC-API-001 §2.2：新增码必须带模块前缀或显式标注 generic。
+
+    存量码（FROZEN_CODES）豁免——它们按裁定冻结，不追溯前缀规范。
+    """
+    prefix_of = {
+        "COMMON": "COMMON_", "AUTH": "AUTH_", "MODEL": "MODEL_", "KB": "KB_",
+        "AGENT": "AGENT_", "RUN": "RUN_", "APPROVAL": "APPROVAL_",
+        "FILE": "FILE_", "CONFIG": "CONFIG_", "EVAL": "EVAL_",
+    }
+
+    missing_frozen = FROZEN_CODES - set(errors_def)
+    if missing_frozen:
+        fail(
+            "[L3/errors] DEC-API-001 §2.1 规定存量码冻结，但以下码已消失: "
+            f"{sorted(missing_frozen)}"
+        )
+
+    for code, spec in errors_def.items():
+        if code in FROZEN_CODES:
+            continue  # 存量豁免
+
+        module = spec.get("module")
+        expected = prefix_of.get(module)
+        is_generic = bool(spec.get("generic"))
+
+        if is_generic:
+            continue  # §2.2 例外：显式标注通用码
+
+        if expected and not code.startswith(expected):
+            fail(
+                f"[L3/errors] 新增码 {code} 未带模块前缀（module={module} "
+                f"应为 {expected}*，且未标注 generic: true）——见 DEC-API-001 §2.2"
+            )
+
+        # 新增码建议带 sinceVersion，便于版本追踪（不强制）
+        if "sinceVersion" not in spec:
+            warn(f"[L3/errors] 新增码 {code} 缺 sinceVersion")
+
 
 # ---------------------------------------------------------------------------
 # L3: JSON Schema 内部一致性（$ref 可解析）
