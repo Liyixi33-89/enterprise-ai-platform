@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/security/authorization-check-response.schema.json",
+  "title": "AuthorizationCheckResponse",
+  "description": "Java → Python 动态授权检查结果。真源：CONTRACT-003 §9.4、§9.6。\n\n⚠️ `decision` 与 `authorizationStatus` 是**两个维度**，不可互相替代：\n- decision 回答「这次动作允不允许」\n- authorizationStatus 回答「授权处于什么状态」（含需要重查的 STALE）\n\n⚠️ Java 超时或不可用时，Python 必须**失败关闭**（fail-closed），不得绕过授权继续执行受保护动作。\n⚠️ 响应结构非法时，Python 必须拒绝执行并记录安全事件。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["decision", "authorizationStatus", "evaluatedAt", "authEpoch", "reasonCode"],
+  "properties": {
+    "decision": {
+      "type": "string",
+      "enum": ["ALLOW", "DENY"],
+      "description": "本次动作的判定结果。仅 ALLOW 可继续执行对应动作。"
+    },
+    "authorizationStatus": {
+      "type": "string",
+      "enum": ["AUTHORIZED", "DENIED", "REVOKED", "EXPIRED", "STALE"],
+      "description": "授权状态。Python 处理规则（CONTRACT-003 §9.6）：\n- AUTHORIZED -> 继续\n- DENIED -> 拒绝对应动作\n- REVOKED -> 停止受影响动作\n- EXPIRED -> 拒绝执行\n- STALE -> 重新检查"
+    },
+    "evaluatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "description": "本次评估时间（UTC，毫秒精度）。"
+    },
+    "authEpoch": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Java 当前的授权版本。若与请求中携带的值不同，Python 须更新本地并重新判断。"
+    },
+    "reasonCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "判定原因码，用于审计与排障。未知原因码不得改变 decision 的处理方式。",
+      "examples": ["AUTHORIZATION_VALID", "RESOURCE_ACCESS_REVOKED"]
+    }
+  },
+  "examples": [
+    {
+      "decision": "ALLOW",
+      "authorizationStatus": "AUTHORIZED",
+      "evaluatedAt": "2026-12-15T08:30:00.000Z",
+      "authEpoch": 12,
+      "reasonCode": "AUTHORIZATION_VALID"
+    },
+    {
+      "decision": "DENY",
+      "authorizationStatus": "REVOKED",
+      "evaluatedAt": "2026-12-15T08:31:00.000Z",
+      "authEpoch": 13,
+      "reasonCode": "RESOURCE_ACCESS_REVOKED"
+    }
+  ]
+}

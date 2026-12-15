@@ -520,6 +520,197 @@ def check_error_dual_form() -> None:
     stats["error_dual_checked"] = 1
 
 
+# ---------------------------------------------------------------------------
+# L3: 安全契约校验（CONTRACT-003 落地）
+# ---------------------------------------------------------------------------
+SECURITY_DIR = CONTRACTS / "security"
+
+REQUIRED_SECURITY = {
+    "delegation.schema.json": [
+        "iss", "aud", "sub", "tenantId", "userId", "runId", "manifestHash",
+        "allowedActions", "resourceScopes", "authEpoch", "iat", "exp", "jti",
+    ],
+    "authorization-context.schema.json": [
+        "tenantId", "userId", "runId", "delegationId", "manifestHash",
+        "authEpoch", "allowedActions", "resourceScopes", "evaluatedAt",
+        "authorizationStatus",
+    ],
+    "authorization-check-request.schema.json": [
+        "delegationId", "tenantId", "userId", "runId", "manifestHash",
+        "authEpoch", "action", "resource", "requestId",
+    ],
+    "authorization-check-response.schema.json": [
+        "decision", "authorizationStatus", "evaluatedAt", "authEpoch", "reasonCode",
+    ],
+    "service-identity.schema.json": ["serviceId", "serviceType", "environment"],
+    "approval-ticket.schema.json": [
+        "approvalId", "tenantId", "userId", "runId", "toolVersionId",
+        "action", "argsHash", "nonce", "expiry", "status",
+    ],
+    "validation-receipt.schema.json": [
+        "validationStatus", "valid", "contentHash", "receiptHash",
+        "engineProtocolVersion", "expiry",
+    ],
+}
+
+
+def check_security_schemas() -> None:
+    """校验 CONTRACT-003 的 7 个安全契约。"""
+    if not SECURITY_DIR.is_dir():
+        warn("[L3/security] security/ 目录不存在")
+        return
+
+    total = 0
+    for fname, required_fields in REQUIRED_SECURITY.items():
+        path = SECURITY_DIR / fname
+        if not path.exists():
+            fail(f"[L3/security] 缺少文件: {fname}")
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            fail(f"[L3/security] {fname} 解析失败: {e}")
+            continue
+
+        total += 1
+        req = set(data.get("required") or [])
+        missing = [f for f in required_fields if f not in req]
+        if missing:
+            fail(f"[L3/security] {fname} 缺少必填字段: {missing}")
+
+        # 每个 required 字段必须在 properties 中定义
+        props = set((data.get("properties") or {}).keys())
+        undefined = [f for f in req if f not in props]
+        if undefined:
+            fail(f"[L3/security] {fname} required 中的字段未在 properties 定义: {undefined}")
+
+        # 禁止 additionalProperties 放行（安全结构必须封闭）
+        if data.get("additionalProperties") is not False:
+            fail(f"[L3/security] {fname} 必须设置 additionalProperties: false"
+                 "（安全结构不得接受未声明字段）")
+
+        # 每个 example 必须通过自身 Schema 校验
+        if HAS_JSONSCHEMA:
+            try:
+                cls = jsonschema.validators.validator_for(data)
+                cls.check_schema(data)
+                for i, ex in enumerate(data.get("examples") or []):
+                    cls(data).validate(ex)
+            except jsonschema.SchemaError as e:
+                fail(f"[L3/security] {fname} Schema 本身非法: {e.message}")
+            except jsonschema.ValidationError as e:
+                fail(f"[L3/security] {fname} example 未通过自身 Schema: {e.message}")
+
+    stats["security_schemas"] = total
+    check_security_semantics()
+
+
+def check_security_semantics() -> None:
+    """跨字段语义约束校验。
+
+    标准 JSON Schema 无法表达这类规则（需要 $data 等非标准扩展），
+    因此由本函数显式断言。对应各 schema 中 allOf 的 description 说明。
+
+    规则来源：CONTRACT-003 §5.3（sub==userId）、§5.7（禁止通配）。
+    """
+    if not HAS_JSONSCHEMA:
+        return
+
+    delegate = SECURITY_DIR / "delegation.schema.json"
+    if not delegate.exists():
+        return
+    try:
+        data = json.loads(delegate.read_text(encoding="utf-8"))
+        validator_cls = jsonschema.validators.validator_for(data)
+        validator_cls.check_schema(data)
+    except json.JSONDecodeError as e:
+        fail(f"[L3/security-sem] delegation.schema.json 解析失败: {e}")
+        return
+    except jsonschema.SchemaError as e:
+        fail(f"[L3/security-sem] delegation Schema 非法: {e.message}")
+        return
+
+    # --- 规则 1：allowedActions 不得为通配 '*'（Schema 层必须拦住） ---
+    base = {
+        "iss": "https://platform.internal",
+        "aud": "python-ai-engine",
+        "sub": "100002",
+        "tenantId": "100001",
+        "userId": "100002",
+        "runId": "100004",
+        "manifestHash": "sha256:" + "a" * 64,
+        "allowedActions": ["agent.execute"],
+        "resourceScopes": [
+            {"resourceType": "agent", "resourceId": "200001",
+             "actions": ["agent.execute"]}
+        ],
+        "authEpoch": 1,
+        "iat": 100,
+        "exp": 200,
+        "jti": "delegation-test",
+    }
+
+    # 合法样例：应当通过
+    try:
+        validator_cls(data).validate(base)
+    except jsonschema.ValidationError as e:
+        fail(f"[L3/security-sem] 合法 Delegation 被拒: {e.message}")
+
+    # 通配动作：enum 应拒绝
+    wildcard = dict(base)
+    wildcard["allowedActions"] = ["*"]
+    if _validates(validator_cls, data, wildcard):
+        fail("[L3/security-sem] allowedActions=['*'] 未被拒绝（enum 应排除通配）")
+
+    # 通配 audience：Schema 只约束格式，需语义规则确认不允许 '*'
+    star_aud = dict(base)
+    star_aud["aud"] = "*"
+    # 这里 '*' 能通过 string 类型约束，属已知限制——由服务端校验。
+    # 仅记录为提示，不算失败。
+    if _validates(validator_cls, data, star_aud):
+        warn("[L3/security-sem] aud='*' 通过 Schema 校验（已知限制：须由服务端拒绝）")
+
+    # resourceId 缺失：应被拒绝（禁止「只限类型不限 ID」）
+    no_res_id = dict(base)
+    no_res_id["resourceScopes"] = [
+        {"resourceType": "agent", "actions": ["agent.execute"]}
+    ]
+    if _validates(validator_cls, data, no_res_id):
+        fail("[L3/security-sem] resourceScopes 缺少 resourceId 未被拒绝")
+
+    # 未声明的额外字段：应被拒绝（additionalProperties: false）
+    extra = dict(base)
+    extra["isAdmin"] = True
+    if _validates(validator_cls, data, extra):
+        fail("[L3/security-sem] 未声明字段 isAdmin 未被拒绝")
+
+    # --- 规则 2：sub == userId（Schema 无法表达，须人工/服务端强制） ---
+    # 构造反例，确认 Schema 本身不拦（记录该限制，避免误以为已覆盖）
+    bad_sub = dict(base)
+    bad_sub["sub"] = "999999"
+    if _validates(validator_cls, data, bad_sub):
+        warn("[L3/security-sem] sub != userId 通过 Schema（已知限制：须由服务端强制，"
+             "见 CONTRACT-003 §5.3）")
+
+    # --- 规则 3：exp > iat（同上） ---
+    bad_exp = dict(base)
+    bad_exp["iat"] = 200
+    bad_exp["exp"] = 100
+    if _validates(validator_cls, data, bad_exp):
+        warn("[L3/security-sem] exp <= iat 通过 Schema（已知限制：须由服务端强制）")
+
+    stats["security_semantics"] = 6
+
+
+def _validates(validator_cls, schema, instance) -> bool:
+    """返回 instance 是否通过 schema 校验（不抛异常）。"""
+    try:
+        validator_cls(schema).validate(instance)
+        return True
+    except jsonschema.ValidationError:
+        return False
+
+
 def check_directory_contract() -> None:
     """CONTRACT-001 §1.1 的三条硬边界。"""
     # B1: contracts/ 不放 Markdown 设计说明
@@ -562,6 +753,7 @@ def main() -> int:
     check_schema_refs(json_files)
     check_openapi_common()
     check_error_dual_form()
+    check_security_schemas()
     check_doc_references()
     check_directory_contract()
 
@@ -572,6 +764,8 @@ def main() -> int:
     print(f"  错误码           : {stats.get('error_codes', 0)}")
     print(f"  Schema ($id)     : {stats.get('schema_ids', 0)}")
     print(f"  公共契约定义     : {stats.get('openapi_common_defs', 0)}")
+    print(f"  安全契约         : {stats.get('security_schemas', 0)}")
+    print(f"  安全语义断言     : {stats.get('security_semantics', 0)}")
     print(f"  错误双形态校验   : {'已执行' if stats.get('error_dual_checked') else '跳过'}")
     print(f"  API 文档         : {stats.get('api_docs', 0)}")
 

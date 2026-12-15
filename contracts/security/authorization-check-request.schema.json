@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/security/authorization-check-request.schema.json",
+  "title": "AuthorizationCheckRequest",
+  "description": "Python → Java 动态授权检查请求体。真源：CONTRACT-003 §9.3；端点：POST /internal/v1/authorizations/check。\n\n⚠️ 请求必须由**已认证的 Python 服务**发起（mTLS 服务身份）。\n⚠️ Python **不允许**通过修改请求体中的 userId 或 tenantId 冒充其他主体——服务身份不等于用户授权。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "delegationId",
+    "tenantId",
+    "userId",
+    "runId",
+    "manifestHash",
+    "authEpoch",
+    "action",
+    "resource",
+    "requestId"
+  ],
+  "properties": {
+    "delegationId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "被检查的 Delegation 的 jti。"
+    },
+    "tenantId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "租户。Java 必须核验其与服务身份所绑定的执行上下文一致，不能仅信任请求体。"
+    },
+    "userId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "runId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "manifestHash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "authEpoch": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Python 本地持有的授权版本。Java 据此判断是否需要重新评估。"
+    },
+    "action": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "待检查的动作，如 rag.retrieve。未知动作必须被拒绝。",
+      "examples": ["rag.retrieve", "tool.invoke", "model.invoke"]
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resourceType", "resourceId"],
+      "properties": {
+        "resourceType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "resourceId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "maxLength": 20
+        }
+      },
+      "description": "被访问的具体资源。必须给出 resourceId——不允许省略以表达「该类型全部资源」。"
+    },
+    "requestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "本次检查的请求标识，用于日志关联与幂等排查。"
+    }
+  },
+  "examples": [
+    {
+      "delegationId": "delegation-unique-identifier",
+      "tenantId": "100001",
+      "userId": "100002",
+      "runId": "100004",
+      "manifestHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "authEpoch": 12,
+      "action": "rag.retrieve",
+      "resource": {
+        "resourceType": "knowledge_base",
+        "resourceId": "300001"
+      },
+      "requestId": "authorization-check-001"
+    }
+  ]
+}

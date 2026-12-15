@@ -1,0 +1,220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/security/delegation.schema.json",
+  "title": "Delegation",
+  "description": "Java Platform 签发给 Python AI Engine 的短期执行委托凭证（Delegation Token 的 Claims 部分）。真源：CONTRACT-003 §4-§6；架构：ADR-206。\n\n⚠️ 本 Schema 只定义**逻辑 Claims 结构**，不绑定 Token 编码。Token 格式（JWT/PASETO/其他）、签名算法、密钥长度与曲线均未冻结（CONTRACT-003 §4.2）。\n\n⚠️ 原型中的 HMAC 方案不满足正式目标契约——必须非对称签名，且不得接受 alg:none。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "iss",
+    "aud",
+    "sub",
+    "tenantId",
+    "userId",
+    "runId",
+    "manifestHash",
+    "allowedActions",
+    "resourceScopes",
+    "authEpoch",
+    "iat",
+    "exp",
+    "jti"
+  ],
+  "properties": {
+    "iss": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "签发方。必须是预先配置的**可信 Java Platform Issuer**。Python 不得把任意字符串当作可信签发方。"
+    },
+    "aud": {
+      "description": "接收方。必须精确匹配目标服务标识，不允许跨服务复用，不允许通配 '*'。",
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        }
+      ],
+      "examples": ["python-ai-engine"]
+    },
+    "sub": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "被委托执行的用户主体（标准 Token Subject 语义）。约束：sub == userId（CONTRACT-003 §5.3）。"
+    },
+    "tenantId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "所属租户。必须与 Run / Manifest / 授权上下文 / 业务资源一致。跨租户访问必须拒绝。"
+    },
+    "userId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "用户 ID（平台业务主体字段）。保留 sub 与 userId 两个字段是为了兼容标准语义，二者必须一致。"
+    },
+    "runId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "执行实例 ID。Delegation **不能脱离该 Run 使用**，不允许用 Run A 的 Delegation 执行 Run B。"
+    },
+    "manifestHash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "执行 Manifest 的内容 Hash。Python 获取 Manifest 后必须**重新计算**并比对，不一致即拒绝执行。\n\n⚠️ Hash 计算必须使用明确的规范化（Canonical JSON）序列化规则——不能直接对不同语言的默认 JSON 序列化结果求 Hash（字段顺序/数字表达/Unicode 编码可能不同）。该规则尚未冻结（CONTRACT-003 §5.6）。"
+    },
+    "allowedActions": {
+      "type": "array",
+      "minItems": 1,
+      "description": "允许执行的动作集合。必须是最小权限集合；**禁止使用通配 '*'**；未知动作默认拒绝。",
+      "items": {
+        "type": "string",
+        "enum": [
+          "agent.execute",
+          "workflow.execute",
+          "model.invoke",
+          "embedding.invoke",
+          "rerank.invoke",
+          "rag.retrieve",
+          "tool.invoke",
+          "memory.read",
+          "memory.write",
+          "document.process",
+          "evaluation.execute"
+        ]
+      }
+    },
+    "resourceScopes": {
+      "type": "array",
+      "minItems": 1,
+      "description": "允许访问的资源范围。**禁止无边界通配**：不允许任意租户通配、任意资源通配，也不允许只限定 resourceType 而不限定 resourceId。",
+      "items": {
+        "$ref": "#/$defs/ResourceScope"
+      }
+    },
+    "authEpoch": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "本次执行授权快照所绑定的**主体授权版本**。Epoch 变化时 Python 必须重新执行授权判断。\n\n⚠️ Token 未过期 ≠ 授权仍有效。资源 ACL 等其他授权变化仍须通过动态授权检查发现，不能只依赖用户级 Epoch（CONTRACT-003 §7.3）。"
+    },
+    "iat": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "签发时间，Unix NumericDate（**秒**，非毫秒）。允许小范围时钟偏差，但不得延长实际有效期。"
+    },
+    "exp": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "过期时间，Unix NumericDate（**秒**）。当前时间 ≥ exp 时**必须拒绝**，不得当作可重试。"
+    },
+    "jti": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "本张 Delegation 的唯一标识（用于重放检测与撤销定位）。\n\n⚠️ **不是**每个 HTTP 请求的幂等键——幂等键见 Idempotency-Key 头。"
+    },
+    "cnf": {
+      "type": "object",
+      "description": "调用方密钥绑定信息（条件必填）。用于证明持有者确实掌握与 Token 绑定的密钥。结构在密钥方案冻结后确定。",
+      "additionalProperties": true
+    }
+  },
+  "allOf": [
+    {
+      "description": "⚠️ 交叉字段约束（标准 JSON Schema 无法表达，由 scripts/contracts/validate_contracts.py 的 SEMANTIC_RULES 执行）：\n- sub == userId（CONTRACT-003 §5.3）\n- exp > iat（否则票据一签发即失效）\n- resourceScopes[*].actions ⊆ allowedActions\n- allowedActions 非空且不含通配"
+    }
+  ],
+  "$defs": {
+    "ResourceScope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resourceType", "resourceId", "actions"],
+      "properties": {
+        "resourceType": {
+          "type": "string",
+          "enum": [
+            "agent",
+            "workflow",
+            "tool",
+            "knowledge_base",
+            "document",
+            "model",
+            "prompt",
+            "conversation",
+            "file",
+            "business_resource"
+          ],
+          "description": "资源类型。必须与 Java Platform 的资源模型保持一致。"
+        },
+        "resourceId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*$",
+          "maxLength": 20,
+          "description": "资源 ID。**必填**——不允许省略以表达「该类型全部资源」。"
+        },
+        "actions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "enum": [
+              "agent.execute",
+              "workflow.execute",
+              "model.invoke",
+              "embedding.invoke",
+              "rerank.invoke",
+              "rag.retrieve",
+              "tool.invoke",
+              "memory.read",
+              "memory.write",
+              "document.process",
+              "evaluation.execute"
+            ]
+          },
+          "description": "该资源上允许的动作子集。必须是 allowedActions 的子集。"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "iss": "https://platform.internal",
+      "aud": "python-ai-engine",
+      "sub": "100002",
+      "tenantId": "100001",
+      "userId": "100002",
+      "runId": "100004",
+      "manifestHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "allowedActions": ["agent.execute", "model.invoke", "rag.retrieve"],
+      "resourceScopes": [
+        {
+          "resourceType": "agent",
+          "resourceId": "200001",
+          "actions": ["agent.execute"]
+        },
+        {
+          "resourceType": "knowledge_base",
+          "resourceId": "300001",
+          "actions": ["rag.retrieve"]
+        }
+      ],
+      "authEpoch": 12,
+      "iat": 1797321600,
+      "exp": 1797321900,
+      "jti": "delegation-unique-identifier"
+    }
+  ]
+}

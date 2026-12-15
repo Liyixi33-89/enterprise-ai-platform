@@ -1,32 +1,52 @@
 # Security 契约索引
 
 > **机器可读真源在** `contracts/security/`。本目录只放说明与索引。
+>
+> 真源设计：`docs/07-接口与事件契约/CONTRACT-003-Delegation与授权上下文安全契约.md`
 
 ## 七个安全结构（**不得合并成一个大 JSON**）
 
-它们的生命周期、签发主体、安全用途完全不同。
-
-| 对象 | 文件 | 签发方 | 生命周期 | 归属文档 |
-|---|---|---|---|---|
-| Delegation | `delegation.schema.json` | Java | 短期 | API-010 / ADR-206 |
-| Manifest | `manifest.schema.json` | Java（固化为版本） | 不可变 | API-007 / ADR-205 |
-| Validation Receipt | `validation-receipt.schema.json` | Python | 短期 | API-007 / ADR-205 |
-| Secret Lease 请求 | `secret-lease-request.schema.json` | Java | 即时 | API-010 |
-| Secret Lease 响应 | `secret-lease-response.schema.json` | Java | 短期，`no-store` | API-010 |
-| Approval Ticket | `approval-ticket.schema.json` | Java | **一次性** | API-009 / ADR-207 |
-| Authorization Context | `authorization-context.schema.json` | Java（查询结果） | 即时 | API-010 |
+| 编号 | 文件 | 签发/产生方 | 生命周期 | 可重放 | 失效方式 | 状态 |
+|---|---|---|---|---|---|---|
+| SC-001 | `delegation.schema.json` | Java | 短期（分钟级） | ✅ | 过期 / 撤权 / Epoch 变化 | ✅ `VALIDATED` |
+| SC-002 | `authorization-context.schema.json` | Python 组合得出 | 即时（每次评估） | ✅ | 版本过期（`STALE`） | ✅ `VALIDATED` |
+| SC-003 | `authorization-check-request.schema.json` | Python | 单次请求 | — | — | ✅ `VALIDATED` |
+| SC-004 | `authorization-check-response.schema.json` | Java | 单次响应 | — | — | ✅ `VALIDATED` |
+| SC-005 | `service-identity.schema.json` | mTLS 证书 / 工作负载身份 | 连接期 | ✅ | 证书失效 | ✅ `VALIDATED` |
+| SC-006 | `approval-ticket.schema.json` | Java | **一次性** | ❌ **否** | CAS 消费 | ✅ `VALIDATED`（待 CONTRACT-010 细化） |
+| SC-007 | `validation-receipt.schema.json` | Python Engine | 短期 | ✅ | 过期 / contentHash 不符 | ✅ `VALIDATED`（待 CONTRACT-004 细化） |
 
 ### 为什么不能合并
 
-| 维度 | Delegation | Manifest | Approval Ticket |
+| 维度 | Delegation | Approval Ticket | Validation Receipt |
 |---|---|---|---|
-| 签发方 | Java | Java | Java |
-| 生命周期 | 短期（分钟级） | **不可变**（版本化） | **一次性**（消费即废） |
-| 核心作用 | 传递用户授权上下文 | 冻结配置快照 | 授权高风险动作 |
-| 失效方式 | 过期 / 撤权 | 版本被替换（旧版仍可审计） | CAS 消费 |
-| 可重放 | 是（有效期内） | 是（只读） | **否** |
+| 签发方 | Java | Java | **Python** |
+| 生命周期 | 短期 | **一次性** | 短期 |
+| 核心作用 | 传递用户授权上下文 | 授权高风险动作 | 证明配置校验结论 |
+| 失效方式 | 过期 / 撤权 | CAS 消费即废 | 过期 / Hash 不匹配 |
+| 可重放 | 是 | **否** | 是 |
+| 与配置的关系 | 绑定 manifestHash | 绑定 argsHash | 就是配置的校验结论 |
 
 合并会导致：无法独立演进、无法单独审计、一个字段变更牵连全部。
+
+## 核心安全原则（CONTRACT-003 §2）
+
+### 四个概念必须分离
+
+| 概念 | 回答的问题 | 不能替代谁 |
+|---|---|---|
+| **Service Identity** | 谁在调用 | 不能替代用户授权 |
+| **Delegation** | 代表哪个用户、针对哪个 Run、允许做什么 | 不能替代当前授权 |
+| **Authorization Context** | 此刻这个动作允不允许 | 不是 Delegation 的替代品 |
+| **Approval Ticket** | 这个高风险动作是否已被人工批准 | 不能替代授权检查 |
+
+### 权限取交集
+
+```
+P_delegation ⊆ P_user ∩ P_resource ∩ P_operation
+```
+
+Delegation **不得扩大**用户权限。AgentVersion 的 Tool Binding、Tool Policy **都不能扩大** Delegation 权限。
 
 ## Delegation 校验链（不可跳步）
 
@@ -42,36 +62,72 @@ Python 验证签名与服务身份（mTLS）
 执行受保护动作
 ```
 
-**每一步都不可省略**。特别是最后一步：Delegation 有效 ≠ 当前仍有权限。
+### 正确判断式（CONTRACT-003 §7.2）
 
-## 硬规则
+```
+Token 有效
+  AND Service Identity 有效
+  AND Run 状态允许
+  AND Manifest Hash 匹配
+  AND Authorization Epoch 有效
+  AND 当前资源 ACL 允许
+  AND 当前动作允许
+```
 
-| # | 规则 | 依据 |
+> ⚠️ **`Token 未过期 ≠ 用户授权仍然有效`**。这是最容易被简化的地方。
+
+## Schema 能拦什么、不能拦什么（**实测结果**）
+
+`scripts/contracts/validate_contracts.py` 已内置断言，实测：
+
+### ✅ Schema 层可拦截（7 项）
+
+| 场景 | 拦截手段 |
+|---|---|
+| `allowedActions: ["*"]` | `enum` 白名单 |
+| `resourceScopes` 缺 `resourceId` | `required` |
+| 未声明字段（如 `isAdmin`） | `additionalProperties: false` |
+| `manifestHash` 格式错误 | `pattern: ^sha256:[0-9a-f]{64}$` |
+| 未登记动作（如 `admin.sudo`） | `enum` 白名单 |
+| 缺 `jti` | `required` |
+| 未知 `resourceType` | `enum` 白名单 |
+
+### ⚠️ Schema **无法**拦截（须服务端强制）
+
+| 场景 | 原因 | 强制位置 |
 |---|---|---|
-| S1 | **Delegation 不得扩大用户权限**：`P_delegation ⊆ P_user ∩ P_resource ∩ P_operation` | `API契约.md` §5 |
-| S2 | 长任务须向 Java **重新授权**，而非延长旧 Token | 同上 |
-| S3 | 服务身份 **不等于** 用户授权 | 同上 |
-| S4 | 消费后崩溃通过 `logicalCallId` / 外部业务键恢复，**不重新发副作用请求** | 同上 |
-| S5 | Secret Lease 响应必须 `no-store`，响应体不得带明文长期密钥 | `ARCH-011` §17.3 |
-| S6 | Approval Ticket 消费是 **CAS 一次性**，绑定 `manifestHash` / `payloadHash` / `action` / `nonce` | ADR-207 |
+| `sub != userId` | 跨字段比较，标准 JSON Schema 无 `$data` | Java 签发时 + Python 验证时 |
+| `exp <= iat` | 同上 | 签发时拒绝构造 |
+| `aud = "*"` | 字符串格式合法，语义需拒绝 | Python 验证 audience |
+
+> 这三项在 `delegation.schema.json` 的 `allOf.description` 中显式标注，
+> 校验脚本以 `! [L3/security-sem]` 提示形式输出，**避免误以为已覆盖**。
 
 ## ⚠️ Token 技术方案未冻结
 
-`API契约.md` §5 明确：
+`CONTRACT-003` §4.2 明确：
 
-> Token 具体格式（JWT / PASETO / 其他）与签名算法、密钥管理方案**尚未冻结**，见 `ADR-206` 与 `BLOCK-ADR206-003/005`。
+- 建议采用**非对称签名的 JWS Compact Serialization**
+- `alg` 必须经安全决策批准，**不得接受 `alg: none`**
+- **不得**从 Token 自带的任意 URL 加载验证公钥，必须用可信密钥注册表
+- 算法、密钥长度、曲线参数**待安全决策冻结**
+- **原型中的 HMAC 方案不满足正式目标契约**
 
-因此 `delegation.schema.json` 只定义**逻辑字段与校验语义**，不绑定具体 Token 编码：
+因此本目录的 Schema 只定义**逻辑 Claims 结构**，不绑定 Token 编码。
 
-```
-iss / aud / sub / tenantId / userId / runId / manifestHash
-allowedActions / resourceScopes / authEpoch / iat / nbf / exp / jti
-```
+## Manifest Hash 的规范化问题（未冻结）
 
-> 当前 HMAC 原型不满足此协议（`API契约.md` §5 原文）。
+`manifestHash` 与 `argsHash` 都要求 `sha256:<hex>`。但：
+
+> **不能直接对不同语言默认 JSON 序列化结果求 Hash** —— 字段顺序、数字表达（`1` vs `1.0`）、Unicode 编码（NFC/NFD）可能不同。
+
+必须确定统一的 **Canonical JSON** 规则或版本化的规范化编码方案。该规则**尚未冻结**（`CONTRACT-003` §5.6），是 `argsHash` / `manifestHash` 正确性的前提。
 
 ## 验证
 
 ```bash
 python scripts/contracts/validate_contracts.py
 ```
+
+校验项：文件存在、必填字段完整、`required` 字段均在 `properties` 中定义、
+`additionalProperties: false`、每个 `example` 通过自身 Schema、6 项跨字段语义断言。

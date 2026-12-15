@@ -948,10 +948,17 @@ contracts/
 | OA-010 | `contracts/openapi/common/parameters/if-match.yaml` | `VALIDATED` | 2 |
 | OA-011 | `contracts/openapi/common/parameters/last-event-id.yaml` | `VALIDATED` | 1 |
 | ER-001 | `contracts/errors/error-response.schema.json` | `VALIDATED` | 1 |
-| ER-002 | `contracts/errors/error-catalog.yaml` | `VALIDATED` | 22 错误码 |
+| ER-002 | `contracts/errors/error-catalog.yaml` | `VALIDATED` | 23 错误码 |
 | EV-001 | `contracts/events/envelope/event-envelope.schema.json` | `VALIDATED` | 1 |
+| SC-001 | `contracts/security/delegation.schema.json` | `VALIDATED` | 1 |
+| SC-002 | `contracts/security/authorization-context.schema.json` | `VALIDATED` | 1 |
+| SC-003 | `contracts/security/authorization-check-request.schema.json` | `VALIDATED` | 1 |
+| SC-004 | `contracts/security/authorization-check-response.schema.json` | `VALIDATED` | 1 |
+| SC-005 | `contracts/security/service-identity.schema.json` | `VALIDATED` | 1 |
+| SC-006 | `contracts/security/approval-ticket.schema.json` | `VALIDATED`（待 CONTRACT-010 细化） | 1 |
+| SC-007 | `contracts/security/validation-receipt.schema.json` | `VALIDATED`（待 CONTRACT-004 细化） | 1 |
 
-**合计 49 个可复用定义**（公共 Schema 26 + 错误双形态 2 + 事件信封 1 + 错误码 22 条目）。
+**合计 56 个可复用定义**（公共 Schema 26 + 错误双形态 2 + 事件信封 1 + 错误码 23 条目 + 安全契约 7）。
 
 ### 关于 `error.yaml` 与 `error-response.schema.json`
 
@@ -972,7 +979,7 @@ contracts/
 |---|---|---|
 | **L1 结构完整** | 文件与目录存在 | ✅ 已实现 |
 | **L2 语法有效** | YAML/JSON 可解析 | ✅ 已实现 |
-| **L3 语义有效** | Schema 引用完整、错误码注册、必填字段、描述非空、自身 example 通过自身 Schema、错误双形态一致、B1/B2 双真源禁令 | ✅ 已实现 |
+| **L3 语义有效** | Schema 引用完整、错误码注册、必填字段、描述非空、自身 example 通过自身 Schema、错误双形态一致、安全结构封闭性、6 项跨字段安全断言、B1/B2 双真源禁令 | ✅ 已实现 |
 | **L4 兼容有效** | 新旧 Schema 兼容性 diff | ❌ **未实现** |
 | 契约测试 | 生产者/消费者实现一致性 | ❌ **未实现** |
 

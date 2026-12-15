@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/security/approval-ticket.schema.json",
+  "title": "ApprovalTicket",
+  "description": "审批票据。真源：CONTRACT-003 §SC-006（本结构待后续细化）；状态机：ADR-207；表：DB-008 ai_approval。\n\n⚠️ 票据由 **Java 创建并签发**，消费必须是 **Java 侧原子 CAS 操作**（一次性）。\n⚠️ LangGraph interrupt/resume、聊天中的「同意」文字，**均不能**直接构成审批成功。\n⚠️ 消费后崩溃须通过 logicalCallId / 外部业务键恢复，**不得重新发副作用请求**。\n\n📌 本文件为**初版**，字段在 CONTRACT-010 细化后可能调整。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "approvalId",
+    "tenantId",
+    "userId",
+    "runId",
+    "toolVersionId",
+    "action",
+    "argsHash",
+    "nonce",
+    "expiry",
+    "status"
+  ],
+  "properties": {
+    "approvalId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "审批单据 ID（DB-008 ai_approval.id）。"
+    },
+    "tenantId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "userId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "发起高风险动作的用户（被审批人，不是审批人）。"
+    },
+    "runId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "toolVersionId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "被审批的 Tool 版本。审批绑定到**具体版本**，不能泛化到整个 Tool。"
+    },
+    "action": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "被审批的动作，如 tool.invoke。"
+    },
+    "argsHash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "规范化后的调用参数 Hash。用于确保「批的是什么就执行什么」——参数变化即票据失效。\n\n⚠️ 必须使用明确的 Canonical JSON 规则，不能直接对默认序列化结果求 Hash。"
+    },
+    "nonce": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128,
+      "description": "一次性随机数，防重放。每次签发唯一。"
+    },
+    "expiry": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "description": "票据失效时间（UTC，毫秒精度）。过期后不可消费，须重新申请。"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "PENDING",
+        "APPROVED",
+        "REJECTED",
+        "EXPIRED",
+        "REVOKED",
+        "CONSUMED",
+        "CANCELED"
+      ],
+      "description": "审批状态（ADR-207 状态机）。只有 APPROVED 可被消费；CONSUMED 为终态，不可重复消费。"
+    },
+    "manifestHash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "绑定本次执行的 Manifest Hash（可选）。用于把审批锚定到具体配置快照。"
+    }
+  },
+  "examples": [
+    {
+      "approvalId": "70001",
+      "tenantId": "100001",
+      "userId": "100002",
+      "runId": "100004",
+      "toolVersionId": "50002",
+      "action": "tool.invoke",
+      "argsHash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "nonce": "nonce-7f3c9a2e4b1d",
+      "expiry": "2026-12-15T09:30:00.000Z",
+      "status": "APPROVED",
+      "manifestHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ]
+}

@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/security/authorization-context.schema.json",
+  "title": "AuthorizationContext",
+  "description": "Python 执行某个动作时的授权上下文。真源：CONTRACT-003 §8。\n\n⚠️ 本对象**不是** Delegation Token 的替代品。它由已验证的 Delegation、当前 Run、当前 Manifest、Tool Binding、当前资源以及 Java 返回的动态授权结果**组合**得出。\n\n⚠️ AUTHORIZED 只代表指定动作与资源在本次检查时通过，**不代表整个 Run 永久获得所有权限**。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tenantId",
+    "userId",
+    "runId",
+    "delegationId",
+    "manifestHash",
+    "authEpoch",
+    "allowedActions",
+    "resourceScopes",
+    "evaluatedAt",
+    "authorizationStatus"
+  ],
+  "properties": {
+    "tenantId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "userId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "runId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "delegationId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "来源 Delegation 的 jti。用于把上下文回溯到具体那张委托凭证。"
+    },
+    "manifestHash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "authEpoch": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "当前授权版本。与 Delegation 中携带的值比对，不一致说明授权已变化。"
+    },
+    "allowedActions": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1, "maxLength": 64 },
+      "description": "当前委托动作集合（来自 Delegation，可能因动态检查结果收窄）。"
+    },
+    "resourceScopes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["resourceType", "resourceId", "actions"],
+        "properties": {
+          "resourceType": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "resourceId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$",
+            "maxLength": 20
+          },
+          "actions": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+          }
+        }
+      }
+    },
+    "evaluatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+      "description": "最近一次授权评估时间（UTC，毫秒精度）。"
+    },
+    "authorizationStatus": {
+      "type": "string",
+      "enum": ["AUTHORIZED", "DENIED", "REVOKED", "EXPIRED", "STALE"],
+      "description": "当前授权状态。\n- AUTHORIZED：本次检查通过（不代表长期权限）\n- DENIED：检查拒绝\n- REVOKED：授权已撤销\n- EXPIRED：Delegation 已过期\n- STALE：上下文版本已过期，需重新检查"
+    }
+  },
+  "examples": [
+    {
+      "tenantId": "100001",
+      "userId": "100002",
+      "runId": "100004",
+      "delegationId": "delegation-unique-identifier",
+      "manifestHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "authEpoch": 12,
+      "allowedActions": ["agent.execute", "rag.retrieve"],
+      "resourceScopes": [
+        {
+          "resourceType": "knowledge_base",
+          "resourceId": "300001",
+          "actions": ["rag.retrieve"]
+        }
+      ],
+      "evaluatedAt": "2026-12-15T08:30:00.000Z",
+      "authorizationStatus": "AUTHORIZED"
+    }
+  ]
+}

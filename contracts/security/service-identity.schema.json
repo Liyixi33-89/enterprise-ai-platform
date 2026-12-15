@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/security/service-identity.schema.json",
+  "title": "ServiceIdentity",
+  "description": "服务身份声明。真源：CONTRACT-003 §10。\n\n⚠️ 本 Schema 描述服务身份的**逻辑字段**，用于解释与审计。\n真正的服务身份必须从**可信 mTLS 证书或经批准的工作负载身份机制**中验证，不能仅凭请求体中的 JSON 声明就认定身份。\n\n⚠️ Service Identity ≠ Delegation：\n- Service Identity 证明「谁在调用」\n- Delegation 证明「代表哪个用户、针对哪个 Run、被允许执行什么」\n二者必须**同时**验证。mTLS 不能替代用户级授权。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["serviceId", "serviceType", "environment"],
+  "properties": {
+    "serviceId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "服务标识，须在可信服务白名单中。",
+      "examples": ["java-platform", "python-ai-engine"]
+    },
+    "serviceType": {
+      "type": "string",
+      "enum": ["internal-service"],
+      "description": "服务类型。当前仅内部服务；对外主体另由集成凭据体系（api_client）表达，不复用本结构。"
+    },
+    "environment": {
+      "type": "string",
+      "enum": ["production", "staging", "test", "local"],
+      "description": "运行环境。跨环境身份不得互相接受——生产服务不得信任 staging 身份。"
+    }
+  },
+  "examples": [
+    {
+      "serviceId": "python-ai-engine",
+      "serviceType": "internal-service",
+      "environment": "production"
+    }
+  ]
+}
