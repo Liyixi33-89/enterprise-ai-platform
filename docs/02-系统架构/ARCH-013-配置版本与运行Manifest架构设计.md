@@ -463,11 +463,17 @@ Java → React: 发布结果
 > | 本文 §7.3（持久/逻辑） | `API契约` §3（传输） | 说明 |
 > |---|---|---|
 > | `engine_version` | `engineProtocolVersion` | **非直译**：语义是「引擎协议版本」，不是通用 engine 版本号 |
-> | `content_hash` | `receiptHash` | **语义不同**：`content_hash` 指被校验配置的 Hash；`receiptHash` 指回执自身防篡改 Hash。**实现须同时携带两者，不可合并** |
+> | `content_hash` | `contentHash` | **被校验配置的 Hash**（`ADR-205` 决策 3 六条件之一） |
+> | `receipt_hash` | `receiptHash` | **回执自身防篡改 Hash** |
 > | `expires_at` | `expiry` | 直译 |
-> | `validation_status`（枚举 `PASS`/`FAIL`） | `valid`（布尔） | 枚举→布尔降级；**`validation_status` 的第三种可能值（如 `INDETERMINATE`）不得在传输层被强制折叠为 `false`** |
+> | `validation_status`（枚举 `PASS`/`FAIL`/`INDETERMINATE`） | **`validationStatus`**（三态）+ `valid`（派生布尔） | **三态真源是 `validationStatus`**，`valid` 仅为向后兼容 |
 >
-> ⚠️ **`content_hash` 与 `receiptHash` 不是同一字段**：前者是「校验的是哪份配置」，后者是「回执本身未被篡改」。本文 §7.3 表格需**同时**保留两列，此映射表澄清二者关系。
+> ⚠️ **三个 Hash 类字段不可混淆**：
+> - `content_hash` / `contentHash` = 「校验的是哪份配置」
+> - `receipt_hash` / `receiptHash` = 「回执本身未被篡改」
+> - `manifest_hash` = 「整个运行快照的摘要」
+>
+> ✅ **已冻结（`DEC-DB-001` 裁定三）**：`API契约` §3 已新增 `validationStatus` 与 `contentHash`；`valid` 保留为 `(validationStatus == 'PASS')` 的派生字段，服务端必须保证一致性。`INDETERMINATE` 不得折叠为 `false`——发布门禁会返回独立错误码 `CONFIG_VALIDATION_INDETERMINATE`（**HTTP 503**，非 422）。
 
 回执必须通过受认证的内部服务通信返回（`ADR-206` mTLS + `ARCH-011` §8.2）。
 

@@ -13,8 +13,8 @@
 
 > ### ⚠️ 本文档的三条不可越权红线
 >
-> 1. **不冻结 Java 迁移工具**。`技术选型.md` 原文：「Flyway 迁移实施在 **M0.1 确认**」；`ARCH-010` §5.3：「目标迁移工具需在 **M0.1 兼容验证后锁定**」。本文只定义**工具无关的规范与目录契约**，不写 `V001__*.sql` 这类 Flyway 专有命名。
-> 2. **不承诺所有变更可回滚**。PostgreSQL DDL 事务性只能保证「迁移失败自动回滚」，**不能恢复已 DROP 的数据**。本文按三档区分，见 §7。
+> 1. **Java 迁移工具已定为 Flyway**（`技术选型.md`/`ARCH-010` §5.3/`数据字典` 三份真源一致，`DEC-DB-001` 裁定一）。**仅精确版本待 M0.1 兼容验证**。`migrations/` 可**按 Flyway 规范生成**，但每个迁移文件头须标注「Flyway 版本待 M0.1 锁定」。
+> 2. **不承诺所有变更可回滚**。PostgreSQL DDL 事务性只能保证「迁移失败自动回滚」，**不能恢复已 DROP 的数据**。且**按 Flyway Community 版设计——不支持 `U__` undo 脚本**（`DEC-DB-001` §1.5），回滚走手工脚本。本文按三档区分，见 §7。
 > 3. **不替代 `数据字典`**。字段真源仍是 `数据字典`（DB-DUAL-1）；本文只定义「如何落库、如何演进、如何验证」。
 
 ---
@@ -204,16 +204,58 @@ database/
 
 > 索引名长度上限 63 字节（PostgreSQL 标识符限制）。超长时用列缩写。
 
-## 4.4 迁移工具专有命名（**M0.1 锁定后补全**）
+## 4.4 迁移工具命名规范（**Flyway 已定**，`DEC-DB-001` 裁定一）
+
+> **工具 = Flyway**（`CONFIRMED`）。精确版本待 M0.1 兼容验证（`DB13-DEC-001` 部分关闭）。
+
+### 4.4.1 文件命名
+
+```
+database/platform_db/migrations/
+  V001__create_sys_tenant.sql
+  V002__create_sys_user.sql
+  V003__create_sys_organization.sql
+  ...
+  R__seed_dictionary.sql          -- Repeatable（字典种子，内容变则重跑）
+```
+
+| 前缀 | 含义 | 幂等要求 |
+|---|---|---|
+| `V{三位数字}__{描述}.sql` | Versioned（结构变更） | **不允许 `IF NOT EXISTS`**（见 §6.4） |
+| `R__{描述}.sql` | Repeatable（字典/视图） | **必须幂等** |
+| ~~`U{数字}__`~~ | ~~Undo~~ | ❌ **Community 版不支持**（见 §4.4.3） |
+
+### 4.4.2 版本号规则
+
+| 规则 | 说明 |
+|---|---|
+| 三位数字起始 | `V001`、`V002`…（与 DB 文档的 DDL 文件序号对齐更易追溯） |
+| **已执行不可修改** | 校验和（checksum）由 Flyway 记录，改动会报错 |
+| **分支冲突禁止** | 两个分支不得用同一 `V###` 提交不同内容 |
+| 跳号允许 | 允许 `V001` → `V003`（预留号） |
+
+### 4.4.3 ⚠️ Community 版不支持 `U__` undo
+
+| Flyway 版本 | `U__` 支持 | 本项目采用 |
+|---|---|---|
+| **Community** | ❌ **不支持** | ✅ **按此设计**（成本最低） |
+| Teams / Enterprise | ✅ 支持 | ⏳ 若 M0.1 采购则后续补 |
+
+**裁定**（`DEC-DB-001` §1.5）：
+
+- **不产出 `U__` 脚本**。
+- 反向 SQL 放 `database/platform_db/rollback/`，供**手工执行**。
+- 回滚能力按 §7 三档执行。
+
+### 4.4.4 Alembic（Python 侧）
 
 | 项 | 状态 |
 |---|---|
-| Flyway 版本文件命名（`V{n}__{desc}.sql` / `R__` / `U__`） | ⏳ **待 M0.1** |
-| Flyway 版本表（`flyway_schema_history`） | ⏳ **待 M0.1** |
-| Liquibase changeset 结构（若改选） | ⏳ **待 M0.1** |
-| Alembic revision 命名（`{rev}_{slug}.py`） | ⏳ **待 M0.1** |
+| 工具 | **Alembic**（`数据字典` 已定） |
+| revision 命名 | `{rev}_{slug}.py`（`DB13-DEC-003` 待定细节） |
+| 版本表 | `alembic_version` |
 
-> **在 M0.1 前，`migrations/` 目录保持空**，不产出任何脚本。原因见 §1 红线 1。
+> **两库工具不得混用**（§2 M6）：Flyway 只管 `platform_db`，Alembic 只管 `ai_engine_db`。
 
 ---
 
@@ -317,14 +359,16 @@ database/
 | **R-半可逆** | 数据回填、字段拆分/合并、加 NOT NULL（已有回填） | ⚠️ 需**保留原值快照表**才可回滚 | **有条件可逆** |
 | **R-不可逆** | **DROP TABLE / DROP COLUMN / 类型收窄 / 数据清洗** | ❌ **无法通过脚本恢复**，只能：①从备份恢复 ②向前修复 | **不可逆** |
 
-## 7.2 回滚能力的实现选择（**M0.1 决定**）
+## 7.2 回滚能力的实现选择（`DEC-DB-001` 裁定一：按 Community 版设计）
 
-| 方案 | 能力 | 限制 |
+| 方案 | 能力 | 本项目 |
 |---|---|---|
-| Flyway **Community** | 仅「迁移失败自动回滚」（PostgreSQL 事务性） | ❌ **不支持 `U__` undo 脚本**（Teams/Enterprise 功能） |
-| Flyway **Teams/Enterprise** | 支持 `U__` 回滚脚本 | 商业授权成本 |
-| **Liquibase** | 支持 `<rollback>` 标签 | 需手工维护回滚逻辑 |
-| **纯 SQL + 手工脚本** | 完全可控 | 无工具保障，靠评审 |
+| Flyway **Community** | 仅「迁移失败自动回滚」（PostgreSQL 事务性） | ✅ **采用** |
+| Flyway **Teams/Enterprise** | 支持 `U__` 回滚脚本 | ⏳ 若 M0.1 采购则补 |
+| **Liquibase** | 支持 `<rollback>` 标签 | ❌ 未采用（工具已定 Flyway） |
+| **纯 SQL 手工脚本** | 完全可控 | ✅ **R-可逆变更的补充手段** |
+
+> **不采用 Liquibase 的理由**：`技术选型.md`/`ARCH-010`/`数据字典` 三份真源一致指向 Flyway（`DEC-DB-001` §1.1）。改选会造成三份文档同时失效。
 
 ## 7.3 本文的裁定
 
@@ -523,14 +567,16 @@ diff A B 必须为空
 
 | 编号 | 事项 | 状态 | 阻塞 |
 |---|---|---|---|
-| `DB13-DEC-001` | **Java 迁移工具（Flyway vs Liquibase）** | ⏳ **M0.1 锁定** | `migrations/` 无法生成 |
-| `DB13-DEC-002` | Flyway 版本（Community 无 undo / Teams/Enterprise 有） | ⏳ M0.1 | 决定 §7.2 方案 |
+| `DB13-DEC-001` | Java 迁移工具 | ✅ **已裁定 Flyway**（`DEC-DB-001`），**仅版本待 M0.1** | `migrations/` **可生成** |
+| `DB13-DEC-002` | Flyway 精确版本（Community） | ⏳ **M0.1 锁定** | 需兼容验证 Boot3/Java21/PG17 |
 | `DB13-DEC-003` | Alembic revision 命名与分支策略 | ⏳ M0.1 | Python 迁移 |
 | `DB13-DEC-004` | 迁移版本表命名与审计集成 | ⏳ M0.1 | 运维可追溯 |
 | `DB13-DEC-005` | `CREATE INDEX CONCURRENTLY` 的事务外执行方式 | ⏳ M0.1 | 大表索引 |
 | `DB13-DEC-006` | 快照表命名与清理策略（R-半可逆） | ⏳ 待定 | 回滚可行性 |
 | `DB13-DEC-007` | 生产迁移是否暂停应用写入 | ⏳ 待定 | 停机窗口 |
 | `DB13-DEC-008` | CI 中 PostgreSQL 版本与扩展版本 | ⏳ 关联 `版本基线` | C1/C2 环境一致性 |
+
+> **M0.1 需验证的四项**（`DEC-DB-001` §1.6）：Flyway↔Boot3/Java21 兼容、Flyway↔MyBatis-Plus 共存、PG17/pgvector 扩展迁移、`baseline-on-migrate` 策略。
 
 ---
 

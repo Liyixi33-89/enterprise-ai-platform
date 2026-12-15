@@ -48,7 +48,7 @@ resource只允许白名单prompts/agents/tools/workflows/models，动态路径�
 
 | Method | Path | 关键输入/响应 |
 |---|---|---|
-| POST | /internal/v1/definitions/validate | manifest/schemaVersion/hash，返回valid/errors/engineProtocolVersion/receiptHash/expiry；无模型/工具副作用 |
+| POST | /internal/v1/definitions/validate | manifest/schemaVersion/hash，返回 **`validationStatus`(PASS\|FAIL\|INDETERMINATE) + `valid`(派生布尔) + `contentHash` + `errors`/`warnings` + engineProtocolVersion/receiptHash/expiry**；无模型/工具副作用。⚠️ **`validationStatus` 为三态真源，`valid` 仅为向后兼容派生**（`DEC-DB-001` 裁定三） |
 | POST | /internal/v1/executions | commandId/runId/manifest/delegation，幂等创建或返回既有execution；202accepted |
 | GET | /internal/v1/executions/{runId} | 实际status/checkpoint摘要/lastEventSeq/resultRef；资源授权 |
 | GET | /internal/v1/executions/{runId}/events | 持久事件续传，Java代理不改eventId/type/payload语义 |
@@ -149,3 +149,14 @@ Java Springdoc与Python FastAPI各产OpenAPI，共享Error/SSE/manifest Schema�
 | `UPSTREAM_TIMEOUT` | 504 | 依赖调用超时 |
 
 `TOOL_RESULT_UNKNOWN` 用 202 而不是 5xx，是为了明确表达「状态未知、需核验」而非「失败可重试」；客户端不得据此自动重发写操作。
+
+### 配置发布校验（`DEC-DB-001` 裁定三）
+
+| code | HTTP | 含义 | 客户端处置 |
+|---|---|---|---|
+| `CONFIG_VALIDATION_FAILED` | 422 | 配置校验未通过（`errors` 含具体项） | 修正配置后重试 |
+| `CONFIG_VALIDATION_INDETERMINATE` | **503** | 校验无法判定（引擎异常/超时） | **可重试**，非配置问题 |
+
+> ⚠️ **`INDETERMINATE` 用 503 而非 422**：422 表示「请求有问题」，503 表示「暂时无法判断」——**责任方不同**。若折叠为 422，运维会去查配置而非查引擎。
+>
+> `ADR-205` 决策 3 的发布门禁：**只有 `validationStatus == PASS` 才允许发布**，其余状态一律拒绝，且必须返回上述区分错误码。

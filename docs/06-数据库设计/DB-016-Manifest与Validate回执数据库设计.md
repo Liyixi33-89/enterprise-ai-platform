@@ -468,12 +468,40 @@ COMMIT
 | 编号 | 事项 | 状态 | 阻塞 |
 |---|---|---|---|
 | `DB16-DEC-001` | Manifest Schema 版本策略（`CONFIG-DEC-003`） | ⏳ 待定 | `schema_version` 取值 |
-| `DB16-DEC-002` | **`INDETERMINATE` 在传输层的表达**（`API契约` §3 仅 `valid: bool`） | ⏳ 待定 | 契约变更 |
+| `DB16-DEC-002` | **`INDETERMINATE` 在传输层的表达** | ✅ **已裁定**：契约新增 `validationStatus` 三态 + `valid` 降为派生布尔（`DEC-DB-001` 裁定三） | 需同步 `API契约` §3 |
 | `DB16-DEC-003` | 回执有效期数值（`CONFIG-DEC-004`） | ⏳ 待定 | `expires_at` 默认值 |
 | `DB16-DEC-004` | Manifest 保留期限 | ⏳ 待定 | 归档策略 |
 | `DB16-DEC-005` | `content` 是否需压缩存储 | ⏳ 待定 | 大 JSONB 性能 |
 | `DB16-DEC-006` | Manifest 是否需按时间分区 | ⏳ 待定 | 大表设计 |
 | `DB16-DEC-007` | `ai_manifest` 是否纳入 `database/ddl/12_sys_manifest.sql` | ⏳ 待定 | DDL 文件划分 |
+
+## 13.1 `INDETERMINATE` 传输层裁定摘要（`DEC-DB-001` 裁定三）
+
+**问题**：DB 层三态（`PASS`/`FAIL`/`INDETERMINATE`）vs 契约层二值（`valid: boolean`）。
+
+**裁定**：**扩展契约保留三态**，不改 DB。
+
+```text
+{
+  "validationStatus": "PASS" | "FAIL" | "INDETERMINATE",
+  "valid": true,                    // = (validationStatus == "PASS")，派生字段
+  "errors": [], "warnings": [],
+  "engineProtocolVersion": "1.0",
+  "contentHash": "sha256:...",      // 新增：被校验配置的 Hash
+  "receiptHash": "sha256:...",      // 回执自身防篡改
+  "expiry": "2026-12-15T11:30:00Z"
+}
+```
+
+| 状态 | 能否发布 | 错误码 | HTTP |
+|---|---|---|---|
+| `PASS` | ✅ | — | — |
+| `FAIL` | ❌ | `CONFIG_VALIDATION_FAILED` | 422 |
+| `INDETERMINATE` | ❌ | `CONFIG_VALIDATION_INDETERMINATE` | **503** |
+
+> ⚠️ **`INDETERMINATE` 用 503 而非 422**：422 表示「你的请求有问题」，503 表示「我暂时无法判断」——**责任方不同**，直接影响运维排查方向。
+
+> ⚠️ **`contentHash` 为新增字段**：`ADR-205` 决策 3 六条件中「`receipt.content_hash == target.content_hash`」需要该字段，而 `API契约` 原只有 `receiptHash`。
 
 ---
 
