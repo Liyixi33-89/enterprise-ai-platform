@@ -144,7 +144,16 @@ for db in ('platform_db', 'ai_engine_db'):
         flyway_like = [f for f in files if FLYWAY_NAME.match(f)]
         if flyway_like:
             errors.append('[%s] M6 违规：Alembic 库出现 Flyway 脚本 %s' % (db, flyway_like))
-        print('%-14s migrations: Alembic（本目录应留空）' % db)
+        # Alembic revision 必须在 python-ai/migrations/versions/ 存在
+        py_versions = os.path.join(
+            os.path.dirname(ROOT), 'python-ai', 'migrations', 'versions'
+        )
+        revs = ([f for f in os.listdir(py_versions) if f.endswith('.py')]
+                if os.path.isdir(py_versions) else [])
+        if not revs:
+            warns.append('[%s] 未找到 Alembic revision（%s 为空）' % (db, py_versions))
+        else:
+            print('%-14s migrations: Alembic %d revision(s)' % (db, len(revs)))
         continue
 
     if not files:

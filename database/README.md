@@ -36,9 +36,23 @@
 | **Seeds 执行 + 幂等复跑** | ✅ **PASS** — `sys_permission(tenant=0)` = **97 条 / 23 资源类型** |
 | **回滚链（platform）** | ✅ **PASS** — 正向 80 表 → 逆序回滚 → **0 表** |
 | **回滚链（engine）** | ✅ **PASS** — 正向 26 表 → 逆序回滚 → **0 表** |
+| **Alembic 迁移链（engine）** | ✅ **PASS** — `upgrade head` 建 26 表；与 ddl 等价：列 421 / 索引 86 / 约束 183 |
+| **models.py ↔ ddl 一致** | ✅ **PASS** — 表 26/26、列全等、无 M3 违规（`python-ai/scripts/check_models.py`） |
 
 > ⚠️ 唯一降级：测试环境未装 **pgvector**，`VECTOR` 类型临时改 `TEXT` 验证。
 > 生产环境**必须**安装 pgvector（`V001__init_extensions.sql` 会 FAIL 是预期行为）。
+
+## Python 侧模型与迁移
+
+| 工件 | 位置 | 说明 |
+|---|---|---|
+| SQLAlchemy 模型 | `python-ai/src/ai_platform/infrastructure/db/models.py` | **只含 `ai_engine_db` 26 表**（M3 红线） |
+| Alembic revision | `python-ai/migrations/versions/2810645e0bca_*.py` | 初始版本，等价性已验证 |
+| 一致性校验 | `python-ai/scripts/check_models.py` | 无需数据库，校验表/列/约束名 + M3 |
+| PG 等价性校验 | `python-ai/scripts/verify_models_pg.py`、`verify_alembic_pg.py` | 需可连 PG |
+
+> **主键策略**：14 张表 `id BIGINT PRIMARY KEY`（**无 IDENTITY**）→ ID 必须由应用分配；
+> 其余为 `IDENTITY`/`BIGSERIAL`。若漏判，插入会报 `null value in column "id"`。
 
 ## 回滚体系（`DB-013` §7 三档）
 
@@ -213,7 +227,7 @@ for f in migrations/V*.sql migrations/R__*.sql; do psql -d platform_db -v ON_ERR
 | 项 | 说明 | 阻塞 |
 |---|---|---|
 | Flyway 引擎版本 | `DB13-DEC-002` 待 M0.1 兼容验证 | 脚本内容不受影响 |
-| Alembic revision | `ai_engine_db` 首个 revision 待生成（`python-ai/migrations/versions/` 为空） | 需 psycopg 驱动 + pgvector |
+| Alembic revision ID 正式化 | 当前 `2810645e0bca` 为 autogenerate 产物，`DB13-DEC-003` 命名细节待定 | 不阻塞 |
 | engine 侧 seeds | 当前为占位（状态枚举由 CHECK 承载） | 按需补充 |
 | R-半可逆/不可逆档 | 当前迁移全为 R-可逆（新增表）；未来出现数据回填/DROP 时需补快照表 | 按需 |
 | pgvector 生产验证 | 测试环境缺失，已用 `TEXT` 降级验证结构 | 生产必须安装 |

@@ -11,6 +11,10 @@ dependencies = [
     "pydantic-settings==2.16.4",
     "sqlalchemy==2.1.10",
     "alembic==1.20.1",
+    # PostgreSQL 驱动（《技术选型》Python 数据 = SQLAlchemy2/Alembic/psycopg）
+    "psycopg[binary]==3.1.18",
+    # pgvector 向量类型（ARCH-003 §2.1；仅 ai_engine_db 使用）
+    "pgvector==0.2.5",
     "httpx==0.29.0",
     "langgraph==1.3.0",
     "langchain-core==1.9.2",
@@ -54,6 +58,11 @@ ignore = ["S101", "RUF001", "RUF002", "RUF003"]
 [tool.ruff.lint.per-file-ignores]
 # 测试中的“硬编码密钥”是刻意构造的签名样本。
 "tests/**" = ["S105", "S106", "S107"]
+# scripts/ 是一次性运维校验脚本（连库比对、结构 diff），
+# 允许 % 格式化与直接 open()，不作为产品代码标准约束。
+"scripts/**" = ["UP031", "SIM115", "E501", "E402", "E741"]
+# models.py 的 __all__ 按 ddl 文件分组排列（对应 6 个 SQL），刻意不按字母序。
+"src/ai_platform/infrastructure/db/models.py" = ["RUF022", "E501"]
 
 [tool.mypy]
 python_version = "3.11"

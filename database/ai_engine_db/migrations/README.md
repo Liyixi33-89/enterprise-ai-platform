@@ -21,7 +21,29 @@ python-ai/
 ├── alembic.ini
 └── migrations/
     ├── env.py
-    └── versions/          ← 正式 revision 放这里（当前为空）
+    ├── script.py.mako
+    └── versions/
+        └── 2810645e0bca_init_ai_engine_db_schema.py   ← 初始 revision（26 表）
+```
+
+**初始 revision 已生成并验证**（2026-12-15）：
+
+| 项 | 结果 |
+|---|---|
+| `alembic upgrade head` | ✅ 成功建 26 表 |
+| 与 `ddl/` 结构等价（C2） | ✅ 列 421 / 索引 86 / 约束 183 **全一致** |
+| `models.py` 与 `ddl/` 一致 | ✅ 表 26/26，列/约束名全等，无 M3 违规 |
+
+复现命令：
+
+```bash
+cd python-ai
+AI_DATABASE_URL=postgresql+psycopg://user@host:port/ai_engine_db alembic upgrade head
+
+# 等价性验证（需可连 PG；pgvector 缺失时自动降级 embedding 列）
+python scripts/verify_alembic_pg.py
+python scripts/verify_models_pg.py
+python scripts/check_models.py       # 不需数据库
 ```
 
 ## 与 `ddl/` 的关系

@@ -53,7 +53,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.settings = settings
 
     engine = create_db_engine(settings)
-    init_schema(engine)
+    init_schema(engine, settings)
     app.state.db_engine = engine
 
     app.state.governance = GovernanceService()
