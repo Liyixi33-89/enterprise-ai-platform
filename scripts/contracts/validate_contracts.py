@@ -1,0 +1,408 @@
+"""契约产物校验（L2 语法 + L3 语义 + 跨文件引用完整性）
+
+用法：
+    python scripts/contracts/validate_contracts.py
+    python scripts/contracts/validate_contracts.py --verbose
+
+退出码：0 全部通过，1 有失败项
+
+覆盖（对齐 API-000 §12 四级验收）：
+  L2 语法有效  YAML / JSON 可解析
+  L3 语义有效  Schema 结构正确、$ref 引用完整、错误码引用已注册
+  L4 兼容有效  （未实现——见 API-000 §12.1，需真实实现与契约测试）
+
+⚠️ 本脚本通过 ≠ 接口已实现。见 API-000 §12.1。
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+CONTRACTS = ROOT / "contracts"
+
+errors: list[str] = []
+warnings: list[str] = []
+stats: dict[str, int] = {}
+
+
+def fail(msg: str) -> None:
+    errors.append(msg)
+
+
+def warn(msg: str) -> None:
+    warnings.append(msg)
+
+
+# ---------------------------------------------------------------------------
+# 依赖检测（缺失时降级，不静默跳过）
+# ---------------------------------------------------------------------------
+try:
+    import yaml
+    HAS_YAML = True
+except ImportError:
+    HAS_YAML = False
+    warn("PyYAML 未安装，跳过 YAML 内容校验（仅校验可解析性与结构）")
+
+try:
+    import jsonschema
+    HAS_JSONSCHEMA = True
+except ImportError:
+    HAS_JSONSCHEMA = False
+    warn("jsonschema 未安装，Schema 元结构校验降级为人工规则")
+
+
+# ---------------------------------------------------------------------------
+# L2: 语法校验
+# ---------------------------------------------------------------------------
+def check_json_syntax() -> list[Path]:
+    files = sorted(CONTRACTS.rglob("*.json"))
+    stats["json"] = len(files)
+    ok = []
+    for p in files:
+        rel = p.relative_to(ROOT).as_posix()
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            fail(f"[L2/JSON] {rel}: 解析失败 — {e}")
+            continue
+        ok.append(p)
+        # 基本元数据
+        if p.name.endswith(".schema.json"):
+            if "$schema" not in data:
+                warn(f"[L3] {rel}: schema 文件缺 $schema 声明")
+            if "$id" not in data and "title" not in data:
+                warn(f"[L3] {rel}: schema 文件既无 $id 也无 title")
+    return ok
+
+
+def check_yaml_syntax() -> list[Path]:
+    files = sorted(list(CONTRACTS.rglob("*.yaml")) + list(CONTRACTS.rglob("*.yml")))
+    stats["yaml"] = len(files)
+    ok = []
+    for p in files:
+        rel = p.relative_to(ROOT).as_posix()
+        text = p.read_text(encoding="utf-8")
+        if not HAS_YAML:
+            # 降级：至少检查不是明显空文件
+            if not text.strip():
+                fail(f"[L2/YAML] {rel}: 空文件")
+            else:
+                ok.append(p)
+            continue
+        try:
+            data = yaml.safe_load(text)
+        except yaml.YAMLError as e:
+            fail(f"[L2/YAML] {rel}: 解析失败 — {e}")
+            continue
+        if data is None:
+            fail(f"[L2/YAML] {rel}: 内容为空")
+            continue
+        ok.append(p)
+    return ok
+
+
+# ---------------------------------------------------------------------------
+# L3: 错误码注册表语义校验
+# ---------------------------------------------------------------------------
+ERROR_CODE_PATTERN = re.compile(r"^[A-Z][A-Z0-9_]*$")
+VALID_HTTP = {200, 201, 202, 204, 400, 401, 403, 404, 405, 409, 410, 412, 413,
+              415, 422, 428, 429, 500, 501, 503, 504}
+
+
+def check_error_catalog() -> None:
+    if not HAS_YAML:
+        return
+    p = CONTRACTS / "errors" / "error-catalog.yaml"
+    if not p.exists():
+        fail("[L3/errors] 缺少 error-catalog.yaml")
+        return
+
+    data = yaml.safe_load(p.read_text(encoding="utf-8"))
+    modules = data.get("modules") or {}
+    errors_def = data.get("errors") or {}
+    stats["error_codes"] = len(errors_def)
+
+    if not modules:
+        fail("[L3/errors] modules 段缺失或为空")
+    if not errors_def:
+        fail("[L3/errors] errors 段缺失或为空")
+        return
+
+    seen_http_retry: dict[tuple, list[str]] = {}
+
+    for code, spec in errors_def.items():
+        loc = f"[L3/errors] {code}"
+
+        if not ERROR_CODE_PATTERN.match(code):
+            fail(f"{loc}: 错误码格式非法（须 ^[A-Z][A-Z0-9_]*$）")
+
+        if not isinstance(spec, dict):
+            fail(f"{loc}: 定义必须是对象")
+            continue
+
+        for field in ("module", "httpStatus", "retryable", "message", "description", "owner"):
+            if field not in spec:
+                fail(f"{loc}: 缺少必填字段 {field}")
+
+        module = spec.get("module")
+        if module and module not in modules:
+            fail(f"{loc}: module={module} 未在 modules 中注册")
+
+        status = spec.get("httpStatus")
+        if status is not None:
+            if not isinstance(status, int):
+                fail(f"{loc}: httpStatus 必须是整数")
+            elif status not in VALID_HTTP:
+                warn(f"{loc}: httpStatus={status} 不在常用集合内")
+
+        rc = spec.get("retryable")
+        if not isinstance(rc, bool):
+            fail(f"{loc}: retryable 必须是布尔值（不得用字符串）")
+
+        # retryable 与 httpStatus 的一致性提示（不强制，因为规则允许例外）
+        if isinstance(rc, bool) and isinstance(status, int):
+            key = (status, rc)
+            seen_http_retry.setdefault(key, []).append(code)
+
+        # legacyCode 若存在，必须是合法格式
+        legacy = spec.get("legacyCode")
+        if legacy and not ERROR_CODE_PATTERN.match(str(legacy)):
+            fail(f"{loc}: legacyCode 格式非法")
+
+        # 描述不得为空
+        if not str(spec.get("description", "")).strip():
+            fail(f"{loc}: description 不得为空")
+
+    # 提示：同一 httpStatus 同时出现 retryable true/false 的情况需人工复核
+    by_status: dict[int, set[bool]] = {}
+    for (status, rc) in seen_http_retry:
+        by_status.setdefault(status, set()).add(rc)
+    for status, rcs in by_status.items():
+        if len(rcs) > 1:
+            codes = seen_http_retry[(status, True)] + seen_http_retry[(status, False)]
+            warn(
+                f"[L3/errors] httpStatus={status} 同时存在 retryable=true 与 false"
+                f"（{', '.join(sorted(codes))}）——须逐个人工确认，不可由状态码推导"
+            )
+
+
+# ---------------------------------------------------------------------------
+# L3: JSON Schema 内部一致性（$ref 可解析）
+# ---------------------------------------------------------------------------
+def collect_schema_ids() -> dict[str, Path]:
+    ids: dict[str, Path] = {}
+    for p in CONTRACTS.rglob("*.schema.json"):
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            continue
+        sid = data.get("$id")
+        if isinstance(sid, str):
+            ids[sid] = p
+    return ids
+
+
+def check_schema_refs(schema_files: list[Path]) -> None:
+    ids = collect_schema_ids()
+
+    for p in schema_files:
+        rel = p.relative_to(ROOT).as_posix()
+        try:
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            continue
+
+        refs = []
+
+        def walk(node):
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    if k == "$ref" and isinstance(v, str):
+                        refs.append(v)
+                    else:
+                        walk(v)
+            elif isinstance(node, list):
+                for item in node:
+                    walk(item)
+
+        walk(data)
+
+        for ref in refs:
+            # 忽略外部标准 schema
+            if ref.startswith("https://json-schema.org"):
+                continue
+            if ref.startswith("#"):
+                # 本地指针，检查能否在本文档内解析
+                if not _resolve_local_pointer(data, ref):
+                    fail(f"[L3/{rel}] $ref 本地指针无法解析: {ref}")
+                continue
+            if ref.startswith("https://enterprise-ai-platform/"):
+                if ref not in ids:
+                    warn(f"[L3/{rel}] $ref 指向未登记的 $id: {ref}")
+                continue
+            # 相对路径
+            target = (p.parent / ref).resolve()
+            if not target.exists():
+                fail(f"[L3/{rel}] $ref 目标文件不存在: {ref}")
+
+        # examples 若存在，用自身 schema 校验（自检）
+        if HAS_JSONSCHEMA and "examples" in data:
+            try:
+                validator_cls = jsonschema.validators.validator_for(data)
+                validator_cls.check_schema(data)
+                for i, ex in enumerate(data.get("examples") or []):
+                    validator_cls(data).validate(ex)
+            except jsonschema.SchemaError as e:
+                fail(f"[L3/{rel}] Schema 本身非法: {e.message}")
+            except jsonschema.ValidationError as e:
+                fail(f"[L3/{rel}] 自带 example 未通过自身 Schema 校验: {e.message}")
+            except Exception as e:  # noqa: BLE001
+                warn(f"[L3/{rel}] example 校验跳过: {e}")
+
+    stats["schema_ids"] = len(ids)
+
+
+def _resolve_local_pointer(doc, pointer: str) -> bool:
+    if pointer in ("", "#"):
+        return True
+    if not pointer.startswith("#/"):
+        return False
+    node = doc
+    for raw in pointer[2:].split("/"):
+        token = raw.replace("~1", "/").replace("~0", "~")
+        if isinstance(node, dict):
+            if token not in node:
+                return False
+            node = node[token]
+        elif isinstance(node, list):
+            try:
+                node = node[int(token)]
+            except (ValueError, IndexError):
+                return False
+        else:
+            return False
+    return True
+
+
+# ---------------------------------------------------------------------------
+# L3: 文档 ↔ 契约 引用完整性
+# ---------------------------------------------------------------------------
+def check_doc_references() -> None:
+    docs_dir = ROOT / "docs" / "07-接口与事件契约"
+    if not docs_dir.is_dir():
+        warn("[L3/docs] docs/07-接口与事件契约 目录不存在")
+        return
+
+    api_docs = sorted(docs_dir.glob("API-*.md"))
+    stats["api_docs"] = len(api_docs)
+
+    # 检查 API-000 映射表中提到的 contracts/ 文件是否真实存在
+    index = docs_dir / "API-000-契约产物清单与目录映射.md"
+    if not index.exists():
+        fail("[L3/docs] 缺少 API-000 契约产物清单与目录映射")
+        return
+
+    text = index.read_text(encoding="utf-8")
+    referenced = set(re.findall(r"`(contracts/[^`\s]+)`", text))
+    missing = []
+    for ref in sorted(referenced):
+        if "*" in ref or "{" in ref:
+            continue
+        if not (ROOT / ref).exists():
+            missing.append(ref)
+
+    if missing:
+        # 计划中的文件尚未创建属正常，降级为提示
+        warn(
+            f"[L3/docs] API-000 引用但尚未创建的契约文件 {len(missing)} 个"
+            f"（属建设期正常状态）: {', '.join(missing[:5])}"
+            + (" ..." if len(missing) > 5 else "")
+        )
+
+    # 每个 API-0xx 文档是否存在（仅统计）
+    existing_ids = {p.name.split("-")[1] for p in api_docs if p.name.startswith("API-")}
+
+
+def check_directory_contract() -> None:
+    """API-000 §2 的三条硬边界。"""
+    # B1: contracts/ 不放 Markdown 设计说明
+    md_in_contracts = [p for p in CONTRACTS.rglob("*.md")]
+    for p in md_in_contracts:
+        rel = p.relative_to(ROOT).as_posix()
+        # 允许 README（索引性质）
+        if p.name.lower() == "readme.md":
+            continue
+        fail(f"[B1] contracts/ 内不应有设计说明 Markdown: {rel}")
+
+    # B2: docs/07 不复制 YAML/JSON
+    docs_dir = ROOT / "docs" / "07-接口与事件契约"
+    if docs_dir.is_dir():
+        dup = [p for p in docs_dir.rglob("*") if p.suffix in (".yaml", ".yml", ".json")]
+        for p in dup:
+            rel = p.relative_to(ROOT).as_posix()
+            fail(f"[B2] docs/07 内不应复制机器契约文件（双真源）: {rel}")
+
+
+# ---------------------------------------------------------------------------
+# main
+# ---------------------------------------------------------------------------
+def main() -> int:
+    ap = argparse.ArgumentParser(description="校验 contracts/ 下的契约产物")
+    ap.add_argument("--verbose", "-v", action="store_true", help="输出通过项明细")
+    args = ap.parse_args()
+
+    if not CONTRACTS.is_dir():
+        print(f"FAIL: 找不到契约目录 {CONTRACTS}")
+        return 1
+
+    print("=" * 70)
+    print("契约产物校验（API-000 §12）")
+    print("=" * 70)
+
+    json_files = check_json_syntax()
+    yaml_files = check_yaml_syntax()
+    check_error_catalog()
+    check_schema_refs(json_files)
+    check_doc_references()
+    check_directory_contract()
+
+    print()
+    print("--- 统计 ---")
+    print(f"  JSON 文件      : {stats.get('json', 0)}")
+    print(f"  YAML 文件      : {stats.get('yaml', 0)}")
+    print(f"  错误码         : {stats.get('error_codes', 0)}")
+    print(f"  Schema ($id)   : {stats.get('schema_ids', 0)}")
+    print(f"  API 文档       : {stats.get('api_docs', 0)}")
+
+    if args.verbose and (json_files or yaml_files):
+        print()
+        print("--- 通过的文件 ---")
+        for p in json_files + yaml_files:
+            print(f"  + {p.relative_to(ROOT).as_posix()}")
+
+    if warnings:
+        print()
+        print(f"--- 提示 ({len(warnings)}) ---")
+        for w in warnings:
+            print(f"  ! {w}")
+
+    print()
+    if errors:
+        print(f"=== FAIL: {len(errors)} 项 ===")
+        for e in errors:
+            print(f"  x {e}")
+        return 1
+
+    print("=== PASS（L2 语法 + L3 语义 + 引用完整性）===")
+    print()
+    print("⚠️ L4 兼容性校验未实现；契约通过校验 ≠ 接口已实现（API-000 §12.1）。")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

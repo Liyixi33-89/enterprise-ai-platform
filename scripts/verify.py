@@ -17,6 +17,10 @@ def run(name, args, cwd):
     print(f"\n=== {name} ===", flush=True)
     command = " ".join(args)
     print(f"$ {command}  (cwd={cwd.name})", flush=True)
+    if not cwd.is_dir():
+        print(f"SKIP: {name} — 目录不存在: {cwd}", flush=True)
+        STEPS.append((name, None))
+        return True
     result = subprocess.run(args, cwd=cwd, shell=(os.name == "nt"))
     if result.returncode != 0:
         print(f"FAIL: {name} exited with {result.returncode}", flush=True)
@@ -32,6 +36,13 @@ def main():
         return 1
 
     if not run("design docs", [sys.executable, "scripts/verify_docs.py", "--self-test"], ROOT):
+        return summarize()
+
+    if not run(
+        "contracts",
+        [sys.executable, "scripts/contracts/validate_contracts.py"],
+        ROOT,
+    ):
         return summarize()
 
     mvn = "mvn.cmd" if os.name == "nt" else "mvn"

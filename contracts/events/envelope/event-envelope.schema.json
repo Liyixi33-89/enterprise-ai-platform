@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/events/envelope/event-envelope.schema.json",
+  "title": "EventEnvelope",
+  "description": "MQ 消息统一信封（命令与事实共用外层结构）。真源：API契约.md §7；架构：ARCH-011 §15.2；持久化：DB-011。",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "eventId",
+    "producer",
+    "type",
+    "tenantId",
+    "aggregateVersion",
+    "occurredAt",
+    "payloadHash"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$",
+      "description": "信封 Schema 版本，如 1.0。"
+    },
+    "eventId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "全局唯一消息标识。消费端以此做**幂等去重**（DB-011 platform_inbox/engine_inbox 的 message_id）。"
+    },
+    "commandId": {
+      "type": ["string", "null"],
+      "format": "uuid",
+      "description": "命令标识。命令类消息必填；事实类消息可为 null。与 eventId 不同：commandId 用于 HTTP 提交与 MQ 消费共用同一去重键。"
+    },
+    "producer": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "生产方服务标识，如 java-platform / python-ai-engine。"
+    },
+    "type": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Za-z0-9]*$",
+      "description": "消息类型，如 ExecuteRun / RunStatusChanged。"
+    },
+    "tenantId": {
+      "type": "string",
+      "pattern": "^[0-9]+$",
+      "description": "租户标识（十进制字符串）。受信任 producer 仍须核验租户归属。"
+    },
+    "runId": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9]+$",
+      "description": "关联运行标识。非运行类消息可为 null。"
+    },
+    "aggregateType": {
+      "type": ["string", "null"],
+      "maxLength": 100,
+      "description": "聚合根类型，如 Run / Document / Generation。"
+    },
+    "aggregateId": {
+      "type": ["string", "null"],
+      "maxLength": 150,
+      "description": "聚合根标识。"
+    },
+    "aggregateVersion": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "聚合内顺序号。**乱序时按此忽略旧状态**——不得用作幂等键。"
+    },
+    "manifestHash": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "配置 Manifest 的 SHA-256。执行类消息必填，用于绑定不可变配置版本。"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "事实发生时间（UTC ISO 8601）。**不是**发送时间。"
+    },
+    "traceparent": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$",
+      "description": "W3C Trace Context，用于跨服务链路关联。"
+    },
+    "payloadRef": {
+      "type": ["string", "null"],
+      "maxLength": 1000,
+      "description": "大载荷的外部引用（对象存储 key）。payload 不含 Key、永久用户 token 或完整文件正文。"
+    },
+    "payloadHash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "载荷 SHA-256，供消费端校验完整性。"
+    },
+    "payload": {
+      "type": ["object", "null"],
+      "description": "内联载荷。与 payloadRef 二选一（小消息内联，大消息引用）。具体结构由各 type 的 Schema 定义。"
+    }
+  },
+  "allOf": [
+    {
+      "description": "约束：payload 与 payloadRef 至少存在一个。",
+      "anyOf": [
+        { "required": ["payload"], "properties": { "payload": { "type": "object" } } },
+        { "required": ["payloadRef"], "properties": { "payloadRef": { "type": "string" } } }
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "schemaVersion": "1.0",
+      "eventId": "9f1c2d3e-4a5b-6c7d-8e9f-0a1b2c3d4e5f",
+      "commandId": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+      "producer": "java-platform",
+      "type": "ExecuteRun",
+      "tenantId": "10",
+      "runId": "20001",
+      "aggregateType": "Run",
+      "aggregateId": "20001",
+      "aggregateVersion": 3,
+      "manifestHash": "b1946ac92492d2347c6235b4d2611184a1e2c3d4e5f60718293a4b5c6d7e8f90",
+      "occurredAt": "2026-12-15T05:30:00Z",
+      "traceparent": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+      "payloadHash": "c2f3e4d5a6b7c8d9e0f1a2b3c4d5e6f708192a3b4c5d6e7f80912a3b4c5d6e7f",
+      "payload": {
+        "runId": "20001",
+        "agentVersionId": "30001"
+      }
+    }
+  ]
+}

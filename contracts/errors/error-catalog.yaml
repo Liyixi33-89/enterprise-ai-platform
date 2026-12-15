@@ -1,0 +1,243 @@
+# ==============================================================================
+# 错误码注册表 —— 唯一真源
+#
+# 来源：docs/07-接口与事件契约/API契约.md §9（22 个）
+# 治理：docs/07-接口与事件契约/API-015（待建）
+# 校验：scripts/contracts/validate_contracts.py
+#
+# ⚠️ 本文件是错误码的机器可读真源。Markdown 不得另起一套定义。
+# ⚠️ retryable 不得由 httpStatus 推导——503 可能是 UNKNOWN 副作用，不可盲目重试。
+# ==============================================================================
+
+version: "1.0"
+schemaVersion: "2026-12-15"
+
+# 模块前缀分配（API-015 定义）
+modules:
+  COMMON: 公共基础（参数、限流、上游依赖）
+  AUTH: 身份授权（认证、Delegation、ACL）
+  MODEL: 模型配置（Provider、Model、Key）
+  KB: 知识库与文档
+  AGENT: Agent / Tool / Workflow 定义
+  RUN: 执行与任务
+  APPROVAL: 审批
+  FILE: 文件与对象存储
+  CONFIG: 配置校验与发布
+  EVAL: 评估
+
+# ------------------------------------------------------------------------------
+# 错误码定义
+#
+# 字段说明：
+#   code       唯一错误码（本文件的 key）
+#   module     所属模块（须在上方 modules 中）
+#   httpStatus 建议 HTTP 状态码
+#   retryable  是否可安全重试（须独立判断，不可由 httpStatus 推导）
+#   message    面向客户端的默认消息（英文，不含内部细节）
+#   description 内部说明：何时触发、责任方
+#   owner      错误码归属文档
+# ------------------------------------------------------------------------------
+
+errors:
+
+  # ===== 身份与授权（7 个，来源 API契约.md §9.1）=====
+  # ⚠️ 以下 7 个当前**无模块前缀**，迁移到 AUTH_ 前缀属破坏性变更。
+  #    见 API-000 §10 OPEN-001。当前保留原码，用 legacyCode 标注建议目标。
+  UNAUTHORIZED:
+    module: AUTH
+    httpStatus: 401
+    retryable: false
+    message: "Authentication required."
+    description: "缺少有效凭证或用户身份校验失败。责任方：客户端。"
+    owner: API-003
+    legacyCode: "AUTH_UNAUTHORIZED"
+
+  SERVICE_IDENTITY_REJECTED:
+    module: AUTH
+    httpStatus: 403
+    retryable: false
+    message: "Service identity rejected."
+    description: "mTLS 服务身份不在白名单或证书无效。责任方：运维。"
+    owner: API-003
+    legacyCode: "AUTH_SERVICE_IDENTITY_REJECTED"
+
+  DELEGATION_INVALID:
+    module: AUTH
+    httpStatus: 403
+    retryable: false
+    message: "Delegation invalid."
+    description: "签名 / issuer / audience / scope 校验失败。责任方：Java 签发方。"
+    owner: API-010
+    legacyCode: "AUTH_DELEGATION_INVALID"
+
+  DELEGATION_EXPIRED:
+    module: AUTH
+    httpStatus: 403
+    retryable: false
+    message: "Delegation expired."
+    description: "已过 exp（含时钟偏差）。不得当作可重试——须重新申请授权。"
+    owner: API-010
+    legacyCode: "AUTH_DELEGATION_EXPIRED"
+
+  DELEGATION_SCOPE_EXCEEDED:
+    module: AUTH
+    httpStatus: 403
+    retryable: false
+    message: "Operation exceeds delegation scope."
+    description: "请求操作超出 delegation 允许范围。"
+    owner: API-010
+    legacyCode: "AUTH_DELEGATION_SCOPE_EXCEEDED"
+
+  ACCESS_DENIED:
+    module: AUTH
+    httpStatus: 403
+    retryable: false
+    message: "Access denied."
+    description: "用户当前权限不足。"
+    owner: API-003
+    legacyCode: "AUTH_ACCESS_DENIED"
+
+  ACCESS_REVOKED:
+    module: AUTH
+    httpStatus: 403
+    retryable: false
+    message: "Access revoked."
+    description: "执行期间权限被撤销。客户端须停止后续输出。"
+    owner: API-003
+    legacyCode: "AUTH_ACCESS_REVOKED"
+
+  # ===== 审批（8 个，来源 API契约.md §9.2，已有前缀）=====
+  APPROVAL_NOT_FOUND:
+    module: APPROVAL
+    httpStatus: 404
+    retryable: false
+    message: "Approval not found."
+    description: "审批不存在，或调用方无权查看（不区分二者，避免信息泄漏）。"
+    owner: API-009
+
+  APPROVAL_STATE_INVALID:
+    module: APPROVAL
+    httpStatus: 409
+    retryable: false
+    message: "Approval state does not allow this operation."
+    description: "当前状态不允许该操作（如对 REJECTED 再次批准）。"
+    owner: API-009
+
+  APPROVAL_EXPIRED:
+    module: APPROVAL
+    httpStatus: 409
+    retryable: false
+    message: "Approval expired."
+    description: "已过期，不可消费，需重新申请。"
+    owner: API-009
+
+  APPROVAL_REVOKED:
+    module: APPROVAL
+    httpStatus: 409
+    retryable: false
+    message: "Approval revoked."
+    description: "已撤销，不可消费。"
+    owner: API-009
+
+  APPROVAL_ALREADY_CONSUMED:
+    module: APPROVAL
+    httpStatus: 409
+    retryable: false
+    message: "Approval already consumed."
+    description: >-
+      一次性审批已被消费。仅用于**不同**幂等键的二次消费；
+      相同 Idempotency-Key 重复请求应返回原消费结果（200），不返回本错误。
+    owner: API-009
+
+  APPROVAL_BINDING_MISMATCH:
+    module: APPROVAL
+    httpStatus: 409
+    retryable: false
+    message: "Approval binding mismatch."
+    description: >-
+      tenantId / resourceId / runId / manifestHash / payloadHash / action
+      任一与签发时不符。
+    owner: API-009
+
+  APPROVAL_NOT_PERMITTED:
+    module: APPROVAL
+    httpStatus: 403
+    retryable: false
+    message: "Operation not permitted for approver."
+    description: "审批人无对应审批权限（含自审批被禁止的场景）。"
+    owner: API-009
+
+  APPROVAL_DECISION_DUPLICATED:
+    module: APPROVAL
+    httpStatus: 409
+    retryable: false
+    message: "Decision already submitted."
+    description: "重复决策同一审批。"
+    owner: API-009
+
+  # ===== 执行与外部副作用（5 个，来源 API契约.md §9.3）=====
+  RUN_BUDGET_EXCEEDED:
+    module: RUN
+    httpStatus: 429
+    retryable: false
+    message: "Run budget exceeded."
+    description: "轮次 / 工具次数 / Token / deadline 超限。"
+    owner: API-008
+
+  TOOL_RESULT_UNKNOWN:
+    module: RUN
+    httpStatus: 202
+    retryable: false
+    message: "Tool result unknown, verification required."
+    description: >-
+      已发出但结果无法确认，进入核验（非错误终态）。
+      用 202 而非 5xx，明确表达「状态未知、需核验」而非「失败可重试」。
+      客户端不得据此自动重发写操作。
+    owner: API-007
+
+  TOOL_SCHEMA_INVALID:
+    module: RUN
+    httpStatus: 422
+    retryable: false
+    message: "Tool input or output violates schema."
+    description: "工具入参或出参不符合 Schema。"
+    owner: API-007
+
+  UPSTREAM_UNAVAILABLE:
+    module: COMMON
+    httpStatus: 503
+    retryable: true
+    message: "Upstream service unavailable."
+    description: >-
+      依赖服务 / 供应商不可用。
+      ⚠️ retryable=true 仅表示「通常可重试」；
+      若该 503 来自外部写操作的 UNKNOWN 结果，必须走核验而非自动重试。
+    owner: API-015
+
+  UPSTREAM_TIMEOUT:
+    module: COMMON
+    httpStatus: 504
+    retryable: true
+    message: "Upstream call timed out."
+    description: "依赖调用超时。写操作超时后须核验副作用，不可直接重试。"
+    owner: API-015
+
+  # ===== 配置发布校验（2 个，来源 DEC-DB-001 裁定三）=====
+  CONFIG_VALIDATION_FAILED:
+    module: CONFIG
+    httpStatus: 422
+    retryable: false
+    message: "Configuration validation failed."
+    description: "配置校验未通过，details.errors 含具体项。修正后重试。"
+    owner: API-007
+
+  CONFIG_VALIDATION_INDETERMINATE:
+    module: CONFIG
+    httpStatus: 503
+    retryable: true
+    message: "Configuration validation indeterminate."
+    description: >-
+      校验无法判定（引擎异常 / 超时）。
+      用 503 而非 422：422 表示「请求有问题」，503 表示「暂时无法判断」——
+      责任方不同。若折叠为 422，运维会去查配置而非查引擎。
+    owner: API-007

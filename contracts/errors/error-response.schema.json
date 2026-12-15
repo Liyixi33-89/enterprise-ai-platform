@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/errors/error-response.schema.json",
+  "title": "ErrorResponse",
+  "description": "统一错误响应结构。真源：API契约.md §1；治理：API-015。所有服务的 4xx/5xx 响应必须符合本 Schema。",
+  "type": "object",
+  "required": ["error", "traceId"],
+  "additionalProperties": false,
+  "properties": {
+    "error": {
+      "type": "object",
+      "required": ["code", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$",
+          "description": "错误码，须在 error-catalog.yaml 中注册。"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "面向客户端的消息。脱敏，不返回 SQL / Key / 原始 Provider body。"
+        },
+        "details": {
+          "type": "object",
+          "description": "可选的补充信息。禁止放入敏感内容。",
+          "additionalProperties": true,
+          "properties": {
+            "errors": {
+              "type": "array",
+              "description": "字段级校验错误。仅用于 422 类校验失败。",
+              "items": {
+                "type": "object",
+                "required": ["path", "code", "message"],
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "JSON Pointer，如 /items/0/name。"
+                  },
+                  "code": { "type": "string" },
+                  "message": { "type": "string" },
+                  "nodeId": {
+                    "type": "string",
+                    "description": "Workflow 图节点标识（图校验失败时）。"
+                  },
+                  "edgeId": {
+                    "type": "string",
+                    "description": "Workflow 图边标识（图校验失败时）。"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "traceId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "全链路追踪标识，用于跨服务定位。"
+    }
+  }
+}
