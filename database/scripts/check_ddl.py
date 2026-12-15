@@ -194,11 +194,36 @@ for db in ('platform_db', 'ai_engine_db'):
         elif f.startswith('R__'):
             expected.add(f[:-4] + '.rollback.sql')
 
+    # seeds/ 中的每个 0N_*.sql 也应有对应 rollback（命名 对应 R__ 形式）
+    seed_dir = os.path.join(ROOT, db, 'seeds')
+    seed_files = read_dir(seed_dir)
+    for sf in seed_files:
+        base = sf[:-4]  # 01_dictionary
+        if base.endswith('_dictionary'):
+            expected.add('R__seed_dictionary.rollback.sql')
+        elif base.endswith('_system_defaults'):
+            expected.add('R__seed_system_defaults.rollback.sql')
+
     missing = sorted(expected - set(rb_files))
     if missing:
         errors.append('[%s] 缺少回滚脚本: %s' % (db, missing))
 
-    extra = sorted(set(rb_files) - expected) if expected else []
+    # seeds 与 R__ 迁移应成对（仅 Flyway 库适用；Alembic 库的 seed 在 python-ai 侧）
+    if seed_files and MIG_TOOL[db] == 'flyway':
+        r_seed = [f for f in mig_files if f.startswith('R__seed')]
+        if len(r_seed) != len(seed_files):
+            errors.append(
+                '[%s] seeds(%d) 与 R__seed 迁移(%d) 数量不一致'
+                % (db, len(seed_files), len(r_seed))
+            )
+
+    # seeds 不得含 ai_*_version 记录（DB-013 §5.3 L4）
+    for sf, body in seed_files.items():
+        if re.search(r'INSERT\s+INTO\s+ai_[a-z_]*_version', body, re.I):
+            errors.append('[%s/%s] seed 含 ai_*_version 记录（L4 禁止）' % (db, sf))
+
+    # 「多余」判定仅对 Flyway 库有意义；Alembic 库的回滚对应 ddl/ 而非 migrations/
+    extra = sorted(set(rb_files) - expected) if (expected and MIG_TOOL[db] == 'flyway') else []
     if extra:
         warns.append('[%s] 多余回滚脚本（无对应迁移）: %s' % (db, extra))
 

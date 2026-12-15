@@ -11,7 +11,7 @@
 | `ddl/` | ✅ **已完成**：106 表（platform 80 + engine 26），22 个工具无关 SQL 文件 |
 | `migrations/` | ✅ **platform_db 完成**（Flyway）；⚠️ **ai_engine_db 刻意留空**（Alembic，见 M6） |
 | `rollback/` | ✅ **已完成**：两库共 24 个反向 SQL（platform 16 + engine 8），实机验证可回滚至空库 |
-| `seeds/` | ✅ **platform_db 已就绪**：系统租户 + 97 条动作码；engine 侧占位 |
+| `seeds/` | ✅ **已完成**：L1 字典（97 动作）+ L2 系统默认（7 内置角色）；engine 侧占位 |
 | `scripts/check_ddl.py` | ✅ 静态校验（结构 + 唯一约束 + C3 + C4 + **M6** + migrations + **rollback**） |
 
 ## ⚠️ 迁移工具归属（M6 硬约束）
@@ -33,8 +33,8 @@
 | **C1 空库全量执行 `ddl/`** | ✅ **PASS** — platform 80 表/350 索引，engine 26 表/86 索引 |
 | **C2 迁移链执行 `migrations/`** | ✅ **PASS** — platform 80 表/350 索引 |
 | **C2 等价性（ddl vs migrations）** | ✅ **PASS** — 列 1127、索引 350、约束 595 **完全一致** |
-| **Seeds 执行 + 幂等复跑** | ✅ **PASS** — `sys_permission(tenant=0)` = **97 条 / 23 资源类型** |
-| **回滚链（platform）** | ✅ **PASS** — 正向 80 表 → 逆序回滚 → **0 表** |
+| **Seeds 执行 + 幂等复跑** | ✅ **PASS** — `sys_permission(tenant=0)` = **97 条 / 23 资源类型**；`sys_role` = **7 个内置角色** |
+| **回滚链（platform）** | ✅ **PASS** — 正向 80 表 → 逆序回滚 → **0 表**（含 seed 回滚） |
 | **回滚链（engine）** | ✅ **PASS** — 正向 26 表 → 逆序回滚 → **0 表** |
 | **Alembic 迁移链（engine）** | ✅ **PASS** — `upgrade head` 建 26 表；与 ddl 等价：列 421 / 索引 86 / 约束 183 |
 | **models.py ↔ ddl 一致** | ✅ **PASS** — 表 26/26、列全等、无 M3 违规（`python-ai/scripts/check_models.py`） |
@@ -99,6 +99,48 @@ psql -d platform_db -f rollback/R__seed_dictionary.rollback.sql
 - 兼容 `**`粗体`**` 包裹的动作码与风险等级。
 
 **`tenant_id = 0` 语义**：平台内置动作模板，共享给全租户。需 `sys_tenant` 中存在 `id = 0` 的内置租户（seed 已注入 `code='__SYSTEM__'`，并对齐 IDENTITY 序列）。
+
+## 种子分层（`DB-013` §5.3）
+
+| 层 | 内容 | 文件 | 状态 |
+|---|---|---|---|
+| **L1 字典/枚举** | 97 个动作码 / 23 资源类型 | `seeds/01_dictionary.sql` | ✅ |
+| **L2 平台默认** | 7 个内置角色（`is_system=TRUE`） | `seeds/02_system_defaults.sql` | ✅ |
+| **L3 演示数据** | 示例 Agent / KB | — | ❌ 不进生产 |
+| **L4 业务配置版本** | `ai_*_version` | — | ❌ **禁止 seed**（`ADR-205` 版本不可变） |
+
+### L2：7 个内置角色
+
+来源：`权限矩阵-PRD-FIX-002` §1（该文声明「`PRD-01` §7 `PB-ROLE-001` 定义 7 个内置角色，与本文一致」）。
+
+| 角色代码 | 名称 | 管理范围 | 关键限制 |
+|---|---|---|---|
+| `PLATFORM_ADMIN` | 平台管理员 | 平台配置、租户、全局政策 | 跨租户业务数据须 Break-glass |
+| `TENANT_ADMIN` | 企业管理员 | 本企业用户/角色/资源/配额 | **不自动拥有员工私有会话读取权** |
+| `AI_DEVELOPER` | AI 开发者 | Agent/Tool/Prompt/Workflow | 只能操作被授权资源；不得自审批 |
+| `KNOWLEDGE_ADMIN` | 知识管理员 | 知识库/文档/索引 | 不能绕过文档 ACL |
+| `EMPLOYEE` | 普通员工 | 已发布应用、私有会话 | 不得访问未授权应用与知识库 |
+| `OPS_OPERATOR` | 运维人员 | 监控、告警、恢复、死信重放 | **不读取任何业务正文** |
+| `SECURITY_AUDITOR` | 安全审计人员 | 审计记录、安全事件、合规检查 | 默认只读元数据 |
+
+> **只登记角色存在性，不授予任何权限。**
+> `sys_role_permission` 的绑定必须由租户按需配置——seed 预置权限矩阵会与
+> `AUTH-SPEC-001` §8.4「默认拒绝」直接冲突。
+
+### 执行顺序
+
+`02_system_defaults.sql` **必须在** `01_dictionary.sql` 之后（`sys_role.tenant_id`
+有 FK → `sys_tenant.id`，而 `id=0` 的系统租户由 01 创建）。
+Flyway 按文件名排序执行 `R__` 脚本，`dictionary` < `system_defaults`，顺序天然正确。
+
+### 明确**不** seed 的内容（及原因）
+
+| 项 | 为何不做 |
+|---|---|
+| 默认 SLI/SLO 阈值 | `PRD-12` `OPS-REQ-118~120` 只定义「可用性/延迟/错误率」三类**需求**，未给出具体阈值与统计窗口；凭空填数值等于自创业务约定 |
+| 默认限额/配额 | `PRD-01` 仅要求「默认租户策略」，具体数值由套餐模板决定，属 L4 业务配置 |
+| `sys_role_permission` 绑定 | 见上：与「默认拒绝」冲突 |
+| 任意 `ai_*_version` | `ADR-205` 决策 1：版本内容不可变，须走正常发布流程 |
 
 ## 目录约定
 
@@ -197,6 +239,7 @@ python database/scripts/check_ddl.py
 | **M6 工具归属** | `platform_db` 只能是 Flyway 命名；`ai_engine_db` 出现 Flyway 脚本即报错 |
 | **migrations 规范** | 命名 `V###__`/`R__`、**无 `IF NOT EXISTS`**、与 ddl 表集合一致 |
 | **rollback 成对性** | 每份迁移必须有对应 `R###__`；**DROP 必须覆盖全部建表**；禁用 `CASCADE` |
+| **seed 分层** | `seeds/` 与 `R__seed` 迁移数量一致；**禁止出现 `ai_*_version` 记录**（L4） |
 
 实机检查（需 PostgreSQL + pgvector）：
 
