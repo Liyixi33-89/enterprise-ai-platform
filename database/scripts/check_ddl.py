@@ -1,13 +1,17 @@
-"""database DDL + Flyway migrations 静态校验
+"""database DDL + migrations + rollback 静态校验
 
 用法：python database/scripts/check_ddl.py
+退出码：0 通过，1 失败
+
 覆盖：
-  - 结构完整性（重复建表/主键/括号/分号）
+  - 结构完整性（重复建表 / PRIMARY KEY / 括号 / 分号）
   - 依赖闭合（REFERENCES 目标存在）
-  - 唯一约束支撑（FK 引用列组合必须有 UNIQUE/PK）  ← 新增，C1 教训
+  - 唯一约束支撑（FK 引用列组合必须有 PK/UNIQUE）
   - C4 跨库红线
   - C3 文档↔ddl 一致性
-  - migrations 规范（无 IF NOT EXISTS、命名、与 ddl 表集合一致）  ← 新增
+  - M6 迁移工具归属（platform=Flyway, engine=Alembic）
+  - migrations 规范（命名 / 无 IF NOT EXISTS / 与 ddl 表集合一致）
+  - rollback 成对性与覆盖（R-可逆必须可删）
 """
 import io
 import os
@@ -23,6 +27,10 @@ ENGINE_PAT = re.compile(
     r'document_processing_task|document_chunk|embedding_record|retrieval_record|'
     r'conversation_context|memory_record|evaluation_result|rag_)')
 PLATFORM_PAT = re.compile(r'^(sys_|ai_|platform_|api_|integration_|mcp_|external_|ops_)')
+
+# M6：一个迁移工具不得同时管理两库
+MIG_TOOL = {'platform_db': 'flyway', 'ai_engine_db': 'alembic'}
+FLYWAY_NAME = re.compile(r'^(V\d{3}__[a-z0-9_]+|R__[a-z0-9_]+)\.sql\Z')
 
 errors, warns = [], []
 
@@ -60,7 +68,6 @@ def norm(stmt):
 
 
 def uniq_sets(body):
-    """返回该表定义中的唯一列组合集合"""
     s = set()
     for pm in re.finditer(r'PRIMARY KEY\s*\(([^)]*)\)', body, re.I):
         s.add(tuple(c.strip() for c in pm.group(1).split(',')))
@@ -73,8 +80,9 @@ def uniq_sets(body):
     return s
 
 
-# ---------- 1. ddl 结构校验 ----------
+# ---------- 1. ddl 结构 ----------
 ddl_stmts, ddl_owner = {}, {}
+
 for db, other in (('platform_db', ENGINE_PAT), ('ai_engine_db', PLATFORM_PAT)):
     files = read_dir(os.path.join(ROOT, db, 'ddl'))
     text = '\n'.join(files.values())
@@ -117,7 +125,6 @@ for db, other in (('platform_db', ENGINE_PAT), ('ai_engine_db', PLATFORM_PAT)):
         ddl_stmts[t] = stmt
         ddl_owner[t] = db
 
-    # FK 引用的列组合必须有唯一约束（C1 教训）
     for fm in re.finditer(
             r'FOREIGN KEY\s*\(([^)]*)\)\s*REFERENCES\s+"?([a-z_]\w*)"?\s*\(([^)]*)\)',
             text, re.S | re.I):
@@ -128,17 +135,26 @@ for db, other in (('platform_db', ENGINE_PAT), ('ai_engine_db', PLATFORM_PAT)):
 
     print('%-14s ddl %d 表' % (db, len(tables)))
 
-# ---------- 2. migrations 校验 ----------
+# ---------- 2. migrations（含 M6 工具归属） ----------
 for db in ('platform_db', 'ai_engine_db'):
     files = read_dir(os.path.join(ROOT, db, 'migrations'))
+    tool = MIG_TOOL[db]
+
+    if tool == 'alembic':
+        flyway_like = [f for f in files if FLYWAY_NAME.match(f)]
+        if flyway_like:
+            errors.append('[%s] M6 违规：Alembic 库出现 Flyway 脚本 %s' % (db, flyway_like))
+        print('%-14s migrations: Alembic（本目录应留空）' % db)
+        continue
+
     if not files:
         warns.append('[%s] migrations 为空' % db)
         continue
+
     mtables = set()
     for fname, s in files.items():
-        if not re.match(r'^(V\d{3}__[a-z0-9_]+|R__[a-z0-9_]+)\.sql$', fname):
+        if not FLYWAY_NAME.match(fname):
             errors.append('[%s] migrations 命名不合规: %s' % (db, fname))
-        # 迁移不得用 IF NOT EXISTS（CREATE EXTENSION 例外）
         for ln in s.split('\n'):
             if re.match(r'\s*--', ln):
                 continue
@@ -146,20 +162,69 @@ for db in ('platform_db', 'ai_engine_db'):
                 errors.append('[%s/%s] 迁移含 IF NOT EXISTS' % (db, fname))
         mtables |= set(re.findall(
             r'CREATE TABLE(?: IF NOT EXISTS)?\s+"?([a-z_][a-z0-9_]*)', s, re.I))
+
     dtables = {t for t, o in ddl_owner.items() if o == db}
     if mtables != dtables:
         errors.append('[%s] migrations 与 ddl 表集合不一致: 仅m=%s 仅d=%s'
                       % (db, sorted(mtables - dtables), sorted(dtables - mtables)))
-    print('%-14s migrations %d 文件 / %d 表' % (db, len(files), len(mtables)))
+    print('%-14s migrations %d 文件 / %d 表 (Flyway)' % (db, len(files), len(mtables)))
 
-# ---------- 3. C3 文档一致 ----------
+# ---------- 3. rollback 成对性与覆盖 ----------
+for db in ('platform_db', 'ai_engine_db'):
+    mig_files = read_dir(os.path.join(ROOT, db, 'migrations'))
+    rb_files = read_dir(os.path.join(ROOT, db, 'rollback'))
+
+    if not rb_files:
+        warns.append('[%s] 无 rollback 脚本' % db)
+        continue
+
+    expected = set()
+    for f in mig_files:
+        if f.startswith('V'):
+            expected.add('R' + f[1:])
+        elif f.startswith('R__'):
+            expected.add(f[:-4] + '.rollback.sql')
+
+    missing = sorted(expected - set(rb_files))
+    if missing:
+        errors.append('[%s] 缺少回滚脚本: %s' % (db, missing))
+
+    extra = sorted(set(rb_files) - expected) if expected else []
+    if extra:
+        warns.append('[%s] 多余回滚脚本（无对应迁移）: %s' % (db, extra))
+
+    all_rb = '\n'.join(rb_files.values())
+    dropped = set(re.findall(r'DROP TABLE IF EXISTS\s+([a-z_][a-z0-9_]*)', all_rb, re.I))
+
+    created = set()
+    for s in mig_files.values():
+        created |= set(re.findall(
+            r'CREATE TABLE(?: IF NOT EXISTS)?\s+"?([a-z_][a-z0-9_]*)', s, re.I))
+
+    if created:
+        not_dropped = sorted(created - dropped)
+        if not_dropped:
+            errors.append('[%s] 回滚未覆盖的表（R-可逆必须可删）: %s' % (db, not_dropped))
+    else:
+        # Alembic 库无迁移文件时，用 ddl 表集合校验覆盖
+        dtables = {t for t, o in ddl_owner.items() if o == db}
+        not_dropped = sorted(dtables - dropped)
+        if not_dropped:
+            errors.append('[%s] 回滚未覆盖 ddl 中的表: %s' % (db, not_dropped))
+
+    if re.search(r'DROP TABLE[^;]*\bCASCADE\b', all_rb, re.I):
+        warns.append('[%s] 回滚脚本使用了 CASCADE（静默级联删除风险）' % db)
+
+    print('%-14s rollback %d 文件 / 覆盖 %d 表' % (db, len(rb_files), len(dropped)))
+
+# ---------- 4. C3 文档一致 ----------
 if os.path.isdir(DOCS):
     doc_stmts = {}
     for f in sorted(os.listdir(DOCS)):
         if not (f.startswith('DB-0') and f.endswith('.md')) or f.startswith('DB-013'):
             continue
         s = io.open(os.path.join(DOCS, f), encoding='utf-8').read()
-        for lang, blk in re.findall(r'```(\w*)\n(.*?)```', s, re.S):
+        for _lang, blk in re.findall(r'```(\w*)\n(.*?)```', s, re.S):
             if 'CREATE TABLE' not in blk.upper():
                 continue
             doc_stmts.update(split_stmts(blk))
@@ -183,7 +248,7 @@ if errors:
     for e in errors:
         print('  x', e)
 else:
-    print('=== PASS === 结构 + 唯一约束支撑 + C3 + C4 + migrations 规范')
+    print('=== PASS === 结构 + 唯一约束 + C3 + C4 + M6 + migrations + rollback')
 
 if warns:
     print()

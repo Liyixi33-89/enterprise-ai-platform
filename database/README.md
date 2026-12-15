@@ -8,22 +8,59 @@
 
 | 项 | 状态 |
 |---|---|
-| `ddl/` | ✅ **已完成**：106 表（platform 80 + engine 26），21 个工具无关 SQL 文件 |
-| `migrations/` | ✅ **已完成**：Flyway `V###__` + `R__`，106 表；**引擎版本待 M0.1** |
+| `ddl/` | ✅ **已完成**：106 表（platform 80 + engine 26），22 个工具无关 SQL 文件 |
+| `migrations/` | ✅ **platform_db 完成**（Flyway）；⚠️ **ai_engine_db 刻意留空**（Alembic，见 M6） |
+| `rollback/` | ✅ **已完成**：两库共 24 个反向 SQL（platform 16 + engine 8），实机验证可回滚至空库 |
 | `seeds/` | ✅ **platform_db 已就绪**：系统租户 + 97 条动作码；engine 侧占位 |
-| `scripts/check_ddl.py` | ✅ 静态校验（结构 + 唯一约束支撑 + C3 + C4 + migrations 规范） |
+| `scripts/check_ddl.py` | ✅ 静态校验（结构 + 唯一约束 + C3 + C4 + **M6** + migrations + **rollback**） |
+
+## ⚠️ 迁移工具归属（M6 硬约束）
+
+`DB-013` §2 **M6**：**一个迁移工具不得同时管理两库**（`ARCH-010` §5.3 原文）。
+
+| 库 | 工具 | 真实迁移位置 | 本目录状态 |
+|---|---|---|---|
+| `platform_db` | **Flyway** | `platform_db/migrations/V###__` | ✅ 15+1 文件 |
+| `ai_engine_db` | **Alembic** | `python-ai/migrations/versions/` | ⚠️ **刻意留空**（`.gitkeep` + README） |
+
+> **修正记录**：`ai_engine_db/migrations/` 曾误生成 Flyway 脚本（违反 M6，且 `ARCH-007` 明令「Java 不得执行 `ai_engine_db` 的迁移」），**已删除**。
+> `ai_engine_db/rollback/` **保留有效**——回滚 SQL 是工具无关产物（`DB-013` §7.2）。
 
 ## 实机验证结果（2026-12-15，PostgreSQL 16.15 / WSL Ubuntu）
 
 | 检查 | 结果 |
 |---|---|
 | **C1 空库全量执行 `ddl/`** | ✅ **PASS** — platform 80 表/350 索引，engine 26 表/86 索引 |
-| **C2 迁移链执行 `migrations/`** | ✅ **PASS** — 同上对象数 |
-| **C2 等价性（ddl vs migrations）** | ✅ **PASS** — 列 1127/421、索引 350/86、约束 595/183 **完全一致** |
+| **C2 迁移链执行 `migrations/`** | ✅ **PASS** — platform 80 表/350 索引 |
+| **C2 等价性（ddl vs migrations）** | ✅ **PASS** — 列 1127、索引 350、约束 595 **完全一致** |
 | **Seeds 执行 + 幂等复跑** | ✅ **PASS** — `sys_permission(tenant=0)` = **97 条 / 23 资源类型** |
+| **回滚链（platform）** | ✅ **PASS** — 正向 80 表 → 逆序回滚 → **0 表** |
+| **回滚链（engine）** | ✅ **PASS** — 正向 26 表 → 逆序回滚 → **0 表** |
 
-> ⚠️ 唯一降级：测试环境未装 **pgvector**，`VECTOR` 类型临时改 `TEXT` 验证；`ai_engine_db/V001__init_extensions.sql` 跳过。
-> 生产环境**必须**安装 pgvector，否则该迁移会 FAIL（这是预期行为，不是可跳过项）。
+> ⚠️ 唯一降级：测试环境未装 **pgvector**，`VECTOR` 类型临时改 `TEXT` 验证。
+> 生产环境**必须**安装 pgvector（`V001__init_extensions.sql` 会 FAIL 是预期行为）。
+
+## 回滚体系（`DB-013` §7 三档）
+
+| 档 | 本仓库情况 |
+|---|---|
+| **R-可逆** | ✅ 全部初始迁移均属此档（新增表/索引）→ 每份迁移配 `R###__` 反向脚本 |
+| **R-半可逆** | — 当前无（无数据回填/字段拆分） |
+| **R-不可逆** | — 当前无（无 DROP/类型收窄） |
+
+**脚本位置**：`database/{db}/rollback/`（`DEC-DB-001` §1.5 定版路径）
+
+**执行约束**：
+- **手工执行**，不由 Flyway 自动运行（Community 版无 `U__`）。
+- **不使用 `CASCADE`** —— 依赖顺序有误时应显式失败，而非静默级联删除。
+- 只回滚「结构」，已写入的业务数据**不可恢复**（§7.1）。
+
+```bash
+# platform_db 回滚（严格逆序）
+for f in $(ls rollback/R0*.sql | sort -r); do psql -d platform_db -v ON_ERROR_STOP=1 -f "$f"; done
+# seed 回滚须先执行（在 DROP TABLE 之前）
+psql -d platform_db -f rollback/R__seed_dictionary.rollback.sql
+```
 
 ## 动作码种子（`sys_permission`）
 
@@ -52,7 +89,8 @@
 ## 目录约定
 
 - **`ddl/`** = 工具无关纯 SQL，可对空库全量反复执行（用 `IF NOT EXISTS`）。
-- **`migrations/`** = Flyway 产物（`V###__` / `R__`），**不含 `IF NOT EXISTS`**（迁移失败必须暴露）。
+- **`migrations/`** = 工具产物：`platform_db` 用 Flyway（`V###__` / `R__`，**不含 `IF NOT EXISTS`**）；`ai_engine_db` 留空（Alembic 在 `python-ai/`）。
+- **`rollback/`** = 反向 SQL（`R###__`），**手工执行**，与迁移工具无关。
 - **`seeds/`** = 字典与系统默认，必须幂等，**禁止包含 `ai_*_version` 业务配置记录**（违反 `ADR-205` 版本不可变）。
 
 ## 权威性
@@ -142,7 +180,9 @@ python database/scripts/check_ddl.py
 | **唯一约束支撑** | **FK 引用的列组合必须有 PK/UNIQUE**（C1 实机发现的缺陷类型） |
 | **C4 跨库红线** | 双向前缀扫描 + 跨库限定名检测 |
 | **C3 文档一致** | 106 表表名集合 + 语句内容逐字一致 |
+| **M6 工具归属** | `platform_db` 只能是 Flyway 命名；`ai_engine_db` 出现 Flyway 脚本即报错 |
 | **migrations 规范** | 命名 `V###__`/`R__`、**无 `IF NOT EXISTS`**、与 ddl 表集合一致 |
+| **rollback 成对性** | 每份迁移必须有对应 `R###__`；**DROP 必须覆盖全部建表**；禁用 `CASCADE` |
 
 实机检查（需 PostgreSQL + pgvector）：
 
@@ -173,8 +213,9 @@ for f in migrations/V*.sql migrations/R__*.sql; do psql -d platform_db -v ON_ERR
 | 项 | 说明 | 阻塞 |
 |---|---|---|
 | Flyway 引擎版本 | `DB13-DEC-002` 待 M0.1 兼容验证 | 脚本内容不受影响 |
+| Alembic revision | `ai_engine_db` 首个 revision 待生成（`python-ai/migrations/versions/` 为空） | 需 psycopg 驱动 + pgvector |
 | engine 侧 seeds | 当前为占位（状态枚举由 CHECK 承载） | 按需补充 |
-| `rollback/` | 反向 SQL（Community 版无 `U__`） | 按需补充 |
+| R-半可逆/不可逆档 | 当前迁移全为 R-可逆（新增表）；未来出现数据回填/DROP 时需补快照表 | 按需 |
 | pgvector 生产验证 | 测试环境缺失，已用 `TEXT` 降级验证结构 | 生产必须安装 |
 
 ---
@@ -202,15 +243,23 @@ for f in migrations/V*.sql migrations/R__*.sql; do psql -d platform_db -v ON_ERR
 | `V015__sys_lifecycle.sql` | 1 |
 | `R__seed_dictionary.sql` | — |
 
-### ai_engine_db（8 文件）
+### ai_engine_db
 
-| 文件 | 表数 |
-|---|---|
-| `V001__init_extensions.sql` | 0（pgvector） |
-| `V002__engine_core.sql` | 5 |
-| `V003__engine_result.sql` | 6 |
-| `V004__engine_rag.sql` | 8 |
-| `V005__engine_memory.sql` | 3 |
-| `V006__engine_fact_message.sql` | 3 |
-| `V007__engine_artifact.sql` | 1 |
-| `R__seed_dictionary.sql` | — |
+**migrations/**：⚠️ 刻意留空（Alembic 在 `python-ai/migrations/versions/`，见 M6）
+
+**rollback/**（8 文件，与 `ddl/` 对齐）
+
+| 文件 | 表数 | 对应 |
+|---|---|---|
+| `R001__init_extensions.sql` | 0 | pgvector（不随迁移删除） |
+| `R002__engine_core.sql` | 5 | ddl/01_engine_core |
+| `R003__engine_result.sql` | 6 | ddl/02_engine_result |
+| `R004__engine_rag.sql` | 8 | ddl/03_engine_rag |
+| `R005__engine_memory.sql` | 3 | ddl/04_engine_memory |
+| `R006__engine_fact_message.sql` | 3 | ddl/05_engine_fact_message |
+| `R007__engine_artifact.sql` | 1 | ddl/06_engine_artifact |
+| `R__seed_dictionary.rollback.sql` | — | 占位（no-op） |
+
+### platform_db rollback（16 文件）
+
+与 `migrations/` 一一对应：`V002__x.sql` → `R002__x.sql`。合计覆盖 80 表。

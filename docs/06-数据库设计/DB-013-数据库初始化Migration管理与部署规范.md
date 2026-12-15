@@ -75,8 +75,10 @@
 ```
 database/
 ├── README.md                        ← 权威说明与当前迁移版本索引
-├── platform_db/                     ← Java 唯一管理
-│   ├── ddl/                         ← 【权威源】工具无关纯 SQL
+├── scripts/
+│   └── check_ddl.py                 ← 静态校验（C3/C4/唯一约束支撑/migrations 规范）
+├── platform_db/                     ← Java 唯一管理（Flyway）
+│   ├── ddl/                         ← 【权威源】工具无关纯 SQL（15 文件 / 80 表）
 │   │   ├── 00_extensions.sql
 │   │   ├── 01_sys_identity.sql
 │   │   ├── 02_sys_authorization.sql
@@ -88,26 +90,35 @@ database/
 │   │   ├── 08_sys_approval_usage_audit.sql
 │   │   ├── 09_sys_integration.sql
 │   │   ├── 10_sys_operations.sql
-│   │   ├── 11_sys_billing.sql
 │   │   ├── 12_sys_manifest.sql
 │   │   ├── 13_sys_outbox_inbox.sql
-│   │   └── 14_sys_lifecycle.sql
-│   ├── migrations/                  ← 【工具产物】M0.1 锁定工具后生成
+│   │   ├── 14_sys_file_object.sql
+│   │   └── 15_sys_lifecycle.sql
+│   ├── migrations/                  ← 【工具产物】Flyway V###__ + R__（15+1 文件）
+│   ├── rollback/                    ← 【手工执行】R###__ 反向 SQL（15+1 文件）
 │   └── seeds/
-│       ├── 01_dictionary.sql        ← 字典/枚举/动作注册
-│       └── 02_system_defaults.sql   ← 系统默认配置
-└── ai_engine_db/                    ← Python 唯一管理
-    ├── ddl/
+│       └── 01_dictionary.sql        ← 系统租户 + 97 条动作码
+└── ai_engine_db/                    ← Python 唯一管理（Alembic）
+    ├── ddl/                         ← 【权威源】（7 文件 / 26 表）
     │   ├── 00_extensions.sql        ← pgvector
     │   ├── 01_engine_core.sql
     │   ├── 02_engine_result.sql
     │   ├── 03_engine_rag.sql
     │   ├── 04_engine_memory.sql
-    │   └── 05_engine_fact_message.sql
-    ├── migrations/                  ← Alembic 版本
+    │   ├── 05_engine_fact_message.sql
+    │   └── 06_engine_artifact.sql
+    ├── migrations/                  ← ⚠️ 刻意留空：Alembic revision 在 python-ai/migrations/versions/
+    ├── rollback/                    ← 【手工执行】R###__ 反向 SQL（7+1 文件）
     └── seeds/
-        └── 01_dictionary.sql
+        └── 01_dictionary.sql        ← 占位（状态枚举由 CHECK 承载）
 ```
+
+> **为什么 `ai_engine_db/migrations/` 留空**：`§2 M6` 规定一个迁移工具不得同时管理两库。
+> Python 侧由 `python-ai/migrations/versions/` 下的 Alembic revision 承载（`技术选型.md`）。
+> 该目录保留 `.gitkeep` 与说明，避免被误认为「漏做」。
+
+> **`rollback/` 的工具无关性**：反向 SQL 是纯 SQL 产物，两个库都保留（`§7.2`）。
+> 即使 `ai_engine_db` 的迁移工具是 Alembic，回滚脚本仍放在此处供手工执行。
 
 ## 3.2 为什么 `ddl/` 与 `migrations/` 必须分开
 
@@ -244,8 +255,9 @@ database/platform_db/migrations/
 **裁定**（`DEC-DB-001` §1.5）：
 
 - **不产出 `U__` 脚本**。
-- 反向 SQL 放 `database/platform_db/rollback/`，供**手工执行**。
+- 反向 SQL 放 `database/{db}/rollback/`，供**手工执行**。
 - 回滚能力按 §7 三档执行。
+- **两个库各自独立**：`platform_db/rollback/` 与 `ai_engine_db/rollback/` 互不混用（§2 M6）。
 
 ### 4.4.4 Alembic（Python 侧）
 
@@ -372,7 +384,8 @@ database/platform_db/migrations/
 
 ## 7.3 本文的裁定
 
-1. **R-可逆变更**：**必须**提供回滚 SQL（放 `ddl/rollback/` 或迁移工具的 undo 位置，取决于 M0.1 工具能力）。
+1. **R-可逆变更**：**必须**提供回滚 SQL，存放于 `database/{db}/rollback/`（与 `ddl/`、`migrations/` 同级）。
+   > ⚠️ 路径以 `DEC-DB-001` §1.5 为准：`database/platform_db/rollback/`。早期草案写 `ddl/rollback/` 是笔误，已统一。
 2. **R-半可逆变更**：**必须**在迁移脚本中同时创建快照表（`*_bak_{迁移ID}`），回滚时从快照恢复。
 3. **R-不可逆变更**：**不承诺回滚**，只承诺：
    - 迁移前备份验证通过（`pg_dump` 或 PITR 检查点）；
