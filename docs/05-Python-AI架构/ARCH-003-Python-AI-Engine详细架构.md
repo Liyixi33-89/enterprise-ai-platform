@@ -3,7 +3,7 @@
 | 文档属性 | 内容 |
 |---|---|
 | 文档编号 | **ARCH-003** |
-| 文档版本 | **V2.1-DRAFT** |
+| 文档版本 | **V2.2-DRAFT** |
 | 上层架构 | **ARCH-001《系统总体架构设计》** |
 | 关联架构 | **ARCH-002《Java Platform 详细架构设计》**、**ARCH-005《双后端通信与事件架构》** |
 | 架构基线 | V2.0-DUAL |
@@ -1658,14 +1658,86 @@ Worker 执行中宕机 / MQ 重复投递 / 消息乱序 / Outbox Relay 宕机 / 
 |---|---|---|---|
 | V2.0 | 2026-12-10 | 初版（约 3.7KB / 45 行，原文件名已废弃） | 历史基线 |
 | **V2.1** | **2026-12-14** | **按 `文档索引` #12 计划升级为 `ARCH-003` 并改名**；新增技术栈/工程目录/进程架构/12 模块/API/Execution Runtime/Model Gateway/Prompt/Document/Retrieval-RAG/Agent/Tool-MCP/Workflow/Memory/Evaluation/持久化/MQ/安全/恢复/可观测/测试/实施/验收/关联；**原 V2.0 六节核心内容全部保留并入各章**；**修正用户稿四处与既有裁定不一致**（Execution 9 态、Checkpoint 字段、表名 13 处、`heartbeat_at`）| **DRAFT** |
+| **V2.2** | **2026-12-15** | ① **§6.4 扩写为 6.4.1~6.4.5「模型路由降级策略矩阵」**：候选集 8 层收敛顺序（空集直接失败）；**降级决策矩阵 D1~D8**（限流/5xx/超时/超长/能力/Provider 故障/价格/链式）；**必须失败的 8 场景**（认证失败与参数错误**绝不降级掩盖**、内容安全拒绝不得降级到更宽松模型）；降级与 Attempt/`UNKNOWN` 的关系（一次降级一条 Attempt、前序 `UNKNOWN` 不因后续成功消除）；降级可观测性（降级率异常本身即告警项）。② **§13 扩写为完整 9 节 Memory 章节**：三层记忆模型（L1 即时上下文/L2 会话记忆/L3 长期记忆）、上下文压缩 4 优先级策略 + 5 项禁止、**Memory 四维隔离**（租户/用户/会话/资源 ACL，且必须 ANN 前过滤）、生命周期与保留（P0 的 L3 仅显式写入、保留不设固定天数、L3 不得长于来源会话）、衰减仅排序因子不作删除依据、删除 6 步 + 恢复 3 项强制检查、Memory 与 Run 绑定（使用冻结的 Memory Policy 版本）、9 项验收要点。③ 新增 §24B「下游 DB 设计必须承接的实体清单（Python 侧）」 | **DRAFT** |
 
 > **V2.0 保留内容核对**：原 §1 执行模块（10 模块）→ §3.1；原 §2 API 与 Worker → §4/§5；原 §3 LangGraph 边界 → §10.4；原 §4 数据层 → §15；原 §5 Provider/事件/秘密 → §6/§16；原 §6 当前边界 → §22。
 
 ---
 
+## 24B. 下游 DB 设计必须承接的实体清单（Python 侧）
+
+> **本节用途**：DB 详细设计阶段逐项核对，避免漏建。实体真源为 `数据字典` §3；本节只列**归属 Python `ai_engine_db`** 的实体与设计要点，不重复字段定义。
+
+### 24B.1 执行与状态域（`数据字典` §3 已定）
+
+`engine_execution` / `engine_step` / `engine_checkpoint` / `engine_event`。
+
+**设计要点**：
+- `engine_execution` 的 `lease_owner`/`lease_until`/`fencing_token` 是 **Worker 租约与旧 token 拒绝**的载体（`ADR-208` §12.4）。
+- `attempt_no` 语义见 `数据字典` §4.6（**重试递增，不等同 `engine_step.attempt`**）。
+- `engine_checkpoint` **禁止**存 Key / 长期授权 token；`graph_version` 是恢复兼容判据（`ARCH-013` §14.3）。
+- `engine_event.event_seq` **在 checkpoint 事务内分配**，先落库后传（SSE 游标不可丢）。
+
+### 24B.2 消息可靠性域
+
+`engine_outbox` / `engine_inbox`。
+
+**设计要点**：
+- `engine_outbox` 含 `lease_owner`/`lease_until`/`fencing_token`/`retry_count`/`last_error`，Relay 抢占用**单语句 CAS**（`SPEC-CONC-001` C5）。
+- `engine_inbox` UK `tenant,command,producer`；**同 command 不同 hash 必须拒绝**——这是 Manifest 篡改重放的检测点（`ARCH-013` §13.3）。
+- ⚠️ `engine_inbox` UK 与 `platform_inbox` UK（`tenant,event,producer`）**不等价**，须在阶段三统一（`ARCH-005` §26.2）。
+
+### 24B.3 文档与索引域（`ARCH-012`）
+
+`document_processing_task` / `document_chunk` / `embedding_record` / `retrieval_record`。
+
+**设计要点**：
+- `document_processing_task` 按 `commandId` 幂等；`manifest_json` 为处理任务的 manifest 快照。
+- `document_chunk` UK `tenant,generation,chunk_key`；`locator` 保真实页码/标题，**不伪造**。
+- `embedding_record` UK `tenant,chunk,profile,generation`；**不同 `dimensions`/`profile_hash` 不得混入同一物理 Vector 索引**。
+- `retrieval_record.execution_id` **可空**——独立检索合法（`DEC-RAG-001` ③）。
+
+### 24B.4 Agent / Tool / Workflow 域
+
+`agent_execution` / `agent_execution_step` / `tool_execution` / `workflow_execution` / `workflow_node_execution`。
+
+**设计要点**：
+- `tool_execution` UK `tenant,execution,logicalcall`；`status` 必须能表达 **`UNKNOWN`**（不可折叠为 `FAILED`）。
+- `tool_execution.business_key` + `external_request_id` 支撑外部副作用核验。
+- `workflow_execution.definition_hash` 固定原版本——恢复必须匹配（`ARCH-013` §14.2）。
+
+### 24B.5 会话与记忆域（本轮 §13 扩写的落点）
+
+`conversation_context` / `engine_message` / `memory_record`。
+
+**设计要点**：
+- `engine_message` UK `tenant,context,seq`，`tool_call_id` 支撑 **Tool Call/Result 配对完整性**（§13.2）。
+- `memory_record.acl_epoch` —— **这是记忆失效的载体**：ACL 变更后 epoch 不匹配则记忆不可用（§13.5）。
+- `memory_record.expires_at` —— 生命周期载体；**L3 记忆不得长于来源会话保留期**（§13.6）。
+- ⚠️ 记忆向量检索**必须带 tenant/user/acl_epoch 前置过滤**，不能 ANN 后再过滤（`ARCH-007` §9.2）。
+
+### 24B.6 事实上报域
+
+`engine_usage_event` / `evaluation_result`。
+
+**设计要点**：
+- `engine_usage_event` 是**原始事实**，不是第二账本（唯一账本在 Java `ai_usage_record`）。
+- UK `tenant,call,attempt` —— 每次 Provider Attempt 一条，**降级产生的每次 Attempt 都必须独立记录**（§6.4.4）。
+- `evaluation_result` UK `tenant,job,case,metricversion`；结果报 Java 投影。
+
+### 24B.7 必须核对的三项一致性
+
+| # | 核对项 | 依据 |
+|---|---|---|
+| 1 | `engine_inbox` UK 与 `platform_inbox` UK 差异 | `ARCH-005` §26.2 |
+| 2 | Outbox 状态名（`ADR-208` 五态）与 CHECK 约束 | `DEP-ARCH-011` |
+| 3 | Python 侧不得出现 `platform_*` 前缀表（跨库红线） | `ADR-203` |
+
+---
+
 ## 26. 文档状态声明
 
-ARCH-003 V2.1-DRAFT 描述 Python AI Engine 的**目标架构**。
+ARCH-003 V2.2-DRAFT 描述 Python AI Engine 的**目标架构**。
 
 **本文不代表**：目标工程已迁移完成 / LangGraph 已实际接入 / Provider 已全部真实适配 / PostgreSQL 和 pgvector 已完成生产验证 / Worker 租约与 Checkpoint 已实现 / RAG 已完成 ANN 前 ACL 验收 / Tool 审批和外部副作用已通过安全测试 / Workflow 已具备完整持久执行能力。
 

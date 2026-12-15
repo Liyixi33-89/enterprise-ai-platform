@@ -3,7 +3,7 @@
 | 文档属性 | 内容 |
 |---|---|
 | 文档编号 | **ARCH-002** |
-| 文档版本 | **V2.1-DRAFT** |
+| 文档版本 | **V2.2-DRAFT** |
 | 上层架构 | **ARCH-001《系统总体架构设计》** |
 | 架构基线 | PRD V2.0-DUAL |
 | 目标技术 | Java 21 + Spring Boot 3.x |
@@ -975,10 +975,17 @@ Python 不可用 / MQ 不可用 / Relay 宕机 / 重复消息 / 消息乱序 / �
 | ARCH-010《部署架构、环境隔离、容灾与运维设计》 | 部署和运维 |
 | ARCH-011《API 契约、内部服务通信与接口治理架构》 | 接口治理 |
 | ARCH-012《文件与对象存储架构》 | 文件生命周期 |
+| **ARCH-013《配置版本与运行 Manifest 架构》** | **配置版本中心、发布校验、Manifest 生成与持久化（Java 为配置权威）** |
+| **ARCH-014《集成接入与外部生态治理架构》** | **集成主体、凭据、连接治理（8 类集成实体归 Java）** |
 | `06-数据库设计/数据字典.md` | 数据所有权和字段约束 |
 | `02-系统架构/Java-Python职责边界.md` | **双后端唯一真源** |
 | `02-系统架构/模块划分.md` | **工程结构唯一真源** |
 | `ADR-201`～`ADR-208` | 已确定架构决策 |
+| **`ADR-205`（配置冻结与 Manifest 发布校验）** | **配置不可变、双 Hash、Validate 回执绑定、冻结≠权限冻结** |
+| **`ADR-209`（Java 管 Key / Python 短期秘密租约）** | ⚠️ **未建档**，内容见 `ARCH-013` §11 与 `API契约` §4 |
+| **`ADR-210`（RAG ACL 前置过滤 + 输出前复查）** | ⚠️ **未建档**，内容见 `ARCH-007` §9.2 |
+| **`SPEC-CONC-001`（并发控制统一索引）** | **CAS / 乐观锁 / UK / Lease+Fencing / 幂等键 的选型判据** |
+| **`SPEC-STATE-001`（状态机总表）** | **22 项状态机与终态命名** |
 | `09-安全设计/安全设计.md` | 安全约束 |
 | `07-接口与事件契约/API契约.md` | 接口唯一真源 |
 
@@ -1109,18 +1116,104 @@ Python 不可用 / MQ 不可用 / Relay 宕机 / 重复消息 / 消息乱序 / �
 
 ---
 
+## 24B. 下游 DB 设计必须承接的实体清单（Java 侧）
+
+> **本节用途**：DB 详细设计阶段逐项核对，避免漏建。实体真源为 `数据字典`；本节只列**归属 Java `platform_db`** 的实体与设计要点，不重复字段定义。
+>
+> ⚠️ `AUDIT-GAP-001` 已登记 **43 类无表 + 25 动作 + 9 裁定**，下列标注「⚠️ 无表」者须在 DB 设计中新建。
+
+### 24B.1 身份与授权域（`数据字典` §2 已定）
+
+`sys_tenant` / `sys_user` / `sys_role` / `sys_permission` / `sys_user_role` / `sys_role_permission` / `sys_resource_acl`（多态，`subject_type` 支持 `api_client`）。
+
+**设计要点**：
+- `sys_user.auth_epoch` 与 `sys_tenant.authorization_epoch` 是**撤权唯一有效手段**（`ARCH-007` §7）。
+- `sys_resource_acl` 必须 ALLOW-only、默认拒绝；`subject_type` 需容纳 `user` / `role` / `api_client`。
+- 并发字段：按 `SPEC-CONC-001` C2 为可编辑资源加 `row_version`。
+
+### 24B.2 配置版本域（`ARCH-013` + `ADR-205`）
+
+| 实体 | 状态 | 设计要点 |
+|---|---|---|
+| `ai_provider_config` / `ai_api_key` | ✅ 已有 | Key 独立管理；AAD 绑定 tenant/provider/purpose |
+| `ai_model_config` / `ai_model_version` / `ai_model_route` | ✅ 已有 | `definition_hash`（注意与其他版本表 `hash` 命名不一致，见 `CONFIG-DEC-013`） |
+| `ai_prompt` / `ai_prompt_version` | ✅ 已有 | 不可变版本；`published_version_id` 为可变指针 |
+| `ai_agent_config` / `ai_agent_version` / `ai_agent_tool` / `ai_agent_knowledge` | ✅ 已有 | 依赖版本显式引用，禁 `latest` |
+| `ai_tool_config` / `ai_tool_version` | ✅ 已有 | 秘密仅存 ref，非 Key 本体 |
+| `ai_workflow_config` / `ai_workflow_version` | ✅ 已有 | `validation_receipt` 存 Python 回执，绑定 hash |
+| **`ai_manifest` / `platform_manifest`** | ⚠️ **无表** | **ADR-205 决策 4 要求 Java 保存权威 Manifest**（`manifest_id`/`run_id`/`manifest_hash`/`schema_version`/内容或不可变引用）；当前只有 `platform_task.manifest_hash` 单个 Hash ��，**不足以复现完整快照** |
+| **Validate 回执表** | ⚠️ **无表** | ADR-205 决策 3 的 6 个绑定条件需要持久化回执；`ai_workflow_version.validation_receipt` 只存单版本，**Agent/Prompt/Tool 无落点** |
+
+**设计要点**：
+- **所有 `*_version` 表内容不可变**（`ADR-205` 决策 1）；只允许改 `status` 与父表 `published_version_id`。
+- `UK(tenant_id, <config_id>, version)` 保证版本号唯一（`SPEC-CONC-001` C3）。
+- 发布指针切换用 **CAS**（`SPEC-CONC-001` C1），不用「先查后改」。
+
+### 24B.3 知识与文档域（`ARCH-012`）
+
+`ai_knowledge_base` / `ai_document` / `ai_document_version`（✅ 已有）。
+
+**设计要点**：
+- `ai_document.status` 状态机**已登记** `SPEC-STATE-001` §4.1 #21，**不设 `DELETE_FAILED`**（清理失败保持 `DELETING`）。
+- `ai_document_version.object_key` 不公开、不建外键到对象存储。
+- **上传会话表** ⚠️ **无表**（`ARCH-012` §7.3 首定义，12 态已登记 `SPEC-STATE-001` #20）——若无此表，上传与数据库无法保证最终一致。
+
+### 24B.4 任务、审批与消息域（`ADR-208` + `ADR-207`）
+
+`platform_task` / `ai_approval` / `ai_approval_decision` / `ai_approval_consumption` / `platform_outbox` / `platform_inbox`（✅ 已有）。
+
+**设计要点**：
+- `ai_approval` 一次性消费走 **原子 CAS**（`UPDATE ... WHERE status='APPROVED' AND payload_hash=...`），**不得先查后改**（`SPEC-CONC-001` A1）。
+- `platform_outbox` / `platform_inbox` 已含 `lease_owner`/`lease_until`/`fencing_token`/`retry_count`。
+- `platform_inbox` UK `tenant,event,producer`；`engine_inbox` UK `tenant,command,producer`——**两者不等价**，须在阶段三统一（`ARCH-005` §26.2）。
+
+### 24B.5 账本、审计与评估域
+
+`ai_usage_record`（唯一账本）/ `ai_audit_log`（append-only）/ `ai_evaluation_dataset` / `ai_evaluation_job`（✅ 已有）。
+
+**设计要点**：
+- `ai_usage_record` 是**唯一账本**，`engine_usage_event` 是**事实**，两者不可合并（`ARCH-009` §10）。
+- `ai_audit_log` append-only，不得 UPDATE/DELETE；`expires_at` 支持生命周期清理。
+- **评估域 8 类无表**（`DEP-PRD-060`）：Feedback / QualityIssue / EvaluationCase / Evaluator / Annotation / Experiment / QualityGate / QualityReport。
+
+### 24B.6 集成域（`ARCH-014`，全部 ⚠️ 无表）
+
+| 实体 | 说明 |
+|---|---|
+| `api_client` | 集成主体，4 态生命周期（已登记 `SPEC-STATE-001` #22） |
+| `api_client_credential` | 凭据（不可逆存储，明文只返回一次） |
+| `api_permission_scope` | **映射层**，非授权真源，映射到 `sys_resource_acl` |
+| `integration_connection` | 连接（7 态状态机） |
+| `integration_connection_version` | 连接版本（不可变） |
+| `mcp_server_connection` | MCP 连接（P1） |
+| `mcp_discovered_tool` | MCP 发现结果（**归 Java**，待审核数据） |
+| `external_call_record` | 外部调用记录（**归 Java**，与 Provider Usage 不可合并） |
+
+> **本域 8 表全部无表**，是 DB 设计需要新建的最大一块。详见 `ARCH-014` §8。
+
+### 24B.7 必须核对的三项一致性
+
+| # | 核对项 | 依据 |
+|---|---|---|
+| 1 | Hash 字段命名统一（`definition_hash` vs `hash`） | `CONFIG-DEC-013`（待决） |
+| 2 | `platform_inbox` 与 `engine_inbox` UK 差异 | `ARCH-005` §26.2 |
+| 3 | Outbox 状态名（`ADR-208` 五态 vs `ARCH-005`） | `DEP-ARCH-011` |
+
+---
+
 ## 25. 修订历史
 
 | 版本 | 日期 | 修订内容 | 状态 |
 |---|---|---|---|
 | V2.0 | 2026-12-10 | 初版（45 行 / 3.5KB，原文件名已废弃） | 历史基线 |
 | **V2.1** | **2026-12-14** | **按 `文档索引` #10 计划升级为 `ARCH-002` 并改名**；新增技术栈/工程结构/四层架构/15 个模块详设/依赖关系/表所有权/事务/协作/Manifest/认证/密钥/Task 控制/账本/删除/API/异常/可观测/测试/验收；**原 7 条核心用例表完整保留（§20）**；**修正用户稿两处与既有裁定不一致（Task 13 态、`SUCCESS` 拼写）**；登记三项待裁定（Outbox 归属、Security 依赖方向） | **DRAFT** |
+| **V2.2** | **2026-12-15** | ① **§23 补 6 项引用**：`ARCH-013`（配置版本中心）、`ARCH-014`（集成 8 实体）、`ADR-205`（配置冻结决策）、`ADR-209`/`ADR-210`（⚠️ 均未建档，标注）、`SPEC-CONC-001`（并发选型）、`SPEC-STATE-001`（22 项状态机）。② **新增 §24B「下游 DB 设计必须承接的实体清单」**：按 6 个域分类列出已有表与 **⚠️ 无表** 项，并标注 3 项必须核对的一致性差异。③ 明确 `ai_manifest`/Validate 回执/上传会话/集成 8 表为 DB 设计必须新建项 | **DRAFT** |
 
 ---
 
 **文档状态声明**
 
-ARCH-002 V2.1-DRAFT 是**目标** Java Platform 架构设计。**本文不代表**：Java 工程已创建 / 所有 Maven 模块已存在 / 数据库 DDL 已完成 / 所有 API 已实现 / 安全能力已通过生产验证 / MQ 和 Python 协作链路已运行。
+ARCH-002 V2.2-DRAFT 是**目标** Java Platform 架构设计。**本文不代表**：Java 工程已创建 / 所有 Maven 模块已存在 / 数据库 DDL 已完成 / 所有 API 已实现 / 安全能力已通过生产验证 / MQ 和 Python 协作链路已运行。
 
 **后续实施必须以可执行代码、自动化测试、集成测试和故障验证作为完成依据。**
 
