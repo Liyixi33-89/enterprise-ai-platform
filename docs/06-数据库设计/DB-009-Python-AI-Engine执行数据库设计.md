@@ -429,9 +429,9 @@ CREATE TABLE engine_execution (
                 'WAITING',
                 'WAITING_APPROVAL',
                 'CANCEL_REQUESTED',
-                'SUCCEEDED',
+                'SUCCESS',
                 'FAILED',
-                'CANCELLED',
+                'CANCELED',
                 'UNKNOWN',
                 'TIMED_OUT'
             )
@@ -616,6 +616,11 @@ CREATE TABLE engine_step (
     CONSTRAINT uk_engine_step_tenant_id
         UNIQUE (tenant_id, id),
 
+    -- 支撑 engine_attempt / tool_execution / workflow_node_execution / engine_usage_event
+    -- 的复合外键 (tenant_id, execution_id, step_id)
+    CONSTRAINT uk_engine_step_execution_id
+        UNIQUE (tenant_id, execution_id, id),
+
     CONSTRAINT uk_engine_step_execution_sequence
         UNIQUE (
             tenant_id,
@@ -655,9 +660,9 @@ CREATE TABLE engine_step (
                 'PENDING',
                 'RUNNING',
                 'WAITING',
-                'SUCCEEDED',
+                'SUCCESS',
                 'FAILED',
-                'CANCELLED',
+                'CANCELED',
                 'UNKNOWN',
                 'SKIPPED'
             )
@@ -799,9 +804,9 @@ CREATE TABLE engine_attempt (
         CHECK (
             attempt_status IN (
                 'RUNNING',
-                'SUCCEEDED',
+                'SUCCESS',
                 'FAILED',
-                'CANCELLED',
+                'CANCELED',
                 'UNKNOWN',
                 'TIMED_OUT'
             )
@@ -1035,6 +1040,10 @@ CREATE TABLE engine_checkpoint (
 
     CONSTRAINT uk_engine_checkpoint_tenant_id
         UNIQUE (tenant_id, id),
+
+    -- 支撑以 (tenant_id, execution_id, checkpoint_id) 引用本表
+    CONSTRAINT uk_engine_checkpoint_execution_id
+        UNIQUE (tenant_id, execution_id, id),
 
     CONSTRAINT uk_engine_checkpoint_sequence
         UNIQUE (
@@ -1376,10 +1385,10 @@ CREATE TABLE tool_execution (
                 'CREATED',
                 'RUNNING',
                 'WAITING_APPROVAL',
-                'SUCCEEDED',
+                'SUCCESS',
                 'FAILED',
                 'UNKNOWN',
-                'CANCELLED'
+                'CANCELED'
             )
         ),
 
@@ -1646,9 +1655,9 @@ CREATE TABLE workflow_node_execution (
                 'PENDING',
                 'RUNNING',
                 'WAITING',
-                'SUCCEEDED',
+                'SUCCESS',
                 'FAILED',
-                'CANCELLED',
+                'CANCELED',
                 'SKIPPED',
                 'UNKNOWN'
             )

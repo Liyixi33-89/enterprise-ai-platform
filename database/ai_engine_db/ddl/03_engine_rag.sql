@@ -392,7 +392,7 @@ CREATE TABLE rag_index_build (
             build_status IN (
                 'PENDING',
                 'RUNNING',
-                'SUCCEEDED',
+                'SUCCESS',
                 'FAILED',
                 'CANCELED',
                 'UNKNOWN'

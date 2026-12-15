@@ -1233,7 +1233,7 @@ CREATE TABLE ai_approval (
                 'APPROVED',
                 'REJECTED',
                 'EXPIRED',
-                'CANCELLED',
+                'CANCELED',
                 'CONSUMED'
             )
         ),
@@ -1788,7 +1788,7 @@ CREATE TABLE ai_billing_adjustment (
                 'APPROVED',
                 'REJECTED',
                 'POSTED',
-                'CANCELLED'
+                'CANCELED'
             )
         ),
 

@@ -139,7 +139,7 @@ CREATE TABLE ai_message (
                 'PROCESSING',
                 'COMPLETED',
                 'FAILED',
-                'CANCELLED'
+                'CANCELED'
             )
         ),
 
@@ -228,9 +228,9 @@ CREATE TABLE platform_task (
                 'WAITING_APPROVAL',
                 'WAITING_INPUT',
                 'CANCELLING',
-                'SUCCEEDED',
+                'SUCCESS',
                 'FAILED',
-                'CANCELLED',
+                'CANCELED',
                 'PARTIAL_SUCCESS'
             )
         ),
@@ -423,9 +423,9 @@ CREATE TABLE platform_run_projection (
                 'WAITING_INPUT',
                 'PAUSED',
                 'CANCELLING',
-                'SUCCEEDED',
+                'SUCCESS',
                 'FAILED',
-                'CANCELLED',
+                'CANCELED',
                 'TIMED_OUT',
                 'UNKNOWN'
             )

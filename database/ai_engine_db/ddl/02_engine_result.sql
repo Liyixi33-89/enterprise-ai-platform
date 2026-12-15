@@ -134,10 +134,10 @@ CREATE TABLE tool_execution (
                 'CREATED',
                 'RUNNING',
                 'WAITING_APPROVAL',
-                'SUCCEEDED',
+                'SUCCESS',
                 'FAILED',
                 'UNKNOWN',
-                'CANCELLED'
+                'CANCELED'
             )
         ),
 
@@ -267,9 +267,9 @@ CREATE TABLE workflow_node_execution (
                 'PENDING',
                 'RUNNING',
                 'WAITING',
-                'SUCCEEDED',
+                'SUCCESS',
                 'FAILED',
-                'CANCELLED',
+                'CANCELED',
                 'SKIPPED',
                 'UNKNOWN'
             )
