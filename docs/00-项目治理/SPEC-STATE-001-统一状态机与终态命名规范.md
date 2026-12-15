@@ -172,8 +172,14 @@
 | 16 | **Service 健康** | `PRD-12` §7.1 | 4 |
 | 17 | **Alert Instance** | `PRD-12` §13.2 | 6 |
 | 18 | **Incident** | `PRD-12` §14 | 6 |
+| 19 | **配置版本（Config Version）** | **`ARCH-013` §2.2** | **7** |
+| 20 | **上传会话（Upload Session）** | **`ARCH-012` §7.4** | **12** |
+| 21 | **Document** | **`PRD-04` §5.2 + `数据字典` `ai_document.status`** | **5** |
+| 22 | **集成主体（ApiClient）** | **`ARCH-014` §4.4** | **4** |
 
 > **2026-12-14 补登（`DEP-PRD-067`）**：原表 14 项遗漏了 PRD-11 的 Evaluation Run 与 PRD-12 的三个状态机，现补齐为 **18 项**。
+>
+> **2026-12-15 补登（`DEP-ARCH-045` / `DEP-ARCH-049`）**：补齐 4 项遗漏——#19 配置版本（`ARCH-013` 首定义）、#20 上传会话（`ARCH-012` 首定义）、#21 Document（`PRD-04`/`数据字典` 已有 `DELETING`/`DELETED` 但未入总表）、#22 集成主体（`ARCH-014` 首定义）。现共 **22 项**。
 
 ### 4.2 终态集合对照（统一拼写后）
 
@@ -197,6 +203,10 @@
 | **Service 健康** | `HEALTHY` / `UNHEALTHY`（`DEGRADED`/`UNKNOWN` 为中间或未知态） | ✅（`UNKNOWN`） |
 | **Alert Instance** | `RESOLVED` / `CLOSED` / `SUPPRESSED` | ❌ |
 | **Incident** | `RESOLVED` / `CLOSED` | ❌ |
+| **配置版本** | `REVOKED` / `DEPRECATED`（**均为可继续存在态，非删除**）；`VALIDATION_FAILED` 可重试，**非终态** | ❌ |
+| **上传会话** | `COMMITTED`（成功进入处理）/ `REJECTED` / `EXPIRED` / `ABORTED` / `FAILED` | ❌ |
+| **Document** | `DELETED`（终态）；`DELETING` 为非终态（清理失败**保持 `DELETING`**，不设 `DELETE_FAILED`） | ❌ |
+| **集成主体** | `DISABLED` / `DELETED`（终态） | ❌ |
 
 ### 4.3 统一规则
 
@@ -211,6 +221,10 @@
 9. **`Alert Instance` 不设 `FAILED`**——告警是**观测事实**，不存在「失败」；其终态是 `RESOLVED`（条件恢复）/ `CLOSED`（人工关闭）/ `SUPPRESSED`（抑制）。**通知投递失败不是 Alert 失败**。
 10. **`Incident` 不设 `SUCCESS` / `FAILED`，也不设 `UNKNOWN`**——Incident 是人工处理流程；终态为 `RESOLVED` / `CLOSED`，无外部副作用故不设 `UNKNOWN`。
 11. **`Alert` 恢复 ≠ `Incident` 关闭**——两个状态机独立演进，`RESOLVED` 在两者中含义不同（前者指条件恢复，后者指故障已处理）。
+12. **配置版本用 `REVOKED` / `DEPRECATED` 而非 `DELETED`**——配置版本是**审计证据**，撤销后仍需可追溯；删除版本内容会破坏历史 Run 的可复现性（`ARCH-013` §16.1）。
+13. **上传会话用 `COMMITTED` 而非 `SUCCESS`**——它是**阶段推进**（已提交为 DocumentVersion），不是操作执行结果，与 `Message`/`Outbox` 同理。
+14. **Document 不设 `DELETE_FAILED`**——清理失败时**保持 `DELETING`（不可访问）**，以失败任务与重试次数表达，避免「删除失败」被误读为可恢复态（`ARCH-012` §14.3）。
+15. **集成主体 `DISABLED` 是临时态、`DELETED` 是终态**——禁用可恢复，删除不可恢复；禁用主体不得继续发起受保护调用（`PRD-14` INT-004）。
 
 ### 4.4 禁止事项
 

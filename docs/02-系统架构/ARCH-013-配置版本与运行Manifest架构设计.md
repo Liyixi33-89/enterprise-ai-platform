@@ -448,7 +448,26 @@ Java → React: 发布结果
 | `validated_at` | 校验时间 | |
 | `expires_at` | 回执有效期 | `API契约` 称 `expiry` |
 
-> ⚠️ **命名映射**：`API契约` §3 用 `engineProtocolVersion`/`receiptHash`/`expiry`，本文用 `engine_version`/`content_hash`/`expires_at`。**二者需在传输层显式映射**（同 `ADR-206` §8.1 对 camelCase/snake_case 的处理方式），不能靠约定俗成。详见 §26.4。
+> ⚠️ **命名映射（2026-12-15 冻结，`DEP-ARCH-050`）**：`API契约` §3 使用 **camelCase**（`engineProtocolVersion`/`receiptHash`/`expiry`/`valid`），本文 §7.3 使用 **snake_case**（`engine_version`/`content_hash`/`expires_at`/`validation_status`）。
+>
+> **裁定（与 `ADR-206` §8.1 同一风格规则）**：
+>
+> | 层 | 命名风格 | 依据 |
+> |---|---|---|
+> | **传输层（HTTP JSON 请求/响应体）** | **camelCase**（以 `API契约` §3 为准） | `API契约` §1 公网/内部统一用 camelCase |
+> | **持久层（`platform_db` 表列）** | **snake_case**（以 `数据字典` 为准） | PostgreSQL 列名约定 |
+> | **Delegation Token 内部 Claim** | **snake_case** | `ADR-206` §8.1 + `DEC-AUTH-001` |
+>
+> **显式映射表（实现时必须逐字段声明，禁止依赖自动转换）**：
+>
+> | 本文 §7.3（持久/逻辑） | `API契约` §3（传输） | 说明 |
+> |---|---|---|
+> | `engine_version` | `engineProtocolVersion` | **非直译**：语义是「引擎协议版本」，不是通用 engine 版本号 |
+> | `content_hash` | `receiptHash` | **语义不同**：`content_hash` 指被校验配置的 Hash；`receiptHash` 指回执自身防篡改 Hash。**实现须同时携带两者，不可合并** |
+> | `expires_at` | `expiry` | 直译 |
+> | `validation_status`（枚举 `PASS`/`FAIL`） | `valid`（布尔） | 枚举→布尔降级；**`validation_status` 的第三种可能值（如 `INDETERMINATE`）不得在传输层被强制折叠为 `false`** |
+>
+> ⚠️ **`content_hash` 与 `receiptHash` 不是同一字段**：前者是「校验的是哪份配置」，后者是「回执本身未被篡改」。本文 §7.3 表格需**同时**保留两列，此映射表澄清二者关系。
 
 回执必须通过受认证的内部服务通信返回（`ADR-206` mTLS + `ARCH-011` §8.2）。
 
@@ -804,11 +823,34 @@ COMMIT
 
 > 真源：`PRD-03` §12.3 规则 6「断点恢复不能自动读取最新 Prompt」+ 规则 7「Workflow 节点恢复必须沿用原 Run Manifest」。
 
-## 14.2 恢复前检查（10 项）
+## 14.2 恢复前检查（统一清单，与 `ARCH-008` §14.4 合并）
 
-Manifest Hash 是否一致、Checkpoint 是否属于同一个 Run、Checkpoint 是否属于同一 Tenant、Checkpoint 的 Manifest ID 是否一致、运行时 Schema 是否兼容、Worker Lease 是否有效、Fencing Token 是否有效、当前授权是否仍然允许恢复、Deadline 是否已过期、Tool 外部副作用是否处于 `UNKNOWN`、相关秘密租约是否需要重新获取。
+> ⚠️ **真源关系（2026-12-15 裁定，`DEP-ARCH-051` CLOSED）**：
+>
+> - **流程顺序真源 = `ARCH-008` §14.4 恢复 9 步**（Worker 重启视角）
+> - **配置兼容性增补 = 本文本节**（配置版本冻结视角）
+>
+> 两处**不是竞争关系而是互补**：`ARCH-008` 回答「按什么顺序恢复」，本文回答「配置相关还要多查什么」。下表合并二者，**M4 实施时以此单一 checklist 为准**。
 
-> Lease/Fencing 真源：`ADR-208`；`数据字典` `engine_execution.lease_owner`/`lease_until`/`fencing_token`（「旧 token 提交拒绝」）。
+| # | 检查项 | 来源 | 失败处置 |
+|---|---|---|---|
+| 1 | Load Checkpoint | `ARCH-008` §14.4 步 1 | 无 Checkpoint → 从头执行或拒绝 |
+| 2 | Manifest Hash 是否一致 | 本文 + `ARCH-008` 步 2 | 拒绝恢复 |
+| 3 | Checkpoint 是否属于同一 Run / Tenant | 本文 | 拒绝恢复并告警（疑似越权） |
+| 4 | Checkpoint 的 `manifest_id` 是否一致 | 本文 | 拒绝恢复 |
+| 5 | **Validate Delegation**（独立校验，含 `auth_epoch`/`permission_epoch`） | **`ARCH-008` §14.4 步 3-4** | 拒绝，要求重新授权 |
+| 6 | **Recheck User Authorization** | **`ARCH-008` §14.4 步 5（关键）** | 拒绝后续受保护动作 |
+| 7 | **Recheck Resource ACL** | **`ARCH-008` §14.4 步 6（关键）** | 拒绝，缩小资源范围 |
+| 8 | **运行时 Schema 是否兼容** | 本文 | 拒绝恢复或进入人工迁移 |
+| 9 | Worker Lease 是否有效 / Fencing Token 是否有效 | 本文（`ADR-208`） | 拒绝提交，由新 Worker 接管 |
+| 10 | Deadline 是否已过期 | 本文 | **不自动重置**，按超时处理 |
+| 11 | Inspect Pending Tool Calls | `ARCH-008` §14.4 步 7 | 逐个核验副作用状态 |
+| 12 | **Tool 外部副作用是否 `UNKNOWN`** → Resolve UNKNOWN | **`ARCH-008` §14.4 步 8（关键）** | 先核验，**不得盲目重放** |
+| 13 | 相关秘密租约是否需要重新获取 | 本文 | 过期则重新申请，失败则停止 |
+
+> 🚫 **不得仅因为 Checkpoint 存在，就认为之前的权限仍然有效**（`ARCH-008` §14.4 原文）。
+>
+> 合并后共 **13 项**（`ARCH-008` 9 步 + 本文增补 4 项：Schema 兼容、Lease/Fencing（`ARCH-008` §14.5 有述但未进 9 步）、Deadline 过期、秘密租约）。
 
 ## 14.3 Runtime 升级兼容
 
@@ -1205,7 +1247,9 @@ Checkpoint 绑定 Manifest、恢复前动态授权、秘密租约、配置撤回
 | 有效期 | `expires_at` | `expiry` |
 | 校验状态 | `validation_status` | `valid`（布尔） |
 
-**后果**：与 `ADR-206` §8.1 的 camelCase/snake_case 问题同型——**必须在传输层显式声明映射，不能靠约定俗成**，否则 Java↔Python 跨语言解析会失败或静默丢字段。✅ §7.3 已加命名映射说明，并登记 `DEP-ARCH-050`。
+**后果**：与 `ADR-206` §8.1 的 camelCase/snake_case 问题同型——**必须在传输层显式声明映射，不能靠约定俗成**，否则 Java↔Python 跨语言解析会失败或静默丢字段。
+
+✅ **已冻结（2026-12-15，`DEP-ARCH-050` CLOSED）**：§7.3 已补显式映射表，并裁定**传输层 camelCase / 持久层 snake_case / Delegation Claim snake_case** 三层风格规则。同时澄清 **`content_hash` 与 `receiptHash` 是两个不同字段**（前者=被校验配置的 Hash，后者=回执自身防篡改 Hash），实现须同时携带不可合并。
 
 ---
 

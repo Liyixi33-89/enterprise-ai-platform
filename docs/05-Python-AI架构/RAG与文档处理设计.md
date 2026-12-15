@@ -6,7 +6,7 @@ Java管理知识库元数据/权限/生命周期，Python执行所有处理与�
 
 Java授权上传→文件签名/MIME/大小上限/对象隔离→DocumentVersion+Task+Outbox→Python扫描/解析/清洗→切片→Embedding→generation索引→核验manifest→Java激活→可检索。
 
-初值20MiB/单文件、处理deadline/页数/解压比/条目限制；扫描服务不可用fail-closed。P0 PDF/DOCX/TXT/Markdown，扫描PDF无文本返回OCR_REQUIRED；P1表格/网页/PPT，P2OCR/多模态。解析器禁止外网/宏/外部实体、独立CPU/内存/临时空间限额。
+初值20MiB/单文件、处理deadline/页数/解压比/条目限制；扫描服务不可用fail-closed。**首期格式以 `PRD-04` §6.1 为准：PDF/DOCX/DOC/TXT/Markdown/HTML/CSV**；扫描PDF无文本返回OCR_REQUIRED。**OCR 优先级以 `PRD-04` §6.1 为准：扫描版 PDF OCR = P1、图片 OCR = P1、表格结构 OCR = P2**（原「P2 OCR/多模态」表述已按需求真源更正，见 `DEP-ARCH-046`）。解析器禁止外网/宏/外部实体、独立CPU/内存/临时空间限额。
 
 文档处理步骤保存stage/attempt/error，不用100%上传进度代表READY。解析保留真实PDF页码（1起）、其他格式标题/段落locator，无页码用null不伪造。
 
