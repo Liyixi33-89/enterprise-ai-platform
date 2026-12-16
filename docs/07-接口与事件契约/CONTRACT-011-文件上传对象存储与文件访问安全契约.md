@@ -1150,7 +1150,7 @@ POST /api/v1/files/upload-sessions
   "fileName": "architecture.pdf",
   "declaredMediaType": "application/pdf",
   "fileSize": 5242880,
-  "sha256": "sha256:...",
+  "sha256": "<64-hex>",
   "purpose": "KNOWLEDGE_BASE",
   "targetResource": {
     "type": "knowledge_base",
@@ -1195,10 +1195,10 @@ POST /api/v1/files/upload-sessions/{sessionId}/complete
   "parts": [
     {
       "partNumber": 1,
-      "checksum": "sha256:..."
+      "checksum": "<64-hex>"
     }
   ],
-  "expectedSha256": "sha256:..."
+  "expectedSha256": "<64-hex>"
 }
 ```
 
@@ -1321,7 +1321,7 @@ Python 需要读取文件时，应向 Java 申请访问能力。
   "fileVersionId": "file_version_001",
   "action": "READ",
   "purpose": "DOCUMENT_PARSE",
-  "manifestHash": "sha256:...",
+  "manifestHash": "<64-hex>",
   "delegationId": "delegation_001"
 }
 ```
@@ -1424,7 +1424,7 @@ Python 应记录实际读取的文件版本及关联 Execution。
     "fileVersionId": "file_version_001",
     "uploadSessionId": "upload_001",
     "fileSize": 5242880,
-    "sha256": "sha256:..."
+    "sha256": "<64-hex>"
   }
 }
 ```

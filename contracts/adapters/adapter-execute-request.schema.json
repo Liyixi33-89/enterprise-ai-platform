@@ -68,12 +68,12 @@
     },
     "argsHash": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$",
+      "pattern": "^[0-9a-f]{64}$",
       "description": "参数摘要。计算式：`SHA-256(RFC8785(normalize(arguments)))`（`CONTRACT-010` §7.1、`DEC-API-002` §2.2）。\n\n⚠️ 与审批票据绑定的 `argsHash` 必须是同一值——不一致即拒绝消费。\n⚠️ 顺序：先归一化，再规范化，最后摘要（`DEC-API-002` §2.2）。"
     },
     "resourceScopeHash": {
       "oneOf": [
-        { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         { "type": "null" }
       ],
       "description": "资源范围摘要。与审批票据的 `resourceScopeHash` 比对。"
@@ -116,8 +116,8 @@
       "connectorVersionId": "11101",
       "action": "crm.customer.read",
       "arguments": { "customerId": "customer-001" },
-      "argsHash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-      "resourceScopeHash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "argsHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "resourceScopeHash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
       "deadlineAt": "2026-12-15T09:00:00.000Z",
       "idempotencyKey": "logical-op-run20001-step3",
       "approvalTicketId": null,

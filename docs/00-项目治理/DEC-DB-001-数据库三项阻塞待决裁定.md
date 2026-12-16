@@ -202,8 +202,8 @@ POST /internal/v1/definitions/validate
   "errors": [],
   "warnings": [],
   "engineProtocolVersion": "1.0",
-  "contentHash": "sha256:...",      // 被校验配置的 Hash（新增）
-  "receiptHash": "sha256:...",      // 回执自身防篡改
+  "contentHash": "<64-hex>",      // 被校验配置的 Hash（新增）
+  "receiptHash": "<64-hex>",      // 回执自身防篡改
   "expiry": "2026-12-15T11:30:00Z"
 }
 ```

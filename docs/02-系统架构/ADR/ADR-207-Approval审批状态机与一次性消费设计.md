@@ -586,8 +586,8 @@ POST /internal/v1/approvals
   "action": "payment:refund",
   "runId": "run-001",
   "platformTaskId": "task-001",
-  "manifestHash": "sha256:...",
-  "payloadHash": "sha256:...",
+  "manifestHash": "<64-hex>",
+  "payloadHash": "<64-hex>",
   "policyVersion": 3
 }
 ```
@@ -634,8 +634,8 @@ POST /internal/v1/approvals/{approvalId}/consume
   "runId": "run-001",
   "platformTaskId": "task-001",
   "executionId": "execution-001",
-  "manifestHash": "sha256:...",
-  "payloadHash": "sha256:...",
+  "manifestHash": "<64-hex>",
+  "payloadHash": "<64-hex>",
   "action": "payment:refund"
 }
 ```

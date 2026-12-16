@@ -667,7 +667,7 @@ def check_security_semantics() -> None:
         "tenantId": "100001",
         "userId": "100002",
         "runId": "100004",
-        "manifestHash": "sha256:" + "a" * 64,
+        "manifestHash": "a" * 64,  # DEC-API-004：裸 64 位十六进制
         "allowedActions": ["agent.execute"],
         "resourceScopes": [
             {"resourceType": "agent", "resourceId": "200001",
@@ -1086,6 +1086,41 @@ def check_event_contracts() -> None:
                      "（DEC-API-003 §2.3 要求投影层用 SUCCEEDED）")
         except KeyError:
             pass
+
+
+def check_hash_format_uniformity() -> None:
+    """DEC-API-004：所有 hash 字段的 pattern 必须是裸 64 位小写十六进制。
+
+    禁止 `^sha256:` 前缀的 pattern（DDL 26 个 hash 列全部是 ^[0-9a-f]{64}$，
+    事件信封 EV-001 亦然）。
+    只检查 schema 的 pattern 值，不检查 prose（说明文字可以提到该词）。
+    """
+    hits = []
+    bad = []
+    for p in sorted(CONTRACTS.rglob("*.schema.json")):
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            continue
+        rel = p.relative_to(ROOT).as_posix()
+
+        def walk(node):
+            if isinstance(node, dict):
+                pat = node.get("pattern")
+                if isinstance(pat, str) and "sha256:" in pat:
+                    bad.append((rel, pat))
+                for v in node.values():
+                    walk(v)
+            elif isinstance(node, list):
+                for x in node:
+                    walk(x)
+
+        walk(d)
+
+    for rel, pat in bad:
+        fail(f"[L3/hash] {rel} 的 pattern 含 sha256: 前缀: {pat}"
+             f"（DEC-API-004 要求统一为 ^[0-9a-f]{{64}}$）")
+    stats["hash_pattern_checked"] = len(list(CONTRACTS.rglob("*.schema.json")))
 
 
 def check_naming_consistency() -> None:
@@ -1646,6 +1681,7 @@ def main() -> int:
     check_error_catalog()
     check_error_module_views()
     check_event_contracts()
+    check_hash_format_uniformity()
     check_schema_refs(json_files)
     check_openapi_common()
     check_error_dual_form()

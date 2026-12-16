@@ -430,7 +430,7 @@ Provider Adapter 可以保留必要的原始响应元数据用于排错和 Usage
   "operationId": "op_01",
   "purpose": "AGENT_CHAT",
   "modelVersionId": "model_version_01",
-  "manifestHash": "sha256:...",
+  "manifestHash": "<64-hex>",
   "parameters": {
     "temperature": 0.2,
     "maxOutputTokens": 2048
@@ -674,7 +674,7 @@ Adapter 必须保留必要的 Provider 原始结束原因映射信息，以支�
   "purpose": "EMBEDDING_DOCUMENT",
   "modelVersionId": "embedding_model_version_01",
   "profileId": "embedding_profile_01",
-  "profileHash": "sha256:...",
+  "profileHash": "<64-hex>",
   "input": [
     {
       "inputId": "chunk_01",
@@ -691,7 +691,7 @@ Adapter 必须保留必要的 Provider 原始结束原因映射信息，以支�
   "callId": "call_emb_01",
   "status": "SUCCEEDED",
   "profileId": "embedding_profile_01",
-  "profileHash": "sha256:...",
+  "profileHash": "<64-hex>",
   "dimensions": 1536,
   "items": [
     {

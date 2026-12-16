@@ -21,7 +21,7 @@ cases:
       tenantId: "100001"
       userId: "100002"
       runId: "100004"
-      manifestHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      manifestHash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       allowedActions: ["agent.execute", "rag.retrieve"]
       resourceScopes:
         - resourceType: "knowledge_base"
@@ -51,7 +51,7 @@ cases:
         agentId: "50001"
         agentVersionId: "51001"
         version: "1.0.0"
-        contentHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        contentHash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
         configSchemaVersion: "1.0"
       prompts: []
       models:
@@ -62,7 +62,7 @@ cases:
           logicalModelCode: "default-chat"
           providerCode: "provider-a"
           modelCode: "model-x"
-          contentHash: "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          contentHash: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
       tools: []
       knowledge: []
       execution:
@@ -74,13 +74,13 @@ cases:
         - resourceType: "AGENT_VERSION"
           resourceId: "50001"
           versionId: "51001"
-          contentHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          contentHash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           schemaVersion: "1.0"
       integrity:
         canonicalization: "RFC8785"
         canonicalizationVersion: "1"
         hashAlgorithm: "SHA-256"
-        manifestHash: "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        manifestHash: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
 
   - id: PF-SEC-003
     description: "合法 ApprovalTicket（R3 已批准）"
@@ -93,7 +93,7 @@ cases:
       runId: "100004"
       toolVersionId: "50002"
       action: "tool.invoke"
-      argsHash: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      argsHash: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
       nonce: "nonce-7f3c9a2e4b1d"
       expiry: "2026-12-15T09:30:00.000Z"
       status: "APPROVED"
@@ -139,7 +139,7 @@ cases:
       runId: "20001"
       tenantId: "10001"
       status: "RUNNING"
-      manifestHash: "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      manifestHash: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
       createdAt: "2026-12-15T08:00:00.000Z"
       startedAt: "2026-12-15T08:00:02.000Z"
       finishedAt: null
@@ -156,7 +156,7 @@ cases:
       status: "UNKNOWN"
       waitingReason: "RECONCILIATION"
       reconciliationRequired: true
-      manifestHash: "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      manifestHash: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
       createdAt: "2026-12-15T08:00:00.000Z"
       startedAt: "2026-12-15T08:00:02.000Z"
       finishedAt: null
@@ -174,7 +174,7 @@ cases:
       resourceId: "50001"
       resourceVersionId: "51001"
       manifestId: "40001"
-      manifestHash: "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+      manifestHash: "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
       status: "SUCCEEDED"
       createdAt: "2026-12-15T08:00:00.000Z"
       startedAt: "2026-12-15T08:00:02.000Z"
@@ -212,7 +212,7 @@ cases:
       action: "crm.customer.read"
       arguments:
         customerId: "customer-001"
-      argsHash: "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      argsHash: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
       deadlineAt: "2026-12-15T09:00:00.000Z"
       idempotencyKey: "logical-op-run20001-step3"
 

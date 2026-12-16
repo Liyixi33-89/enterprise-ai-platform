@@ -346,7 +346,7 @@ Java 在用户请求通过授权后，为指定 AI 执行任务签发**短期 De
   "tenant_id": "tenant-2001",
   "actor_service": "python-ai-engine",
   "run_id": "run-3001",
-  "manifest_hash": "sha256:...",
+  "manifest_hash": "<64-hex>",
   "actions": ["agent:execute", "kb:retrieve"],
   "resources": [
     {"resource_type": "agent", "resource_id": "agent-100", "actions": ["execute"]},

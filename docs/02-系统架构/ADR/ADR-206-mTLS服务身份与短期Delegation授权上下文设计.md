@@ -369,7 +369,7 @@ P_delegation ⊆ P_user ∩ P_resource ∩ P_operation
   "permission_epoch": 17,
   "run_id": "run-001",
   "platform_task_id": "task-001",
-  "manifest_hash": "sha256:..."
+  "manifest_hash": "<64-hex>"
 }
 ```
 

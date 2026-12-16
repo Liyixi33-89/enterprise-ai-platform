@@ -696,7 +696,7 @@ Python 返回的校验回执至少绑定：
 ```json
 {
   "promptVersionId": "30001",
-  "definitionHash": "sha256:...",
+  "definitionHash": "<64-hex>",
   "schemaVersion": 1,
   "validationStatus": "PASSED",
   "rendererVersion": "1",
@@ -873,7 +873,7 @@ Manifest 应明确记录：
   "prompt": {
     "promptId": "30001",
     "promptVersionId": "30002",
-    "definitionHash": "sha256:...",
+    "definitionHash": "<64-hex>",
     "schemaVersion": 1,
     "rendererVersion": "1"
   }

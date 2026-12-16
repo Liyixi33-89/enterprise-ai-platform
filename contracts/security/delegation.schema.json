@@ -73,8 +73,8 @@
     },
     "manifestHash": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$",
-      "description": "执行 Manifest 的内容 Hash。Python 获取 Manifest 后必须**重新计算**并比对，不一致即拒绝执行。\n\n⚠️ Hash 计算必须使用明确的规范化（Canonical JSON）序列化规则——不能直接对不同语言的默认 JSON 序列化结果求 Hash（字段顺序/数字表达/Unicode 编码可能不同）。该规则尚未冻结（CONTRACT-003 §5.6）。"
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "执行 Manifest 的内容 Hash。Python 获取 Manifest 后必须**重新计算**并比对，不一致即拒绝执行。\n\n⚠️ Hash 计算必须使用明确的规范化序列化规则——不能直接对不同语言的默认 JSON 序列化结果求 Hash（字段顺序/数字表达/Unicode 编码可能不同）。\n\n✅ 已冻结：规范化标准为 RFC 8785 (JCS)（DEC-API-002 §2.2）；格式为 64 位小写十六进制、无前缀（DEC-API-004）。实现库选型仍未定。"
     },
     "allowedActions": {
       "type": "array",
@@ -197,7 +197,7 @@
       "tenantId": "100001",
       "userId": "100002",
       "runId": "100004",
-      "manifestHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "manifestHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "allowedActions": ["agent.execute", "model.invoke", "rag.retrieve"],
       "resourceScopes": [
         {

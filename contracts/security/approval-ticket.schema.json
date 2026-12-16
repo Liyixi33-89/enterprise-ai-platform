@@ -54,7 +54,7 @@
     },
     "argsHash": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$",
+      "pattern": "^[0-9a-f]{64}$",
       "description": "规范化后的调用参数 Hash。用于确保「批的是什么就执行什么」——参数变化即票据失效。\n\n⚠️ 必须使用明确的 Canonical JSON 规则，不能直接对默认序列化结果求 Hash。"
     },
     "nonce": {
@@ -84,7 +84,7 @@
     },
     "manifestHash": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$",
+      "pattern": "^[0-9a-f]{64}$",
       "description": "绑定本次执行的 Manifest Hash（可选）。用于把审批锚定到具体配置快照。"
     }
   },
@@ -96,11 +96,11 @@
       "runId": "100004",
       "toolVersionId": "50002",
       "action": "tool.invoke",
-      "argsHash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "argsHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "nonce": "nonce-7f3c9a2e4b1d",
       "expiry": "2026-12-15T09:30:00.000Z",
       "status": "APPROVED",
-      "manifestHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      "manifestHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     }
   ]
 }

@@ -59,7 +59,7 @@
     },
     "manifestHash": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$"
+      "pattern": "^[0-9a-f]{64}$"
     },
     "inputRef": {
       "oneOf": [
@@ -154,7 +154,7 @@
       "resourceVersionId": "51001",
       "taskId": "60001",
       "manifestId": "40001",
-      "manifestHash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "manifestHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
       "inputRef": "obj://inputs/run-20001.json",
       "status": "SUCCEEDED",
       "createdAt": "2026-12-15T08:00:00.000Z",

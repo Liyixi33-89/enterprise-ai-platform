@@ -45,7 +45,7 @@
     "manifestHash": {
       "type": "string",
       "pattern": "^[0-9a-f]{64}$",
-      "description": "Manifest 内容 Hash（无 sha256: 前缀，沿用事件信封约定，见 Events/README 的格式待统一说明）。"
+      "description": "Manifest 内容 Hash（64 位小写十六进制，无前缀；与安全契约/DDL 统一，见 DEC-API-004）。"
     },
     "delegationRef": {
       "type": "string",

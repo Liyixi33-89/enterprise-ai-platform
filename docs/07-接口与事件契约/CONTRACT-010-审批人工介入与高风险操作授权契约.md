@@ -541,14 +541,14 @@ argsHash = SHA-256(canonicalize(normalizedArgs))
   "runId": "run_001",
   "executionId": "exec_001",
   "userId": "user_001",
-  "manifestHash": "sha256:...",
+  "manifestHash": "<64-hex>",
   "toolVersionId": "tool_ver_001",
   "action": "customer.delete",
   "resourceScope": {
     "type": "customer",
     "ids": ["customer_001"]
   },
-  "argsHash": "sha256:...",
+  "argsHash": "<64-hex>",
   "policyVersion": "3",
   "expiresAt": "2026-12-15T10:30:00Z"
 }
@@ -761,14 +761,14 @@ Python AI Engine → Java Platform。
   "executionId": "exec_001",
   "approvalId": "approval_001",
   "delegationId": "delegation_001",
-  "manifestHash": "sha256:...",
+  "manifestHash": "<64-hex>",
   "toolVersionId": "tool_ver_001",
   "action": "customer.delete",
   "resourceScope": {
     "type": "customer",
     "ids": ["customer_001"]
   },
-  "argsHash": "sha256:...",
+  "argsHash": "<64-hex>",
   "logicalCallId": "call_001",
   "attemptNo": 1
 }
@@ -885,7 +885,7 @@ WHERE id = :approval_id
     "tenantId": "tenant_001",
     "runId": "run_001",
     "logicalCallId": "call_001",
-    "argsHash": "sha256:...",
+    "argsHash": "<64-hex>",
     "consumedAt": "2026-12-15T10:20:00Z"
   },
   "traceId": "trace_001"
@@ -1135,8 +1135,8 @@ Python 收到事件后必须重新查询 Java 权威状态。
     "approvalId": "approval_001",
     "executionId": "exec_001",
     "action": "customer.delete",
-    "argsHash": "sha256:...",
-    "manifestHash": "sha256:...",
+    "argsHash": "<64-hex>",
+    "manifestHash": "<64-hex>",
     "expiresAt": "2026-12-15T10:30:00Z"
   }
 }
@@ -1190,7 +1190,7 @@ Python 收到事件后必须重新查询 Java 权威状态。
     "approvalId": "approval_001",
     "receiptId": "receipt_001",
     "logicalCallId": "call_001",
-    "argsHash": "sha256:..."
+    "argsHash": "<64-hex>"
   }
 }
 ```

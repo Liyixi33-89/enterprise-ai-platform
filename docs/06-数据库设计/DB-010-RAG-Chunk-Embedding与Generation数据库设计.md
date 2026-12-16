@@ -446,7 +446,7 @@ Generation 是 RAG 索引的版本隔离边界。
   "generationType": "FULL",
   "indexProfile": {
     "profileId": "20001",
-    "configHash": "sha256:..."
+    "configHash": "<64-hex>"
   },
   "pipeline": {
     "parserVersion": "parser-1.2.0",
@@ -457,7 +457,7 @@ Generation 是 RAG 索引的版本隔离边界。
     {
       "documentId": "30001",
       "documentVersionId": "3000102",
-      "contentHash": "sha256:..."
+      "contentHash": "<64-hex>"
     }
   ]
 }

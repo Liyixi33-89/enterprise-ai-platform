@@ -204,7 +204,7 @@ Command 不表示目标动作已经成功。
   "traceparent": "00-...",
   "occurredAt": "2026-12-15T10:00:00Z",
   "payload": {},
-  "payloadHash": "sha256:..."
+  "payloadHash": "<64-hex>"
 }
 ```
 

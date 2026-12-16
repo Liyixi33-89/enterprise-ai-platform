@@ -41,7 +41,7 @@
     },
     "manifestHash": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$"
+      "pattern": "^[0-9a-f]{64}$"
     },
     "authEpoch": {
       "type": "integer",
@@ -86,7 +86,7 @@
       "tenantId": "100001",
       "userId": "100002",
       "runId": "100004",
-      "manifestHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "manifestHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "authEpoch": 12,
       "action": "rag.retrieve",
       "resource": {

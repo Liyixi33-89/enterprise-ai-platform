@@ -67,7 +67,7 @@
     },
     "capabilityHash": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$",
+      "pattern": "^[0-9a-f]{64}$",
       "description": "整个快照的能力 Hash（按 RFC 8785 规范化后计算，见 DEC-API-002 §2.2）。\n用于判断远端能力是否发生变化。"
     },
     "discoveredAt": {
@@ -109,12 +109,12 @@
         },
         "inputSchemaHash": {
           "type": "string",
-          "pattern": "^sha256:[0-9a-f]{64}$",
+          "pattern": "^[0-9a-f]{64}$",
           "description": "Input Schema 的 Hash。Schema 变化须重新校验（§9.3）。"
         },
         "outputSchemaHash": {
           "oneOf": [
-            { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+            { "type": "string", "pattern": "^[0-9a-f]{64}$" },
             { "type": "null" }
           ]
         },
@@ -146,13 +146,13 @@
         {
           "remoteToolName": "get_customer",
           "description": "Query customer by id",
-          "inputSchemaHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "outputSchemaHash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "inputSchemaHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "outputSchemaHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
           "schemaStatus": "VALID",
           "platformToolId": "90001"
         }
       ],
-      "capabilityHash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "capabilityHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       "discoveredAt": "2026-12-15T08:00:00.000Z",
       "discoveryStatus": "SUCCESS",
       "discoveryError": null

@@ -1277,7 +1277,7 @@ Rubric 发布后不可原地修改。
   "executionId": "engine_exec_001",
   "status": "SUCCEEDED",
   "targetVersionId": "agent_version_003",
-  "inputHash": "sha256:...",
+  "inputHash": "<64-hex>",
   "outputRef": "evaluation-object://output/001",
   "metrics": [
     {

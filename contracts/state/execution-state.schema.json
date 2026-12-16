@@ -60,7 +60,7 @@
     },
     "manifestHash": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$",
+      "pattern": "^[0-9a-f]{64}$",
       "description": "绑定的 Manifest Hash。须与 Delegation 中的值一致。"
     },
     "createdAt": {
@@ -120,7 +120,7 @@
       "status": "RUNNING",
       "fencingToken": 3,
       "lastEventSequence": 42,
-      "manifestHash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "manifestHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
       "createdAt": "2026-12-15T08:00:00.000Z",
       "startedAt": "2026-12-15T08:00:02.000Z",
       "finishedAt": null,
@@ -133,7 +133,7 @@
       "status": "UNKNOWN",
       "waitingReason": "RECONCILIATION",
       "reconciliationRequired": true,
-      "manifestHash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "manifestHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
       "createdAt": "2026-12-15T08:00:00.000Z",
       "startedAt": "2026-12-15T08:00:02.000Z",
       "finishedAt": null,

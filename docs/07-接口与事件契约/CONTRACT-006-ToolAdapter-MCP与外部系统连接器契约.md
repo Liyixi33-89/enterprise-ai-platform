@@ -340,7 +340,7 @@ Adapter 初始化时使用受控上下文。
   "arguments": {
     "customerId": "customer-001"
   },
-  "argsHash": "sha256:...",
+  "argsHash": "<64-hex>",
   "deadlineAt": "2026-12-15T09:00:00Z",
   "idempotencyKey": "stable-logical-operation-key"
 }
@@ -493,8 +493,8 @@ MCP Server 返回的 Tool 列表不代表这些 Tool 已经通过平台安全审
   "connectorId": "connector-001",
   "connectorVersionId": "connector-version-001",
   "mcpServerToolName": "get_customer",
-  "inputSchemaHash": "sha256:...",
-  "outputSchemaHash": "sha256:..."
+  "inputSchemaHash": "<64-hex>",
+  "outputSchemaHash": "<64-hex>"
 }
 ```
 
@@ -969,7 +969,7 @@ OAuth Refresh Token 应由受控凭据服务管理。
   "arguments": {
     "customerId": "customer-001"
   },
-  "argsHash": "sha256:..."
+  "argsHash": "<64-hex>"
 }
 ```
 

@@ -258,7 +258,7 @@ flowchart TD
       "generationId": "generation_001"
     }
   ],
-  "manifestHash": "sha256:...",
+  "manifestHash": "<64-hex>",
   "delegationId": "delegation_001"
 }
 ```
@@ -294,7 +294,7 @@ Java 必须提供可验证的授权上下文。
   "userId": "user_001",
   "runId": "run_001",
   "delegationId": "delegation_001",
-  "manifestHash": "sha256:...",
+  "manifestHash": "<64-hex>",
   "authEpoch": 18,
   "knowledgeBases": [
     {
@@ -681,13 +681,13 @@ Evidence ID 仅在当前检索结果范围内有效，不是永久文件授权�
   "documentId": "doc_001",
   "documentVersionId": "doc_version_001",
   "generationId": "generation_001",
-  "profileHash": "sha256:...",
+  "profileHash": "<64-hex>",
   "locator": {
     "type": "PDF_PAGE",
     "page": 12
   },
   "excerpt": "平台文件身份与生命周期由 Java 管理……",
-  "contentHash": "sha256:...",
+  "contentHash": "<64-hex>",
   "retrievalScore": 0.91,
   "rank": 1
 }
@@ -1591,7 +1591,7 @@ Python Internal API 不得开放给浏览器。
       "generation_001"
     ],
     "evidenceCount": 5,
-    "contextHash": "sha256:...",
+    "contextHash": "<64-hex>",
     "status": "SUCCEEDED"
   }
 }

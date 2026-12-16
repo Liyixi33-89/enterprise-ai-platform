@@ -487,8 +487,8 @@ COMMIT
   "valid": true,                    // = (validationStatus == "PASS")，派生字段
   "errors": [], "warnings": [],
   "engineProtocolVersion": "1.0",
-  "contentHash": "sha256:...",      // 新增：被校验配置的 Hash
-  "receiptHash": "sha256:...",      // 回执自身防篡改
+  "contentHash": "<64-hex>",      // 新增：被校验配置的 Hash
+  "receiptHash": "<64-hex>",      // 回执自身防篡改
   "expiry": "2026-12-15T11:30:00Z"
 }
 ```

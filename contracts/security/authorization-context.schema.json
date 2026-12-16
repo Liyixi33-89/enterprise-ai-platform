@@ -41,7 +41,7 @@
     },
     "manifestHash": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$"
+      "pattern": "^[0-9a-f]{64}$"
     },
     "authEpoch": {
       "type": "integer",
@@ -94,7 +94,7 @@
       "userId": "100002",
       "runId": "100004",
       "delegationId": "delegation-unique-identifier",
-      "manifestHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "manifestHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "authEpoch": 12,
       "allowedActions": ["agent.execute", "rag.retrieve"],
       "resourceScopes": [

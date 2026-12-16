@@ -126,7 +126,7 @@ Token 有效
 | `allowedActions: ["*"]` | `enum` 白名单 |
 | `resourceScopes` 缺 `resourceId` | `required` |
 | 未声明字段（如 `isAdmin`） | `additionalProperties: false` |
-| `manifestHash` 格式错 | `pattern: ^sha256:[0-9a-f]{64}$` |
+| `manifestHash` 格式错 | `pattern: ^[0-9a-f]{64}$` |
 | 未登记动作（如 `admin.sudo`） | `enum` 白名单 |
 | 缺 `jti` | `required` |
 | 未知 `resourceType` | `enum` 白名单 |

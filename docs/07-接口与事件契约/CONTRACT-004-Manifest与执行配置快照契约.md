@@ -236,7 +236,7 @@ Python 必须执行一致性校验。
     "agentId": "50001",
     "agentVersionId": "51001",
     "version": "1.0.0",
-    "contentHash": "sha256:...",
+    "contentHash": "<64-hex>",
     "configSchemaVersion": "1.0",
     "publishedAt": "2026-12-15T07:00:00Z"
   }
@@ -278,7 +278,7 @@ AgentVersion 可以依赖：
     "workflowId": "60001",
     "workflowVersionId": "61001",
     "version": "1.0.0",
-    "contentHash": "sha256:...",
+    "contentHash": "<64-hex>",
     "graphSchemaVersion": "1.0"
   }
 }
@@ -318,9 +318,9 @@ AgentVersion 可以依赖：
       "promptId": "70001",
       "promptVersionId": "71001",
       "version": "2.0.0",
-      "contentHash": "sha256:...",
+      "contentHash": "<64-hex>",
       "configSchemaVersion": "1.0",
-      "resolvedVariablesHash": "sha256:..."
+      "resolvedVariablesHash": "<64-hex>"
     }
   ]
 }
@@ -381,7 +381,7 @@ V1.0-DRAFT 建议同时保留：
       "providerCode": "provider-a",
       "modelCode": "model-x",
       "configSchemaVersion": "1.0",
-      "contentHash": "sha256:...",
+      "contentHash": "<64-hex>",
       "routingPolicyVersionId": "84001"
     }
   ]
@@ -455,10 +455,10 @@ Run 创建后，Manifest 固定路由策略版本。
       "toolVersionId": "91001",
       "toolBindingId": "92001",
       "toolPolicyVersionId": "93001",
-      "inputSchemaHash": "sha256:...",
-      "outputSchemaHash": "sha256:...",
+      "inputSchemaHash": "<64-hex>",
+      "outputSchemaHash": "<64-hex>",
       "configSchemaVersion": "1.0",
-      "contentHash": "sha256:..."
+      "contentHash": "<64-hex>"
     }
   ]
 }
@@ -521,7 +521,7 @@ Tool 新版本发布后：
       "embeddingConfigVersionId": "100301",
       "retrievalConfigVersionId": "100401",
       "rerankConfigVersionId": "100501",
-      "contentHash": "sha256:..."
+      "contentHash": "<64-hex>"
     }
   ]
 }
@@ -661,21 +661,21 @@ Manifest 不能只记录 AgentVersion，而忽略其间接依赖。
       "resourceType": "AGENT_VERSION",
       "resourceId": "50001",
       "versionId": "51001",
-      "contentHash": "sha256:...",
+      "contentHash": "<64-hex>",
       "schemaVersion": "1.0"
     },
     {
       "resourceType": "PROMPT_VERSION",
       "resourceId": "70001",
       "versionId": "71001",
-      "contentHash": "sha256:...",
+      "contentHash": "<64-hex>",
       "schemaVersion": "1.0"
     },
     {
       "resourceType": "MODEL_CONFIG_VERSION",
       "resourceId": "80001",
       "versionId": "81001",
-      "contentHash": "sha256:...",
+      "contentHash": "<64-hex>",
       "schemaVersion": "1.0"
     }
   ]
@@ -733,7 +733,7 @@ V1.0-DRAFT 建议采用 SHA-256。
 Hash 输出格式：
 
 ```text
-sha256:<64位十六进制字符串>
+<64 位小写十六进制字符串，无前缀>   —— DEC-API-004
 ```
 
 ### 14.3 规范化要求
@@ -769,7 +769,7 @@ Hash 输入为 Manifest 中除 `integrity` 外的全部字段。
     "canonicalization": "RFC8785",
     "canonicalizationVersion": "1",
     "hashAlgorithm": "SHA-256",
-    "manifestHash": "sha256:..."
+    "manifestHash": "<64-hex>"
   }
 }
 ```
@@ -810,7 +810,7 @@ CONTRACT-003 定义的 Delegation 必须包含：
   "runId": "20001",
   "tenantId": "10001",
   "userId": "30001",
-  "manifestHash": "sha256:...",
+  "manifestHash": "<64-hex>",
   "allowedActions": [
     "model.invoke",
     "knowledge.retrieve",
@@ -1089,7 +1089,7 @@ Manifest 可以使用 JSON 文档形式保存。
   "manifestId": "manifest-001",
   "runId": "20001",
   "tenantId": "10001",
-  "manifestHash": "sha256:..."
+  "manifestHash": "<64-hex>"
 }
 ```
 
@@ -1099,7 +1099,7 @@ Manifest 可以使用 JSON 文档形式保存。
 {
   "valid": true,
   "manifestId": "manifest-001",
-  "manifestHash": "sha256:...",
+  "manifestHash": "<64-hex>",
   "schemaVersion": "1.0"
 }
 ```

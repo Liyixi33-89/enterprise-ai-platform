@@ -278,7 +278,7 @@ Header 示例：
   "tenantId": "100001",
   "userId": "100002",
   "runId": "100004",
-  "manifestHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "manifestHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "allowedActions": [
     "agent.execute",
     "model.invoke",
@@ -404,16 +404,16 @@ Python 不允许因为请求体传入另一个 `tenantId` 就切换租户上下�
 
 `manifestHash` 用于绑定本次执行所使用的配置快照。
 
-建议采用：
+采用：
 
 ```text
-sha256:<lowercase-hex>
+<64 位小写十六进制，无前缀>   —— DEC-API-004
 ```
 
 例如：
 
 ```text
-sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 ```
 
 规则：
@@ -752,7 +752,7 @@ Python AI Engine → Java Platform
   "tenantId": "100001",
   "userId": "100002",
   "runId": "100004",
-  "manifestHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "manifestHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "authEpoch": 12,
   "action": "rag.retrieve",
   "resource": {
@@ -1342,7 +1342,7 @@ UNKNOWN
     },
     "Sha256Hash": {
       "type": "string",
-      "pattern": "^sha256:[a-f0-9]{64}$"
+      "pattern": "^[0-9a-f]{64}$"
     },
     "ResourceScope": {
       "type": "object",
@@ -1443,7 +1443,7 @@ iat < exp
     },
     "manifestHash": {
       "type": "string",
-      "pattern": "^sha256:[a-f0-9]{64}$"
+      "pattern": "^[0-9a-f]{64}$"
     },
     "authEpoch": {
       "type": "integer",
@@ -1557,7 +1557,7 @@ Python 必须根据已验证的 Delegation 和 Java 的动态授权结果构造�
     },
     "manifestHash": {
       "type": "string",
-      "pattern": "^sha256:[a-f0-9]{64}$"
+      "pattern": "^[0-9a-f]{64}$"
     },
     "authEpoch": {
       "type": "integer",

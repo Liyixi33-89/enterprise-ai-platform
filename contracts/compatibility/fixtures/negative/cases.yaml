@@ -22,7 +22,7 @@ cases:
       tenantId: "100001"
       userId: "100002"
       runId: "100004"
-      manifestHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      manifestHash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       allowedActions: ["agent.execute"]
       resourceScopes:
         - resourceType: "agent"
@@ -45,7 +45,7 @@ cases:
       tenantId: "100001"
       userId: "100002"
       runId: "100004"
-      manifestHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      manifestHash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       allowedActions: ["agent.execute"]
       resourceScopes:
         - resourceType: "agent"
@@ -70,7 +70,7 @@ cases:
       tenantId: "100001"
       userId: "100002"
       runId: "100004"
-      manifestHash: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      manifestHash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       allowedActions: ["*"]
       resourceScopes:
         - resourceType: "agent"
@@ -83,7 +83,7 @@ cases:
 
   # ---------------- 错误 Manifest Hash ----------------
   - id: NF-004
-    description: "Manifest 的 manifestHash 格式非法（非 sha256:）"
+    description: "Manifest 的 manifestHash 格式非法（非 64 位小写十六进制）"
     schema: "contracts/security/manifest.schema.json"
     valid: false
     expectError: "pattern"
@@ -109,7 +109,7 @@ cases:
       runId: "100004"
       toolVersionId: "50002"
       action: "tool.invoke"
-      argsHash: "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      argsHash: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
       nonce: "nonce-7f3c9a2e4b1d"
       expiry: "2026-12-15T09:30:00.000Z"
       status: "CONSUMED_TWICE"

@@ -100,8 +100,8 @@
     },
     "Sha256": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$",
-      "description": "SHA-256 摘要，格式 sha256:<64 位小写十六进制>。"
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 摘要，格式为 64 位小写十六进制（**无** sha256: 前缀，见 DEC-API-004）。"
     },
     "SchemaVersion": {
       "type": "string",
@@ -435,7 +435,7 @@
         "agentId": "50001",
         "agentVersionId": "51001",
         "version": "1.0.0",
-        "contentHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "configSchemaVersion": "1.0",
         "publishedAt": "2026-12-15T07:00:00.000Z"
       },
@@ -444,9 +444,9 @@
           "promptId": "70001",
           "promptVersionId": "71001",
           "version": "2.0.0",
-          "contentHash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "contentHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
           "configSchemaVersion": "1.0",
-          "resolvedVariablesHash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          "resolvedVariablesHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
         }
       ],
       "models": [
@@ -459,7 +459,7 @@
           "providerCode": "provider-a",
           "modelCode": "model-x",
           "configSchemaVersion": "1.0",
-          "contentHash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "contentHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
           "routingPolicyVersionId": "84001",
           "secretReferences": [
             { "secretRefId": "secret-ref-001", "purpose": "provider-auth" }
@@ -475,7 +475,7 @@
           "embeddingConfigVersionId": "100301",
           "retrievalConfigVersionId": "100401",
           "rerankConfigVersionId": null,
-          "contentHash": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+          "contentHash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
         }
       ],
       "execution": {
@@ -493,14 +493,14 @@
           "resourceType": "AGENT_VERSION",
           "resourceId": "50001",
           "versionId": "51001",
-          "contentHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "contentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "schemaVersion": "1.0"
         },
         {
           "resourceType": "PROMPT_VERSION",
           "resourceId": "70001",
           "versionId": "71001",
-          "contentHash": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "contentHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
           "schemaVersion": "1.0"
         }
       ],
@@ -508,7 +508,7 @@
         "canonicalization": "RFC8785",
         "canonicalizationVersion": "1",
         "hashAlgorithm": "SHA-256",
-        "manifestHash": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        "manifestHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
       }
     }
   ]

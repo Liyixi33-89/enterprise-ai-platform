@@ -321,7 +321,7 @@ content_hash
 
 ## 5.4 Hash 算法
 
-首期建议 `SHA-256(canonical_config_bytes)`，格式统一为 `sha256:<hex>`。
+首期建议 `SHA-256(canonical_config_bytes)`，格式统一为 64 位小写十六进制（**无** `sha256:` 前缀，`DEC-API-004`）。
 
 禁止：
 
@@ -338,10 +338,10 @@ content_hash
 ```
 {
   "config_version_id": "agent-version-001",
-  "content_hash": "sha256:...",
+  "content_hash": "<64-hex>",
   "dependencies": [
-    { "type": "PROMPT", "version_id": "prompt-version-003", "content_hash": "sha256:..." },
-    { "type": "MODEL",  "version_id": "model-version-002",  "content_hash": "sha256:..." }
+    { "type": "PROMPT", "version_id": "prompt-version-003", "content_hash": "<64-hex>" },
+    { "type": "MODEL",  "version_id": "model-version-002",  "content_hash": "<64-hex>" }
   ]
 }
 ```
@@ -583,19 +583,19 @@ Manifest 在 **Run 创建时**生成，**不建议**在 Agent 或 Workflow 每�
 {
   "manifest_schema_version": "1.0",
   "manifest_id": "manifest-uuid",
-  "manifest_hash": "sha256:...",
+  "manifest_hash": "<64-hex>",
   "run_id": "run-uuid",
   "tenant_id": "tenant-uuid",
   "subject": { "subject_type": "USER", "subject_id": "user-uuid" },
   "entry": {
     "type": "AGENT",
     "version_id": "agent-version-001",
-    "content_hash": "sha256:..."
+    "content_hash": "<64-hex>"
   },
   "dependencies": [
-    { "type": "PROMPT", "version_id": "prompt-version-003", "content_hash": "sha256:..." },
-    { "type": "MODEL",  "version_id": "model-version-002",  "content_hash": "sha256:..." },
-    { "type": "TOOL",   "version_id": "tool-version-007",   "content_hash": "sha256:..." }
+    { "type": "PROMPT", "version_id": "prompt-version-003", "content_hash": "<64-hex>" },
+    { "type": "MODEL",  "version_id": "model-version-002",  "content_hash": "<64-hex>" },
+    { "type": "TOOL",   "version_id": "tool-version-007",   "content_hash": "<64-hex>" }
   ],
   "resources": [
     { "resource_type": "KNOWLEDGE_BASE", "resource_id": "kb-001", "generation": "generation-012" }

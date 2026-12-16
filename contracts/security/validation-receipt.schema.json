@@ -25,12 +25,12 @@
     },
     "contentHash": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$",
+      "pattern": "^[0-9a-f]{64}$",
       "description": "被校验配置内容的 Hash。ADR-205 决策 3 六条件之一：receipt.contentHash 必须等于 target.contentHash，否则回执不适用于该配置。"
     },
     "receiptHash": {
       "type": "string",
-      "pattern": "^sha256:[0-9a-f]{64}$",
+      "pattern": "^[0-9a-f]{64}$",
       "description": "回执自身的 Hash，用于防篡改。"
     },
     "engineProtocolVersion": {
@@ -84,8 +84,8 @@
     {
       "validationStatus": "PASS",
       "valid": true,
-      "contentHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "receiptHash": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "contentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "receiptHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
       "engineProtocolVersion": "1.0",
       "expiry": "2026-12-15T11:30:00.000Z",
       "errors": [],
@@ -94,8 +94,8 @@
     {
       "validationStatus": "INDETERMINATE",
       "valid": false,
-      "contentHash": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "receiptHash": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "contentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "receiptHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
       "engineProtocolVersion": "1.0",
       "expiry": "2026-12-15T11:30:00.000Z"
     }

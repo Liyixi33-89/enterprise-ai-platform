@@ -906,7 +906,7 @@ Usage Event 的 eventId 和 Usage Ledger 的业务唯一键解决不同问题：
   "runId": "20001",
   "taskId": "30001",
   "executionId": "40001",
-  "manifestHash": "sha256:example",
+  "manifestHash": "<64-hex>",
   "usage": {
     "callId": "call-1001",
     "attemptNo": 1,

@@ -695,7 +695,7 @@ React 展示待审批请求 → 用户确认 → React 调用 Java 审批 API
 {
   "definition": { "nodes": [], "edges": [] },
   "uiMetadata": { "viewport": { "x": 0, "y": 0, "zoom": 1 }, "layout": {} },
-  "definitionHash": "sha256:example"
+  "definitionHash": "<64-hex>"
 }
 ```
 
