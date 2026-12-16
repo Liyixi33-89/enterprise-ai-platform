@@ -151,7 +151,7 @@
 ## 4.3 明确不承诺
 
 - 不承诺 `AUTH_TOKEN_INVALID` / `AUTH_PERMISSION_DENIED` 以 `AUTH_*` 名存在（它们是冻结码的别称，**不注册**）。
-- 不承诺 `AUTH-SPEC-001` §17 的 reasonCode 有机器可读 schema（见 §5 遗留）。
+- 不承诺 `AUTH-SPEC-001` §17 的 reasonCode 有机器可读 schema（见 §5 遗留；已由 **`DEC-API-008`** 关闭）。
 
 ---
 
@@ -159,7 +159,7 @@
 
 | 编号 | 内容 | 建议 |
 |---|---|---|
-| `AUTH-REASONCODE-001` | 授权判定 `reasonCode` 词表（`AUTH-SPEC-001` §17 的 16 个）尚无机器可读真源；`authorization-check-response.schema.json` 的 `reasonCode` 目前是 `type: string, minLength 1, maxLength 128` 的自由字符串 | 后续单独评估是否建 `contracts/security/auth-reason-codes.yaml` 或在 schema 中加 enum（非本轮范围） |
+| `AUTH-REASONCODE-001` | ✅ 已关闭（`DEC-API-008`：新建 `contracts/security/auth-reason-codes.yaml`（`SC-016`，17 词）+ `SC-004` 收紧 `enum` 与跨字段约束） | `RESOLVED` |
 
 ---
 

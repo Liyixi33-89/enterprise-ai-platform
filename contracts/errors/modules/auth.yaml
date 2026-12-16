@@ -127,6 +127,8 @@ mappedToFrozen:
 
 # AUTH-SPEC-001 §17 的 16 个分类是**授权判定 reasonCode / 审计 reason_code 词汇**，
 # 不是 HTTP 错误码，**不**在 error-catalog 登记（DEC-API-007 §2.2）。
+# 机器可读唯一真源：contracts/security/auth-reason-codes.yaml（SC-016，DEC-API-008）；
+# 本段仅列出 DENY 态词汇作对照（validate_contracts.py 校验一致性）。
 # 其中 DELEGATION_INVALID / DELEGATION_EXPIRED / APPROVAL_EXPIRED 与冻结 HTTP 码同名——
 # 命名空间不同（reasonCode 是字符串枚举字段值，不是 error.code）。
 reasonCodeVocabulary:

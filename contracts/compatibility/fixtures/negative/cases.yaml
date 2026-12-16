@@ -188,6 +188,33 @@ cases:
     valid: false
     expectError: "required"
 
+  # ---------------- 授权判定 reasonCode ----------------
+  - id: NF-017
+    description: "AuthorizationCheckResponse 使用未登记 reasonCode"
+    schema: "contracts/security/authorization-check-response.schema.json"
+    valid: false
+    expectError: "enum"
+    reason: "DEC-API-008：reasonCode 须来自 SC-016 词表（auth-reason-codes.yaml）"
+    instance:
+      decision: "DENY"
+      authorizationStatus: "DENIED"
+      evaluatedAt: "2026-12-16T08:30:00.000Z"
+      authEpoch: 12
+      reasonCode: "CUSTOM_UNREGISTERED_REASON"
+
+  - id: NF-018
+    description: "AuthorizationCheckResponse 出现 ALLOW + REVOKED 矛盾组合"
+    schema: "contracts/security/authorization-check-response.schema.json"
+    valid: false
+    expectError: "allOf"
+    reason: "CONTRACT-003 §15.4 / DEC-API-008：ALLOW 必配 AUTHORIZED 且 AUTHORIZATION_VALID"
+    instance:
+      decision: "ALLOW"
+      authorizationStatus: "REVOKED"
+      evaluatedAt: "2026-12-16T08:30:00.000Z"
+      authEpoch: 12
+      reasonCode: "AUTHORIZATION_VALID"
+
 # ============================================================================
 # 覆盖度对照（CONTRACT-001 §4.5 要求的负向场景）
 # ============================================================================

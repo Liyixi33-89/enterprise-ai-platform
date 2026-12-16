@@ -486,11 +486,11 @@ POST /internal/v1/authorization/check
   "decision_id": "decision-6001",
   "auth_epoch": 18,
   "permission_epoch": 7,
-  "reason_code": "AUTHORIZED"
+  "reason_code": "AUTHORIZATION_VALID"
 }
 ```
 
-> ⚠️ **最终字段由 `API契约` 定义。**
+> ⚠️ **最终字段由 `API契约` / `SC-004` 定义**（`reasonCode` 统一词表见 `SC-016` `auth-reason-codes.yaml`，`DEC-API-008`）。
 > ⚠️ **`/internal/v1/**` 前端不可访问**（`ARCH-004` §2.3）。
 
 ## 6.4 复核结果（6 种）

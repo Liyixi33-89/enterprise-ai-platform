@@ -1066,6 +1066,157 @@ def check_tool_policy_semantics() -> None:
     stats["tool_policy_semantics"] = 10
 
 
+def check_auth_reason_codes() -> None:
+    """DEC-API-008：授权判定 reasonCode 词表（SC-016）一致性与跨字段语义校验。
+
+    校验：
+    1. contracts/security/auth-reason-codes.yaml 存在且结构有效（>= 17 条：1 ALLOW + 16 DENY）
+    2. 与 authorization-check-response.schema.json (SC-004) 的 properties.reasonCode.enum 精确一致
+    3. DENY 态词表与 contracts/errors/modules/auth.yaml 的 reasonCodeVocabulary 精确一致
+    4. 与 error-catalog.yaml 隔离：sameNameHttpCode=true 项须存在冻结码，其余项不得进 catalog
+    5. SC-004 跨字段语义约束（ALLOW<->AUTHORIZED+AUTHORIZATION_VALID；DENY 不得配 AUTHORIZED/AUTHORIZATION_VALID）
+    """
+    if not HAS_YAML:
+        return
+    rc_path = SECURITY_DIR / "auth-reason-codes.yaml"
+    resp_path = SECURITY_DIR / "authorization-check-response.schema.json"
+    auth_mod_path = CONTRACTS / "errors" / "modules" / "auth.yaml"
+    catalog_path = CONTRACTS / "errors" / "error-catalog.yaml"
+
+    if not rc_path.exists():
+        fail("[L3/reason-codes] 缺少 contracts/security/auth-reason-codes.yaml（DEC-API-008）")
+        return
+
+    try:
+        rc_data = yaml.safe_load(rc_path.read_text(encoding="utf-8")) or {}
+    except yaml.YAMLError as e:
+        fail(f"[L3/reason-codes] auth-reason-codes.yaml 解析失败: {e}")
+        return
+
+    entries = rc_data.get("reasonCodes") or []
+    if not entries:
+        fail("[L3/reason-codes] reasonCodes 为空")
+        return
+
+    seen: set[str] = set()
+    allow_codes: list[str] = []
+    deny_codes: list[str] = []
+    same_name_codes: set[str] = set()
+    non_same_name_codes: set[str] = set()
+
+    for idx, item in enumerate(entries, 1):
+        if not isinstance(item, dict):
+            fail(f"[L3/reason-codes] 第 {idx} 条不是对象")
+            continue
+        code = item.get("code")
+        if not code or not ERROR_CODE_PATTERN.match(str(code)):
+            fail(f"[L3/reason-codes] 第 {idx} 条 code 格式非法: {code}")
+            continue
+        if code in seen:
+            fail(f"[L3/reason-codes] code 重复: {code}")
+            continue
+        seen.add(code)
+
+        decision = item.get("applicableDecision")
+        if decision == "ALLOW":
+            allow_codes.append(code)
+        elif decision == "DENY":
+            deny_codes.append(code)
+        else:
+            fail(f"[L3/reason-codes] {code}.applicableDecision 非法: {decision}")
+
+        statuses = item.get("allowedAuthorizationStatuses")
+        if not isinstance(statuses, list) or not statuses:
+            fail(f"[L3/reason-codes] {code} 缺少 allowedAuthorizationStatuses")
+        if not str(item.get("description", "")).strip():
+            fail(f"[L3/reason-codes] {code} description 不得为空")
+
+        if item.get("sameNameHttpCode"):
+            same_name_codes.add(code)
+        else:
+            non_same_name_codes.add(code)
+
+    if "AUTHORIZATION_VALID" not in allow_codes:
+        fail("[L3/reason-codes] 缺少 ALLOW 态标准码 AUTHORIZATION_VALID")
+    if len(deny_codes) < 16:
+        fail(f"[L3/reason-codes] DENY 态词汇数量不足 16: 实际={len(deny_codes)}")
+
+    stats["auth_reason_codes"] = len(seen)
+
+    # 2) 与 SC-004 enum 精确一致
+    if resp_path.exists():
+        try:
+            resp_schema = json.loads(resp_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            fail(f"[L3/reason-codes] authorization-check-response.schema.json 解析失败: {e}")
+            resp_schema = None
+        if resp_schema is not None:
+            rc_prop = (resp_schema.get("properties") or {}).get("reasonCode") or {}
+            schema_enum = rc_prop.get("enum")
+            if not isinstance(schema_enum, list) or not schema_enum:
+                fail("[L3/reason-codes] SC-004 properties.reasonCode 缺少 enum 约束（DEC-API-008）")
+            else:
+                if set(schema_enum) != seen or len(schema_enum) != len(seen):
+                    missing_in_schema = sorted(seen - set(schema_enum))
+                    extra_in_schema = sorted(set(schema_enum) - seen)
+                    fail(
+                        "[L3/reason-codes] SC-004 reasonCode.enum 与 auth-reason-codes.yaml 不一致: "
+                        f"缺={missing_in_schema}, 多={extra_in_schema}"
+                    )
+
+            # 5) SC-004 跨字段语义断言（JSON Schema 无法表达的部分）
+            if HAS_JSONSCHEMA:
+                cls = jsonschema.validators.validator_for(resp_schema)
+                base_allow = {
+                    "decision": "ALLOW",
+                    "authorizationStatus": "AUTHORIZED",
+                    "evaluatedAt": "2026-12-16T08:30:00.000Z",
+                    "authEpoch": 12,
+                    "reasonCode": "AUTHORIZATION_VALID",
+                }
+                if not _validates(cls, resp_schema, base_allow):
+                    fail("[L3/reason-codes] SC-004 合法 ALLOW 样例未通过 Schema")
+                bad_unreg = dict(base_allow, decision="DENY", authorizationStatus="DENIED",
+                                 reasonCode="UNREGISTERED_REASON_CODE")
+                if _validates(cls, resp_schema, bad_unreg):
+                    fail("[L3/reason-codes] SC-004 未拒绝未登记 reasonCode")
+                bad_combo = dict(base_allow, authorizationStatus="REVOKED")
+                if _validates(cls, resp_schema, bad_combo):
+                    fail("[L3/reason-codes] SC-004 未拒绝 ALLOW + REVOKED 矛盾组合")
+                bad_deny_valid = dict(base_allow, decision="DENY", authorizationStatus="DENIED")
+                if _validates(cls, resp_schema, bad_deny_valid):
+                    fail("[L3/reason-codes] SC-004 未拒绝 DENY + AUTHORIZATION_VALID 矛盾组合")
+
+    # 3) 与 modules/auth.yaml reasonCodeVocabulary 精确一致
+    if auth_mod_path.exists():
+        try:
+            auth_mod = yaml.safe_load(auth_mod_path.read_text(encoding="utf-8")) or {}
+            vocab = auth_mod.get("reasonCodeVocabulary") or []
+            if set(vocab) != set(deny_codes) or len(vocab) != len(deny_codes):
+                fail(
+                    "[L3/reason-codes] modules/auth.yaml reasonCodeVocabulary 与 "
+                    "auth-reason-codes.yaml DENY 集合不一致: "
+                    f"缺={sorted(set(deny_codes) - set(vocab))}, "
+                    f"多={sorted(set(vocab) - set(deny_codes))}"
+                )
+        except yaml.YAMLError:
+            pass
+
+    # 4) 与 error-catalog.yaml 隔离一致性
+    if catalog_path.exists():
+        try:
+            cat = yaml.safe_load(catalog_path.read_text(encoding="utf-8")) or {}
+            errs = set((cat.get("errors") or {}).keys())
+            missing_same = sorted(same_name_codes - errs)
+            if missing_same:
+                fail(f"[L3/reason-codes] sameNameHttpCode=true 项在 error-catalog 中缺失: {missing_same}")
+            leaked = sorted(non_same_name_codes & errs)
+            if leaked:
+                fail(f"[L3/reason-codes] 非同名 reasonCode 词汇泄漏进 error-catalog: {leaked}")
+        except yaml.YAMLError:
+            pass
+
+
 def check_error_module_views() -> None:
     """L3: 模块错误码视图（contracts/errors/modules/*.yaml）必须与 catalog 一致。
 
@@ -1860,6 +2011,7 @@ def main() -> int:
     check_openapi_common()
     check_error_dual_form()
     check_security_schemas()
+    check_auth_reason_codes()
     check_state_enum_consistency()
     check_compatibility_policies()
     check_fixtures()
@@ -1878,6 +2030,7 @@ def main() -> int:
     print(f"  Schema ($id)     : {stats.get('schema_ids', 0)}")
     print(f"  公共契约定义     : {stats.get('openapi_common_defs', 0)}")
     print(f"  安全契约         : {stats.get('security_schemas', 0)}")
+    print(f"  授权原因码       : {stats.get('auth_reason_codes', 0)}")
     print(f"  安全语义断言     : {stats.get('security_semantics', 0)}")
     print(f"  Manifest 语义断言: {stats.get('manifest_semantics', 0)}")
     print(f"  Tool策略语义断言 : {stats.get('tool_policy_semantics', 0)}")

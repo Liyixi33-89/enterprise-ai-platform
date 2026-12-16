@@ -30,12 +30,60 @@
     },
     "reasonCode": {
       "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$",
       "minLength": 1,
       "maxLength": 128,
-      "description": "判定原因码，用于审计与排障。未知原因码不得改变 decision 的处理方式。",
+      "enum": [
+        "AUTHORIZATION_VALID",
+        "AUTHENTICATION_REQUIRED",
+        "TENANT_MISMATCH",
+        "ACTION_NOT_REGISTERED",
+        "ACTION_DISABLED",
+        "PERMISSION_DENIED",
+        "RESOURCE_SCOPE_DENIED",
+        "RESOURCE_ACCESS_REVOKED",
+        "POLICY_DENIED",
+        "APPROVAL_REQUIRED",
+        "APPROVAL_INVALID",
+        "APPROVAL_EXPIRED",
+        "APPROVAL_REPLAYED",
+        "DELEGATION_INVALID",
+        "DELEGATION_EXPIRED",
+        "DELEGATION_SCOPE_MISMATCH",
+        "AUTHORIZATION_UNAVAILABLE"
+      ],
+      "description": "判定原因码，用于审计与排障。词表唯一真源：contracts/security/auth-reason-codes.yaml（SC-016，DEC-API-008）。\n运行时防御原则：未知原因码不得改变 decision 与 authorizationStatus 的处理方式。",
       "examples": ["AUTHORIZATION_VALID", "RESOURCE_ACCESS_REVOKED"]
     }
   },
+  "allOf": [
+    {
+      "description": "⚠️ decision=ALLOW 必须配 authorizationStatus=AUTHORIZED 且 reasonCode=AUTHORIZATION_VALID。",
+      "if": {
+        "properties": { "decision": { "const": "ALLOW" } },
+        "required": ["decision"]
+      },
+      "then": {
+        "properties": {
+          "authorizationStatus": { "const": "AUTHORIZED" },
+          "reasonCode": { "const": "AUTHORIZATION_VALID" }
+        }
+      }
+    },
+    {
+      "description": "⚠️ decision=DENY 不得配 authorizationStatus=AUTHORIZED 或 reasonCode=AUTHORIZATION_VALID。",
+      "if": {
+        "properties": { "decision": { "const": "DENY" } },
+        "required": ["decision"]
+      },
+      "then": {
+        "properties": {
+          "authorizationStatus": { "not": { "const": "AUTHORIZED" } },
+          "reasonCode": { "not": { "const": "AUTHORIZATION_VALID" } }
+        }
+      }
+    }
+  ],
   "examples": [
     {
       "decision": "ALLOW",

@@ -1,0 +1,169 @@
+# 授权判定 reasonCode 词表 —— 机器可读唯一真源（SC-016）
+#
+# 语义来源：docs/01-产品需求/AUTH-SPEC-001-统一权限动作与授权模型规范.md §17
+# 治理裁定：docs/00-项目治理/DEC-API-007 / DEC-API-008
+# 消费 Schema：contracts/security/authorization-check-response.schema.json (SC-004)
+#
+# ⚠️ 本文件定义的是「授权判定 reasonCode / 审计 reason_code」词汇表，
+#    **不是** HTTP error.code（后者真源为 contracts/errors/error-catalog.yaml）。
+#    其中 DELEGATION_INVALID / DELEGATION_EXPIRED / APPROVAL_EXPIRED 3 项与冻结 HTTP 码同名，
+#    但属于不同命名空间（DEC-API-007 §2.2）。
+#
+# ⚠️ 新增或修改条目时，须同步更新：
+#    1) authorization-check-response.schema.json 的 properties.reasonCode.enum
+#    2) contracts/errors/modules/auth.yaml 的 reasonCodeVocabulary（DENY 项）
+#    validate_contracts.py 会校验三方精确一致。
+
+version: "1.0"
+lastModified: "2026-12-16"
+schemaId: "SC-016"
+source: "AUTH-SPEC-001 §17 + CONTRACT-003 §9.4/§15.4 + DEC-API-008"
+extensibility: "ENUM_CONTRACT_WITH_LENIENT_RUNTIME"
+
+reasonCodes:
+  # ===== ALLOW 态（1 个）=====
+  - code: AUTHORIZATION_VALID
+    applicableDecision: ALLOW
+    allowedAuthorizationStatuses: ["AUTHORIZED"]
+    sameNameHttpCode: false
+    httpErrorMapping: null
+    description: "动态授权检查全部通过（Delegation、资源 ACL 与 Policy 均允许本次动作）。"
+    source: "CONTRACT-003 §9.4 / SC-004"
+
+  # ===== DENY 态（16 个，来源 AUTH-SPEC-001 §17）=====
+  - code: AUTHENTICATION_REQUIRED
+    applicableDecision: DENY
+    allowedAuthorizationStatuses: ["DENIED"]
+    sameNameHttpCode: false
+    httpErrorMapping: "UNAUTHORIZED"
+    description: "缺少有效用户身份或身份凭据不可信。"
+    source: "AUTH-SPEC-001 §17"
+
+  - code: TENANT_MISMATCH
+    applicableDecision: DENY
+    allowedAuthorizationStatuses: ["DENIED"]
+    sameNameHttpCode: false
+    httpErrorMapping: "TENANT_CONTEXT_MISMATCH / SEC_TENANT_BINDING_MISMATCH"
+    description: "请求、委托或目标资源的租户上下文与主体当前租户不匹配。"
+    source: "AUTH-SPEC-001 §17"
+
+  - code: ACTION_NOT_REGISTERED
+    applicableDecision: DENY
+    allowedAuthorizationStatuses: ["DENIED"]
+    sameNameHttpCode: false
+    httpErrorMapping: "ACCESS_DENIED"
+    description: "请求的 Action 未在平台 Action Registry 注册（默认拒绝）。"
+    source: "AUTH-SPEC-001 §17"
+
+  - code: ACTION_DISABLED
+    applicableDecision: DENY
+    allowedAuthorizationStatuses: ["DENIED"]
+    sameNameHttpCode: false
+    httpErrorMapping: "ACCESS_DENIED"
+    description: "请求的 Action 已被停用，不可授予或执行。"
+    source: "AUTH-SPEC-001 §17"
+
+  - code: PERMISSION_DENIED
+    applicableDecision: DENY
+    allowedAuthorizationStatuses: ["DENIED", "STALE"]
+    sameNameHttpCode: false
+    httpErrorMapping: "ACCESS_DENIED"
+    description: "主体缺少执行该 Action 所需的 Permission（含 Epoch 变更后权限失效）。"
+    source: "AUTH-SPEC-001 §17"
+
+  - code: RESOURCE_SCOPE_DENIED
+    applicableDecision: DENY
+    allowedAuthorizationStatuses: ["DENIED"]
+    sameNameHttpCode: false
+    httpErrorMapping: "ACCESS_DENIED / DELEGATION_SCOPE_EXCEEDED"
+    description: "目标资源不在主体或委托允许的资源范围内。"
+    source: "AUTH-SPEC-001 §17"
+
+  - code: RESOURCE_ACCESS_REVOKED
+    applicableDecision: DENY
+    allowedAuthorizationStatuses: ["REVOKED"]
+    sameNameHttpCode: false
+    httpErrorMapping: "ACCESS_REVOKED"
+    description: "资源访问授权或执行期委托已被撤销，调用方须立即停止后续操作。"
+    source: "AUTH-SPEC-001 §17 / CONTRACT-003 §9.4"
+
+  - code: POLICY_DENIED
+    applicableDecision: DENY
+    allowedAuthorizationStatuses: ["DENIED"]
+    sameNameHttpCode: false
+    httpErrorMapping: "ACCESS_DENIED"
+    description: "安全或业务 Policy 拒绝本次操作（Explicit DENY 优先）。"
+    source: "AUTH-SPEC-001 §17"
+
+  - code: APPROVAL_REQUIRED
+    applicableDecision: DENY
+    allowedAuthorizationStatuses: ["DENIED"]
+    sameNameHttpCode: false
+    httpErrorMapping: "SEC_APPROVAL_REQUIRED"
+    description: "高风险动作缺少必需的人工审批票据。"
+    source: "AUTH-SPEC-001 §17"
+
+  - code: APPROVAL_INVALID
+    applicableDecision: DENY
+    allowedAuthorizationStatuses: ["DENIED"]
+    sameNameHttpCode: false
+    httpErrorMapping: "SEC_APPROVAL_INVALID / APPROVAL_BINDING_MISMATCH"
+    description: "审批票据签名、绑定字段（tenant/run/action/argsHash/manifestHash）无效。"
+    source: "AUTH-SPEC-001 §17"
+
+  - code: APPROVAL_EXPIRED
+    applicableDecision: DENY
+    allowedAuthorizationStatuses: ["EXPIRED", "DENIED"]
+    sameNameHttpCode: true
+    httpErrorMapping: "APPROVAL_EXPIRED"
+    description: "审批票据已超过有效期，不可消费。⚠️ 与冻结 HTTP 码 APPROVAL_EXPIRED 同名不同命名空间。"
+    source: "AUTH-SPEC-001 §17"
+
+  - code: APPROVAL_REPLAYED
+    applicableDecision: DENY
+    allowedAuthorizationStatuses: ["DENIED"]
+    sameNameHttpCode: false
+    httpErrorMapping: "APPROVAL_ALREADY_CONSUMED"
+    description: "一次性审批票据已被消费，检测到重放尝试。"
+    source: "AUTH-SPEC-001 §17"
+
+  - code: DELEGATION_INVALID
+    applicableDecision: DENY
+    allowedAuthorizationStatuses: ["DENIED", "STALE"]
+    sameNameHttpCode: true
+    httpErrorMapping: "DELEGATION_INVALID / SEC_DELEGATION_REVOKED"
+    description: "Delegation 凭证格式、签名、issuer、audience、绑定或状态校验无效。⚠️ 与冻结 HTTP 码 DELEGATION_INVALID 同名不同命名空间。"
+    source: "AUTH-SPEC-001 §17"
+
+  - code: DELEGATION_EXPIRED
+    applicableDecision: DENY
+    allowedAuthorizationStatuses: ["EXPIRED"]
+    sameNameHttpCode: true
+    httpErrorMapping: "DELEGATION_EXPIRED"
+    description: "Delegation 凭证已过 exp 有效期。⚠️ 与冻结 HTTP 码 DELEGATION_EXPIRED 同名不同命名空间。"
+    source: "AUTH-SPEC-001 §17"
+
+  - code: DELEGATION_SCOPE_MISMATCH
+    applicableDecision: DENY
+    allowedAuthorizationStatuses: ["DENIED"]
+    sameNameHttpCode: false
+    httpErrorMapping: "DELEGATION_SCOPE_EXCEEDED"
+    description: "请求动作或资源不在 Delegation 允许的 allowedActions / resourceScopes 范围内。"
+    source: "AUTH-SPEC-001 §17"
+
+  - code: AUTHORIZATION_UNAVAILABLE
+    applicableDecision: DENY
+    allowedAuthorizationStatuses: ["DENIED", "STALE"]
+    sameNameHttpCode: false
+    httpErrorMapping: "SEC_AUTHORIZATION_UNAVAILABLE"
+    description: "授权服务或底层授权状态不可判定，按 fail-closed 原则默认拒绝。"
+    source: "AUTH-SPEC-001 §17"
+
+summary:
+  allowCount: 1
+  denyCount: 16
+  total: 17
+  sameNameHttpCodes:
+    - APPROVAL_EXPIRED
+    - DELEGATION_INVALID
+    - DELEGATION_EXPIRED

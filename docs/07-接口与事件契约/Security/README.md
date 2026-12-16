@@ -17,6 +17,7 @@
 | SC-007 | `validation-receipt.schema.json` | Python Engine | 短期 | ✅ | 过期 / contentHash 不符 | ✅ `VALIDATED` |
 | SC-008 | `manifest.schema.json` | Java | **不可变** | ✅（只读） | 版本被替换（旧版可审计） | ✅ `VALIDATED` |
 | SC-009 | `tool-policy.schema.json` | Java | 版本化（不可原地改） | ✅（只读） | PolicyVersion 被新版本替换 | ✅ `VALIDATED` |
+| SC-016 | `auth-reason-codes.yaml` | 契约词表 | 受控枚举词表（1 ALLOW + 16 DENY） | ✅ | `DEC-API-008` 与 `SC-004` 同步 | ✅ `VALIDATED` |
 
 ### 三者之间的关系
 
@@ -237,4 +238,5 @@ python scripts/contracts/validate_contracts.py
 - `additionalProperties: false`（安全结构不得接受未声明字段）
 - 每个 `example` 通过自身 Schema
 - 6 项 Delegation 语义断言 + 8 项 Manifest 断言 + 10 项 ToolPolicy 断言
+- 17 个授权 `reasonCode` 词表一致性（`SC-016` ↔ `SC-004` `enum` ↔ `auth.yaml`）与 `SC-004` 跨字段断言（`DEC-API-008`）
 - 命名一致性（已废弃的复数形式残留扫描，见 `DEC-API-002` §2.1）

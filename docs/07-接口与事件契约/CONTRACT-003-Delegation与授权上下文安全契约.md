@@ -1660,24 +1660,44 @@ Python 必须根据已验证的 Delegation 和 Java 的动态授权结果构造�
     },
     "reasonCode": {
       "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$",
       "minLength": 1,
-      "maxLength": 128
+      "maxLength": 128,
+      "enum": [
+        "AUTHORIZATION_VALID",
+        "AUTHENTICATION_REQUIRED",
+        "TENANT_MISMATCH",
+        "ACTION_NOT_REGISTERED",
+        "ACTION_DISABLED",
+        "PERMISSION_DENIED",
+        "RESOURCE_SCOPE_DENIED",
+        "RESOURCE_ACCESS_REVOKED",
+        "POLICY_DENIED",
+        "APPROVAL_REQUIRED",
+        "APPROVAL_INVALID",
+        "APPROVAL_EXPIRED",
+        "APPROVAL_REPLAYED",
+        "DELEGATION_INVALID",
+        "DELEGATION_EXPIRED",
+        "DELEGATION_SCOPE_MISMATCH",
+        "AUTHORIZATION_UNAVAILABLE"
+      ]
     }
   }
 }
 ```
 
+> **词表真源（`DEC-API-008`）**：`reasonCode` 17 个枚举值（1 ALLOW + 16 DENY）的唯一机器可读真源为
+> `contracts/security/auth-reason-codes.yaml`（`SC-016`）；与 `SC-004` Schema 同步校验。
+
 跨字段语义约束：
 
-| decision | authorizationStatus | 语义 |
-|---|---|---|
-| ALLOW | AUTHORIZED | 允许指定动作 |
-| DENY | DENIED | 当前权限不足 |
-| DENY | REVOKED | 授权已撤销 |
-| DENY | EXPIRED | 委托已过期 |
-| DENY | STALE | 授权版本需要重新评估 |
+| decision | authorizationStatus | reasonCode | 语义 |
+|---|---|---|---|
+| ALLOW | AUTHORIZED | `AUTHORIZATION_VALID` | 允许指定动作 |
+| DENY | DENIED / REVOKED / EXPIRED / STALE | 非 `AUTHORIZATION_VALID` | 拒绝 / 撤销 / 过期 / 需重评估 |
 
-不能出现 `ALLOW + REVOKED` 这种矛盾结果。
+不能出现 `ALLOW + REVOKED` 或 `DENY + AUTHORIZATION_VALID` 这种矛盾结果（`SC-004` `allOf` 已强制约束）。
 
 ## 15.5 service-identity.schema.json
 

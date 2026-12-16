@@ -970,13 +970,14 @@ contracts/
 | SC-014 | `contracts/adapters/adapter-execute-request.schema.json` | `VALIDATED` | 1 |
 | SC-015 | `contracts/adapters/mcp-capability-snapshot.schema.json` | `VALIDATED` | 1 |
 | CP-001~005 | `contracts/compatibility/*.yaml` | `VALIDATED` | 5 |
-| CP-006/007 | `contracts/compatibility/fixtures/{positive,negative}/` | `VALIDATED` | 26 用例 |
+| CP-006/007 | `contracts/compatibility/fixtures/{positive,negative}/` | `VALIDATED` | 30 用例（12 正 + 18 负） |
 | ST-001 | `contracts/state/state-projection.yaml` | `VALIDATED` | 1 |
 | OA-001 | `contracts/openapi/java-platform/public-v1.yaml` | `VALIDATED` | 1 |
 | OA-002 | `contracts/openapi/java-platform/internal-v1.yaml` | `VALIDATED` | 1 |
 | OA-003 | `contracts/openapi/python-ai-engine/internal-v1.yaml` | `VALIDATED` | 1 |
 | SC-005 | `contracts/security/secret-lease.schema.json` | `VALIDATED` | 1 |
 | SC-005b | `contracts/security/secret-lease-request.schema.json` | `VALIDATED` | 1 |
+| SC-016 | `contracts/security/auth-reason-codes.yaml` | `VALIDATED` | 17 原因码（`DEC-API-008`） |
 | EV-002 | `contracts/events/envelope/metadata.schema.json` | `VALIDATED` | 1 |
 | EV-003 | `contracts/events/commands/execute-run.schema.json` | `VALIDATED` | 1 |
 | EV-004 | `contracts/events/commands/cancel-run.schema.json` | `VALIDATED` | 1 |
@@ -995,8 +996,8 @@ contracts/
 | EV-017 | `contracts/events/sse/event-types.yaml` | `VALIDATED` | 1 |
 | ER-003~014 | `contracts/errors/modules/*.yaml` | `VALIDATED` | 12 模块视图（`DEC-API-005` +TENANT；`DEC-API-006` +SEC；清单补齐 config/eval） |
 
-**合计 90 个可复用定义**（公共 Schema 26 + 错误双形态 2 + 事件信封 1 + 错误码 45 条目 +
-安全契约 9 + 状态契约 3 + Adapter 契约 3 + 投影映射 1）。
+**合计 91 个可复用定义**（公共 Schema 26 + 错误双形态 2 + 事件信封 1 + 错误码 45 条目 +
+安全契约 10（含 `SC-016` 原因码词表） + 状态契约 3 + Adapter 契约 3 + 投影映射 1）。
 
 ### 关于 `error.yaml` 与 `error-response.schema.json`
 

@@ -129,6 +129,28 @@ cases:
         timeoutSeconds: 15
       approvalRequired: false
 
+  - id: PF-SEC-005
+    description: "合法 AuthorizationCheckResponse（ALLOW + AUTHORIZATION_VALID）"
+    schema: "contracts/security/authorization-check-response.schema.json"
+    valid: true
+    instance:
+      decision: "ALLOW"
+      authorizationStatus: "AUTHORIZED"
+      evaluatedAt: "2026-12-16T08:30:00.000Z"
+      authEpoch: 12
+      reasonCode: "AUTHORIZATION_VALID"
+
+  - id: PF-SEC-006
+    description: "合法 AuthorizationCheckResponse（DENY + RESOURCE_ACCESS_REVOKED）"
+    schema: "contracts/security/authorization-check-response.schema.json"
+    valid: true
+    instance:
+      decision: "DENY"
+      authorizationStatus: "REVOKED"
+      evaluatedAt: "2026-12-16T08:31:00.000Z"
+      authEpoch: 13
+      reasonCode: "RESOURCE_ACCESS_REVOKED"
+
   # ---------------- 状态契约 ----------------
   - id: PF-ST-001
     description: "合法 ExecutionState（RUNNING 中间态）"
