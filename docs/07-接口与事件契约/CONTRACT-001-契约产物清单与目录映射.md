@@ -931,7 +931,7 @@ contracts/
 | SSE 事件类型 | **8 基础 + 3 Workflow** | `message_start`/`text_delta`/`tool_call`/`tool_result`/`citation`/`usage`/`message_end`/`error`；Workflow 专属 `node_start`/`node_end`/`run_status` |
 | MQ 命令 | **7** | ExecuteRun/CancelRun/ResumeRun/ProcessDocument/DeleteDocument/ActivateGeneration/Evaluate |
 | MQ 事实事件 | **5** | RunStatusChanged/UsageMeasured/DocumentReady/DocumentDeleted/EvaluationFinished |
-| 错误码 | **22** | 见 `contracts/errors/error-catalog.yaml` |
+| 错误码 | **28** | 见 `contracts/errors/error-catalog.yaml`（原 22 已冻结 + AGENT_WORKFLOW_NODE_UNSUPPORTED + 5 个 `DEC-API-005`） |
 | 安全结构 | **6** | Delegation/Manifest/ValidationReceipt/SecretLease(请求+响应)/ApprovalTicket |
 | 公共 Schema | **4 类** | 响应/错误/分页/TraceContext |
 
@@ -948,7 +948,7 @@ contracts/
 | OA-010 | `contracts/openapi/common/parameters/if-match.yaml` | `VALIDATED` | 2 |
 | OA-011 | `contracts/openapi/common/parameters/last-event-id.yaml` | `VALIDATED` | 1 |
 | ER-001 | `contracts/errors/error-response.schema.json` | `VALIDATED` | 1 |
-| ER-002 | `contracts/errors/error-catalog.yaml` | `VALIDATED` | 23 错误码 |
+| ER-002 | `contracts/errors/error-catalog.yaml` | `VALIDATED` | 28 错误码（+5：4 TENANT + COMMON_SCHEMA_INVALID，`DEC-API-005`） |
 | EV-001 | `contracts/events/envelope/event-envelope.schema.json` | `VALIDATED` | 1 |
 | SC-001 | `contracts/security/delegation.schema.json` | `VALIDATED` | 1 |
 | SC-002 | `contracts/security/authorization-context.schema.json` | `VALIDATED` | 1 |
@@ -989,9 +989,9 @@ contracts/
 | EV-015 | `contracts/events/sse/event-envelope.schema.json` | `VALIDATED` | 1 |
 | EV-016 | `contracts/events/sse/run-events.schema.json` | `VALIDATED` | 1 |
 | EV-017 | `contracts/events/sse/event-types.yaml` | `VALIDATED` | 1 |
-| ER-003~010 | `contracts/errors/modules/*.yaml` | `VALIDATED` | 9 模块视图 |
+| ER-003~011 | `contracts/errors/modules/*.yaml` | `VALIDATED` | 11 模块视图（+TENANT，`DEC-API-005`） |
 
-**合计 68 个可复用定义**（公共 Schema 26 + 错误双形态 2 + 事件信封 1 + 错误码 23 条目 +
+**合计 73 个可复用定义**（公共 Schema 26 + 错误双形态 2 + 事件信封 1 + 错误码 28 条目 +
 安全契约 9 + 状态契约 3 + Adapter 契约 3 + 投影映射 1）。
 
 ### 关于 `error.yaml` 与 `error-response.schema.json`

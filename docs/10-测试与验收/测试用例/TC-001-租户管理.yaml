@@ -66,13 +66,14 @@ gaps:
     impact: "已收敛：sys_tenant 新增 contact_name/contact_email/tenant_type/default_timezone 四列及 CHECK（见 DEC-DB-004）"
 
   - id: GAP-TC001-004
+    resolution: RESOLVED
+    resolvedBy: "DEC-API-005（2026-12-16）"
     title: "租户管理错误码未在 error-catalog 注册"
     detail: >
-      contracts/errors/error-catalog.yaml 共 23 个跨进程 HTTP 错误码，
-      不存在 TENANT_* 前缀码，也没有通用的 VALIDATION_ERROR / CONFLICT / NOT_FOUND。
-      API契约 §1 只冻结了 HTTP 状态语义（409 状态冲突、422 校验失败、403 无动作权限等）。
+      contracts/errors/error-catalog.yaml 原 23 个码，无 TENANT_* 前缀码，
+      也没有 422 通用校验码（CONTRACT-015 §9.1 的 COMMON_SCHEMA_INVALID 未注册）。
     affects: [TC-001-002, TC-001-003, TC-001-008, TC-001-011, TC-001-019, TC-001-021]
-    impact: "用例只断言 HTTP 状态 + 统一错误结构 {error,traceId}，不硬编码未注册的错误码"
+    impact: "已收敛：新增 TENANT 模块 + 4 码（TENANT_ALREADY_EXISTS/ NOT_FOUND/ STATE_CONFLICT/ CONTEXT_MISMATCH）；补注册 COMMON_SCHEMA_INVALID（422）（DEC-API-005）"
 
   - id: GAP-TC001-005
     resolution: RESOLVED
@@ -209,7 +210,7 @@ cases:
     types: [api, negative]
     requirements: [PRD01-004]
     designRefs: ["PRD-01 §5.1 规则1", "PRD-01 §13 异常表", "DB-001 §6.1 约束"]
-    gaps: [GAP-TC001-004]
+    gaps: []
     preconditions:
       - "sys_tenant 已存在 code=acme-a（tenantA）"
     fixtures: [platformAdmin, tenantA]
@@ -220,14 +221,14 @@ cases:
       - "以 platformAdmin 调用 POST /api/v1/tenants，code 取已存在的 acme-a"
       - "按 code 统计 sys_tenant 行数"
     expected:
-      - "请求被拒绝（HTTP 409 或 422，非 2xx）"
+      - "请求被拒绝（HTTP 409，错误码 TENANT_ALREADY_EXISTS）"
       - "错误响应为 {error:{code,message,...}, traceId}，消息可读不泄漏内部实现"
       - "sys_tenant 中 code=acme-a 仍为 1 行"
       - "数据库唯一约束 uk_sys_tenant_code 未被绕过（DB 层也拒绝直接插入重复 code）"
     verification:
       - layer: api
         target: "POST /api/v1/tenants（重复 code）"
-        assert: "返回 4xx；不出现 2xx"
+        assert: "返回 409 且 error.code=TENANT_ALREADY_EXISTS；不出现 2xx"
       - layer: db
         target: "sys_tenant"
         assert: "直接 INSERT 重复 code 触发 uk_sys_tenant_code 唯一约束错误"
@@ -245,7 +246,7 @@ cases:
     types: [api, negative]
     requirements: [PRD01-004]
     designRefs: ["PRD-01 §5.1 字段表", "API契约 §1（422 Schema 校验）"]
-    gaps: [GAP-TC001-004]
+    gaps: []
     preconditions:
       - "平台管理员已认证"
     fixtures: [platformAdmin]
@@ -261,12 +262,12 @@ cases:
       - "分别提交缺 code / 缺 name / 缺 contactEmail 的创建请求"
       - "记录每次响应 HTTP 状态与错误结构"
     expected:
-      - "三次请求均返回 422（Schema/参数校验失败），不产生 sys_tenant 行"
+      - "三次请求均返回 422（错误码 COMMON_SCHEMA_INVALID），不产生 sys_tenant 行"
       - "响应错误结构包含可定位字段（details.errors[].path 为 JSON Pointer）"
     verification:
       - layer: api
         target: "POST /api/v1/tenants"
-        assert: "均 422；details.errors 指向缺失字段；sys_tenant 行数不增加"
+        assert: "均 422 且 error.code=COMMON_SCHEMA_INVALID；details.errors 指向缺失字段；sys_tenant 行数不增加"
     passCriteria: "三种缺失均被拒且不落库"
     automation:
       level: api-integration
@@ -448,13 +449,13 @@ cases:
       - "以 tenantSuspended 的成员身份请求创建 Run"
       - "检查是否产生任何 Run/Task 记录"
     expected:
-      - "请求被拒绝（403 或 409 状态冲突类，非 2xx）"
+      - "请求被拒绝（HTTP 409，错误码 TENANT_STATE_CONFLICT；403 仅用于无动作权限）"
       - "不产生新的 platform_run / platform_task 记录"
       - "不触发 Python 执行"
     verification:
       - layer: api
         target: "POST /api/v1/ai/runs"
-        assert: "4xx；响应为统一错误结构"
+        assert: "409 且 error.code=TENANT_STATE_CONFLICT；响应为统一错误结构"
       - layer: db
         target: "platform_run / platform_task"
         assert: "无新增行"
@@ -840,7 +841,7 @@ cases:
     types: [security, api, negative]
     requirements: [PRD01-021]
     designRefs: ["PRD-01 §10.2 验收标准"]
-    gaps: [GAP-TC001-004]
+    gaps: []
     preconditions:
       - "存在两个用户的 token（tenantAUser / tenantBUser）"
     fixtures: [tenantAUser, tenantBUser, tenantA, tenantB]
@@ -851,12 +852,12 @@ cases:
     steps:
       - "用不匹配的 token 与上下文发起请求"
     expected:
-      - "请求被拒绝（401 UNAUTHORIZED 或 403 ACCESS_DENIED 类）"
+      - "请求被拒绝（HTTP 403，错误码 TENANT_CONTEXT_MISMATCH；未认证凭证仍 401 UNAUTHORIZED）"
       - "不产生跨租户操作"
     verification:
       - layer: api
         target: "受保护 API"
-        assert: "4xx；无跨租户副作用"
+        assert: "403 且 error.code=TENANT_CONTEXT_MISMATCH；无跨租户副作用"
     passCriteria: "身份与租户上下文绑定校验生效"
     automation:
       level: api-integration

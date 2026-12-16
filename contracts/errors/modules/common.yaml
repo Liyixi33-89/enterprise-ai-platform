@@ -10,6 +10,16 @@ module: COMMON
 description: "公共基础错误码：跨模块通用、与具体业务域无关的基础设施错误"
 
 codes:
+  - code: COMMON_SCHEMA_INVALID
+    role: "请求结构或字段校验失败（422）"
+    clientAction: "修正请求后重试"
+    notes: |
+      details.errors[] 含 path（JSON Pointer）/ code / message。
+      422 表示「请求有问题」；与 503（暂时无法判断）责任方不同。
+    whenNotToUse: |
+      ⚠️ 不得用于「服务暂时不可用」——那是 503。
+      ⚠️ 不得用于「无权限」——那是 403。
+
   - code: UPSTREAM_UNAVAILABLE
     role: "依赖服务不可用"
     keyPoints: |

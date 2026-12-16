@@ -211,6 +211,32 @@ def check_error_catalog() -> None:
             )
 
     check_error_prefix_policy(errors_def, modules)
+    check_tenant_error_codes(errors_def, modules)
+
+
+# DEC-API-005 裁定的租户管理错误码（含 422 通用校验码）——固化断言，删/改即 FAIL
+TENANT_ERROR_EXPECT = {
+    "TENANT_ALREADY_EXISTS": ("TENANT", 409),
+    "TENANT_NOT_FOUND": ("TENANT", 404),
+    "TENANT_STATE_CONFLICT": ("TENANT", 409),
+    "TENANT_CONTEXT_MISMATCH": ("TENANT", 403),
+    "COMMON_SCHEMA_INVALID": ("COMMON", 422),
+}
+
+
+def check_tenant_error_codes(errors_def: dict, modules: dict) -> None:
+    """DEC-API-005：租户管理错误码已注册且属性正确（GAP-TC001-004 回归门禁）。"""
+    if "TENANT" not in modules:
+        fail("[L3/errors] DEC-API-005：catalog.modules 缺 TENANT 模块")
+    for code, (mod, status) in TENANT_ERROR_EXPECT.items():
+        spec = errors_def.get(code)
+        if not spec:
+            fail(f"[L3/errors] DEC-API-005：租户相关错误码缺失: {code}")
+            continue
+        if spec.get("module") != mod:
+            fail(f"[L3/errors] {code}.module 应为 {mod}，实际={spec.get('module')}")
+        if spec.get("httpStatus") != status:
+            fail(f"[L3/errors] {code}.httpStatus 应为 {status}，实际={spec.get('httpStatus')}")
 
 
 # DEC-API-001 §2.1：存量 22 个码冻结，不得改名。此处固化名单，
@@ -237,6 +263,7 @@ def check_error_prefix_policy(errors_def: dict, modules: dict) -> None:
         "COMMON": "COMMON_", "AUTH": "AUTH_", "MODEL": "MODEL_", "KB": "KB_",
         "AGENT": "AGENT_", "RUN": "RUN_", "APPROVAL": "APPROVAL_",
         "FILE": "FILE_", "CONFIG": "CONFIG_", "EVAL": "EVAL_",
+        "TENANT": "TENANT_",
     }
 
     missing_frozen = FROZEN_CODES - set(errors_def)
@@ -244,6 +271,14 @@ def check_error_prefix_policy(errors_def: dict, modules: dict) -> None:
         fail(
             "[L3/errors] DEC-API-001 §2.1 规定存量码冻结，但以下码已消失: "
             f"{sorted(missing_frozen)}"
+        )
+
+    # 守卫：catalog.modules 中每个模块都应有前缀登记，否则前缀校验会静默跳过
+    orphan_modules = sorted(set(modules) - set(prefix_of))
+    if orphan_modules:
+        fail(
+            "[L3/errors] 模块缺前缀登记，前缀校验会静默跳过: "
+            f"{orphan_modules} —— 见 DEC-API-005 §2.1"
         )
 
     for code, spec in errors_def.items():

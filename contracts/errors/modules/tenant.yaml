@@ -1,0 +1,51 @@
+# 模块错误码 —— tenant（租户与组织）
+#
+# 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
+# 本文件是**视图**：只引用 catalog 已有常量，不重复定义 httpStatus/retryable。
+# 相关：DEC-API-005、PRD-01 §5.1/§5.2/§13、API契约.md §9
+
+version: "1.0"
+lastModified: "2026-12-16"
+
+module: TENANT
+description: "租户创建、身份标识冲突、状态机冲突与租户上下文校验错误码"
+
+codes:
+  - code: TENANT_ALREADY_EXISTS
+    role: "租户标识（code）全局唯一冲突"
+    clientAction: "更换租户标识，或查询既有租户"
+    notes: |
+      PRD-01 §5.1 规则1：租户标识必须全局唯一。
+      库层对应约束 uk_sys_tenant_code；应用层校验先于 DB 唯一约束报出本码。
+      ⚠️ 与 DB 层唯一约束错误区分：本码是业务语义错误（409），不是 500。
+
+  - code: TENANT_NOT_FOUND
+    role: "租户不存在或调用方无权查看"
+    clientAction: "确认租户 ID"
+    notes: |
+      ⚠️ 两种情况刻意不区分（不存在 / 无权查看）——
+      否则可通过 404 vs 403 的差异探测租户是否存在。
+
+  - code: TENANT_STATE_CONFLICT
+    role: "租户当前状态不允许该操作"
+    clientAction: "查询当前状态后再操作"
+    notes: |
+      状态机（sys_tenant.status，DEC-DB-002）：
+      PENDING → ACTIVE → SUSPENDED → ACTIVE；
+      ACTIVE / SUSPENDED → DELETING → DELETED。
+      典型：PENDING→SUSPENDED 非法；SUSPENDED 下创建 Run；DELETING 清理未完成推进 DELETED。
+
+  - code: TENANT_CONTEXT_MISMATCH
+    role: "请求身份与租户上下文不匹配（含伪造 tenantId）"
+    clientAction: "重新登录并选择正确的租户上下文"
+    notes: |
+      PRD-01 §13 异常表「用户伪造 tenantId → 服务端拒绝」。
+      ⚠️ 与 CONTRACT-003 §14 的 SEC_TENANT_BINDING_MISMATCH 不同：
+      后者是 Delegation（服务间授权令牌）绑定校验，仍为建议码未注册；
+      本码是请求级租户上下文校验。
+
+constraints:
+  - rule: "TENANT 错误码必须先注册后使用"
+    detail: |
+      按 DEC-API-001 §2.3，新增码须先改 catalog，再回写文档。
+    severity: MEDIUM

@@ -38,6 +38,7 @@ modules:
   FILE: 文件与对象存储
   CONFIG: 配置校验与发布
   EVAL: 评估
+  TENANT: 租户与组织
 
 # ------------------------------------------------------------------------------
 # 错误码定义
@@ -147,6 +148,20 @@ errors:
     owner: API-003
     generic: true
     legacyCode: "AUTH_ACCESS_REVOKED"
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  # ===== 公共基础（1 个，来源 CONTRACT-015 §9.1 建议码；DEC-API-005 注册）=====
+  COMMON_SCHEMA_INVALID:
+    module: COMMON
+    httpStatus: 422
+    retryable: false
+    message: "Request schema validation failed."
+    description: >-
+      请求结构或字段校验失败（422）。details.errors[] 含 path（JSON Pointer）/code/message。
+      责任方：调用方。修正请求后重试。
+    owner: API-015
     exposure: internal
     retryCondition: null
     sinceVersion: "1.0"
@@ -350,4 +365,57 @@ errors:
     owner: API-007
     exposure: internal
     retryCondition: "仅在幂等键稳定且未产生外部副作用时重试"
+    sinceVersion: "1.0"
+
+  # ===== 租户管理（4 个，DEC-API-005）=====
+  TENANT_ALREADY_EXISTS:
+    module: TENANT
+    httpStatus: 409
+    retryable: false
+    message: "Tenant code already exists."
+    description: >-
+      租户标识（code）全局唯一冲突（PRD-01 §5.1 规则1）。责任方：调用方。
+      更换 code，或查询既有租户。
+    owner: API-003
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  TENANT_NOT_FOUND:
+    module: TENANT
+    httpStatus: 404
+    retryable: false
+    message: "Tenant not found."
+    description: >-
+      租户不存在，或调用方无权查看（刻意不区分，避免探测存在性）。
+    owner: API-003
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  TENANT_STATE_CONFLICT:
+    module: TENANT
+    httpStatus: 409
+    retryable: false
+    message: "Tenant state does not allow this operation."
+    description: >-
+      租户当前状态不允许该操作（PRD-01 §5.2 状态转换规则）。
+      如 PENDING→SUSPENDED 非法、SUSPENDED 下创建 Run、DELETING 清理未完成推进 DELETED。
+      用 409 而非 403：已认证且有权限，是「状态冲突」不是「权限不足」。
+    owner: API-003
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  TENANT_CONTEXT_MISMATCH:
+    module: TENANT
+    httpStatus: 403
+    retryable: false
+    message: "Request identity does not match tenant context."
+    description: >-
+      请求身份与租户上下文不匹配（含伪造 tenantId）。PRD-01 §13 / ARCH-006。
+      用 403 而非 401：401 是认证缺失（UNAUTHORIZED），此处身份有效但被拒。
+    owner: API-003
+    exposure: internal
+    retryCondition: null
     sinceVersion: "1.0"

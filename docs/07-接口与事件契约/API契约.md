@@ -107,9 +107,25 @@ ExecuteRun、CancelRun、ResumeRun、ProcessDocument、DeleteDocument、Activate
 ## 8. 生成与兼容
 
 Java Springdoc与Python FastAPI各产OpenAPI，共享Error/SSE/manifest Schema真源后生成前端TS；Python内部契约不让浏览器随意调用。共享正负fixtures覆盖版本/审批/幂等/UNKNOWN/租户/事件乱序。接口改动先登记schemaVersion/ADR并迁移消费者，不用文档替换自动修改原型源码。
-## 9. 错误码字典（身份 / 审批 / 执行）
+## 9. 错误码字典（身份 / 租户 / 审批 / 执行）
 
 统一结构：`{error:{code,message,details},traceId}`。以下为语义定义，具体常量的唯一真源待契约代码落库后生成；此处只固定**分类与含义**，避免各模块自造近似字符串。
+
+
+### 租户管理（`DEC-API-005`）
+
+| code | HTTP | 含义 | 客户端处置 |
+|---|---|---|---|
+| `TENANT_ALREADY_EXISTS` | 409 | 租户标识（code）全局唯一冲突 | 更换租户标识或查询既有租户 |
+| `TENANT_NOT_FOUND` | 404 | 租户不存在或调用方无权查看（不区分） | 确认租户 ID |
+| `TENANT_STATE_CONFLICT` | 409 | 租户当前状态不允许该操作 | 查询当前状态后再操作 |
+| `TENANT_CONTEXT_MISMATCH` | 403 | 请求身份与租户上下文不匹配（含伪造 tenantId） | 重新登录并选择正确租户上下文 |
+
+> ⚠️ `TENANT_STATE_CONFLICT` 用 409 而非 403：已认证且有权限，「状态冲突」≠「权限不足」。
+>
+> ⚠️ `TENANT_CONTEXT_MISMATCH` 用 403 而非 401：401 是认证缺失（`UNAUTHORIZED`）。
+>
+> 通用 422 校验失败码：`COMMON_SCHEMA_INVALID`（`details.errors[].path` 为 JSON Pointer）。
 
 ### 身份与授权（ADR-206）
 
