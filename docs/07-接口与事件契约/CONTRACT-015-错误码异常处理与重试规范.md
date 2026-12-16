@@ -743,6 +743,10 @@ Retry Budget 耗尽后停止自动重试，并返回可识别的错误或进入�
 | COMMON_REQUEST_TOO_LARGE | 413 | NEVER | 缩小请求 |
 | COMMON_METHOD_NOT_ALLOWED | 405 | NEVER | 修正 Method |
 
+> **注册状态（`DEC-API-006`）**：本表 9 个 `COMMON_*` 均已注册到 `contracts/errors/error-catalog.yaml`
+> （`COMMON_SCHEMA_INVALID` 见 `DEC-API-005`，其余 8 个见 `DEC-API-006`）。
+> ⚠️ `COMMON_STATE_CONFLICT` 注册表 `retryable: false`（布尔）——本表 `CONDITIONAL` 的语义已写入其描述：须先查询当前状态再决定。
+
 ### 9.2 认证与授权错误
 
 | 错误码 | HTTP | retryClass | 处理 |
@@ -755,6 +759,11 @@ Retry Budget 耗尽后停止自动重试，并返回可识别的错误或进入�
 | SEC_DELEGATION_REVOKED | 403 | NEVER | 停止执行 |
 | SEC_RESOURCE_SCOPE_DENIED | 403 | NEVER | 不得扩大 Scope 绕过 |
 | SEC_AUTHORIZATION_UNAVAILABLE | 503 | CONDITIONAL | 授权服务恢复后重新检查 |
+
+> **注册状态（`DEC-API-006`）**：本表 `SEC_*` 中 `SEC_INVALID_DELEGATION` / `SEC_DELEGATION_EXPIRED` /
+> `SEC_RESOURCE_SCOPE_DENIED` 映射到已冻结码（`DELEGATION_INVALID` / `DELEGATION_EXPIRED` /
+> `DELEGATION_SCOPE_EXCEEDED`）；`SEC_DELEGATION_REVOKED` / `SEC_AUTHORIZATION_UNAVAILABLE` 已注册为 `SEC_*`。
+> `AUTH_TOKEN_INVALID` / `AUTH_TOKEN_EXPIRED` / `AUTH_PERMISSION_DENIED` 尚未注册（遗留 `AUTH-ERROR-CODES-001`）。
 
 ### 9.3 Provider 错误
 

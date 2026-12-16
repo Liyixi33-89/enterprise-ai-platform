@@ -212,6 +212,7 @@ def check_error_catalog() -> None:
 
     check_error_prefix_policy(errors_def, modules)
     check_tenant_error_codes(errors_def, modules)
+    check_common_sec_error_codes(errors_def, modules)
 
 
 # DEC-API-005 裁定的租户管理错误码（含 422 通用校验码）——固化断言，删/改即 FAIL
@@ -222,6 +223,52 @@ TENANT_ERROR_EXPECT = {
     "TENANT_CONTEXT_MISMATCH": ("TENANT", 403),
     "COMMON_SCHEMA_INVALID": ("COMMON", 422),
 }
+
+# DEC-API-006：8 个 COMMON_* + 8 个 SEC_* ——固化断言，删/改即 FAIL
+COMMON_SEC_ERROR_EXPECT = {
+    "COMMON_INVALID_ARGUMENT": ("COMMON", 400),
+    "COMMON_RESOURCE_NOT_FOUND": ("COMMON", 404),
+    "COMMON_VERSION_MISMATCH": ("COMMON", 412),
+    "COMMON_STATE_CONFLICT": ("COMMON", 409),
+    "COMMON_IDEMPOTENCY_CONFLICT": ("COMMON", 409),
+    "COMMON_PRECONDITION_REQUIRED": ("COMMON", 428),
+    "COMMON_REQUEST_TOO_LARGE": ("COMMON", 413),
+    "COMMON_METHOD_NOT_ALLOWED": ("COMMON", 405),
+    "SEC_DELEGATION_REVOKED": ("SEC", 403),
+    "SEC_RUN_BINDING_MISMATCH": ("SEC", 403),
+    "SEC_TENANT_BINDING_MISMATCH": ("SEC", 403),
+    "SEC_MANIFEST_HASH_MISMATCH": ("SEC", 403),
+    "SEC_AUTHORIZATION_STALE": ("SEC", 403),
+    "SEC_AUTHORIZATION_UNAVAILABLE": ("SEC", 503),
+    "SEC_APPROVAL_REQUIRED": ("SEC", 403),
+    "SEC_APPROVAL_INVALID": ("SEC", 403),
+}
+
+# DEC-API-006 §2.2.1：映射到冻结码的建议码**不得**注册为新常量（防同义码）
+SEC_MAPPED_ONLY = frozenset({
+    "SEC_INVALID_DELEGATION", "SEC_INVALID_SIGNATURE", "SEC_INVALID_ISSUER",
+    "SEC_INVALID_AUDIENCE", "SEC_DELEGATION_EXPIRED", "SEC_ACTION_NOT_ALLOWED",
+    "SEC_RESOURCE_SCOPE_DENIED", "SEC_SERVICE_IDENTITY_INVALID",
+    "SEC_APPROVAL_CONSUMED",
+})
+
+
+def check_common_sec_error_codes(errors_def: dict, modules: dict) -> None:
+    """DEC-API-006：COMMON_* 与 SEC_* 错误码已注册且属性正确（遗留 001 回归门禁）。"""
+    if "SEC" not in modules:
+        fail("[L3/errors] DEC-API-006：catalog.modules 缺 SEC 模块")
+    for code, (mod, status) in COMMON_SEC_ERROR_EXPECT.items():
+        spec = errors_def.get(code)
+        if not spec:
+            fail(f"[L3/errors] DEC-API-006：错误码缺失: {code}")
+            continue
+        if spec.get("module") != mod:
+            fail(f"[L3/errors] {code}.module 应为 {mod}，实际={spec.get('module')}")
+        if spec.get("httpStatus") != status:
+            fail(f"[L3/errors] {code}.httpStatus 应为 {status}，实际={spec.get('httpStatus')}")
+    leaked = sorted(SEC_MAPPED_ONLY & set(errors_def))
+    if leaked:
+        fail(f"[L3/errors] DEC-API-006 §2.2.1：以下 SEC 建议码应映射冻结码、不得注册同义码: {leaked}")
 
 
 def check_tenant_error_codes(errors_def: dict, modules: dict) -> None:
@@ -263,7 +310,7 @@ def check_error_prefix_policy(errors_def: dict, modules: dict) -> None:
         "COMMON": "COMMON_", "AUTH": "AUTH_", "MODEL": "MODEL_", "KB": "KB_",
         "AGENT": "AGENT_", "RUN": "RUN_", "APPROVAL": "APPROVAL_",
         "FILE": "FILE_", "CONFIG": "CONFIG_", "EVAL": "EVAL_",
-        "TENANT": "TENANT_",
+        "TENANT": "TENANT_", "SEC": "SEC_",
     }
 
     missing_frozen = FROZEN_CODES - set(errors_def)

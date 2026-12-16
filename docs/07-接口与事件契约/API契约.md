@@ -112,6 +112,36 @@ Java Springdoc与Python FastAPI各产OpenAPI，共享Error/SSE/manifest Schema�
 统一结构：`{error:{code,message,details},traceId}`。以下为语义定义，具体常量的唯一真源待契约代码落库后生成；此处只固定**分类与含义**，避免各模块自造近似字符串。
 
 
+### 公共基础（`DEC-API-006`）
+
+| code | HTTP | 含义 | 客户端处置 |
+|---|---|---|---|
+| `COMMON_INVALID_ARGUMENT` | 400 | 请求参数不合法（语法/类型错） | 修正参数 |
+| `COMMON_SCHEMA_INVALID` | 422 | 请求结构/字段校验失败（`details.errors[]` 含 JSON Pointer） | 修正请求 |
+| `COMMON_RESOURCE_NOT_FOUND` | 404 | 资源不存在或按策略隐藏 | 检查资源 |
+| `COMMON_VERSION_MISMATCH` | 412 | If-Match / ETag 不匹配 | 拉取最新版本 |
+| `COMMON_STATE_CONFLICT` | 409 | 业务状态冲突（`CONTRACT-015` 标 CONDITIONAL：先查状态再决定） | 查询当前状态 |
+| `COMMON_IDEMPOTENCY_CONFLICT` | 409 | 同一幂等键搭配不同请求内容 | 更换或修正幂等请求 |
+| `COMMON_PRECONDITION_REQUIRED` | 428 | 缺少必需的 If-Match | 补充 If-Match |
+| `COMMON_REQUEST_TOO_LARGE` | 413 | 请求体过大 | 缩小请求 |
+| `COMMON_METHOD_NOT_ALLOWED` | 405 | HTTP Method 不支持 | 修正 Method |
+
+### 安全与授权上下文（`DEC-API-006`）
+
+| code | HTTP | 含义 | 客户端处置 |
+|---|---|---|---|
+| `SEC_DELEGATION_REVOKED` | 403 | Delegation 已撤销（服务间委托层；≠ `ACCESS_REVOKED`） | 停止执行并重新申请授权 |
+| `SEC_RUN_BINDING_MISMATCH` | 403 | Delegation 的 run_id 不匹配 | 不得重试 |
+| `SEC_TENANT_BINDING_MISMATCH` | 403 | Delegation 的 tenant_id 不匹配（≠ `TENANT_CONTEXT_MISMATCH`） | 不得重试 |
+| `SEC_MANIFEST_HASH_MISMATCH` | 403 | Delegation 的 manifest_hash 不匹配 | 不得重试 |
+| `SEC_AUTHORIZATION_STALE` | 403 | 授权上下文过期（authEpoch/permissionEpoch 已变更） | 重新获取授权上下文 |
+| `SEC_AUTHORIZATION_UNAVAILABLE` | 503 | 授权服务不可用（fail-closed，**可重试**） | 服务恢复后重新检查 |
+| `SEC_APPROVAL_REQUIRED` | 403 | 高风险操作缺少必需审批 | 进入审批流程 |
+| `SEC_APPROVAL_INVALID` | 403 | 审批票据无效 | 重新走合法审批流程 |
+
+> ⚠️ `CONTRACT-003` §14 的 17 个 `SEC_*` 建议码中，9 个映射到已冻结码、不新建同义码（`DEC-API-006` §2.2.1）；
+> 上表 8 个为无冻结码覆盖而新注册。
+
 ### 租户管理（`DEC-API-005`）
 
 | code | HTTP | 含义 | 客户端处置 |

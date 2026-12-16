@@ -124,6 +124,7 @@
 | 公共基础 | `COMMON_` | |
 | 评估 | `EVAL_` | |
 | 租户与组织 | `TENANT_` | 见 `DEC-API-005`（2026-12-16 补入） |
+| 安全与授权上下文 | `SEC_` | 见 `DEC-API-006`（2026-12-16 补入） |
 
 **例外**：与 HTTP 语义强绑定的通用码（`UNAUTHORIZED`、`ACCESS_DENIED`、`NOT_FOUND` 等）允许无前缀，但必须在注册表用 `legacyCode: null` 或注释显式说明「通用码，无模块归属」。
 

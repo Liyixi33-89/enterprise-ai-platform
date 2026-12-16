@@ -1,0 +1,81 @@
+# 模块错误码 —— sec（安全与授权上下文）
+#
+# 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
+# 本文件是**视图**：只引用 catalog 已有常量，不重复定义 httpStatus/retryable。
+# 相关：CONTRACT-003 §14、DEC-API-006、ADR-206
+
+version: "1.0"
+lastModified: "2026-12-16"
+
+module: SEC
+description: "Delegation 与授权上下文的校验错误码（服务间委托层）"
+
+codes:
+  - code: SEC_DELEGATION_REVOKED
+    role: "Delegation 已撤销"
+    clientAction: "停止执行并重新申请授权"
+    notes: |
+      ⚠️ 与 ACCESS_REVOKED 不同：ACCESS_REVOKED 是执行中用户权限被撤销（用户侧）；
+      本码是服务间委托凭证撤销（Delegation 撤销记录命中）。
+
+  - code: SEC_RUN_BINDING_MISMATCH
+    role: "Delegation 的 run_id 与实际请求的 Run 不匹配"
+    clientAction: "不得重试；重新申请对该 Run 的授权"
+
+  - code: SEC_TENANT_BINDING_MISMATCH
+    role: "Delegation 的 tenant_id 与实际租户不匹配"
+    clientAction: "不得重试"
+    notes: |
+      ⚠️ 与 TENANT_CONTEXT_MISMATCH（DEC-API-005）不同层：
+      本码是 Delegation 令牌的 tenant_id 绑定（服务间）；
+      TENANT_CONTEXT_MISMATCH 是请求级租户上下文校验。
+
+  - code: SEC_MANIFEST_HASH_MISMATCH
+    role: "Delegation 的 manifest_hash 与实际执行配置不匹配"
+    clientAction: "不得重试；重新签发 Delegation"
+
+  - code: SEC_AUTHORIZATION_STALE
+    role: "授权上下文过期（authEpoch / permissionEpoch 已变更）"
+    clientAction: "重新获取授权上下文后再请求"
+
+  - code: SEC_AUTHORIZATION_UNAVAILABLE
+    role: "授权服务不可用（fail-closed）"
+    clientAction: "授权服务恢复后重试"
+    notes: |
+      503 而非 4xx：是「暂时无法判断」，非请求问题。
+      ⚠️ 授权不可用期间一律 fail-closed，不得默认放行（ARCH-006）。
+
+  - code: SEC_APPROVAL_REQUIRED
+    role: "高风险操作缺少必需审批"
+    clientAction: "进入审批流程后再执行"
+
+  - code: SEC_APPROVAL_INVALID
+    role: "审批票据无效（签名/格式/非平台签发）"
+    clientAction: "不得重试；重新走合法审批流程"
+
+constraints:
+  - rule: "SEC 错误码必须先注册后使用"
+    detail: |
+      按 DEC-API-001 §2.3，新增码须先改 catalog，再回写文档。
+    severity: MEDIUM
+
+# CONTRACT-003 §14 的 9 个建议码映射到已冻结码（不新建同义码，见 DEC-API-006 §2.2.1）
+mappedToFrozen:
+  - suggestion: SEC_INVALID_DELEGATION
+    frozen: DELEGATION_INVALID
+  - suggestion: SEC_INVALID_SIGNATURE
+    frozen: DELEGATION_INVALID
+  - suggestion: SEC_INVALID_ISSUER
+    frozen: DELEGATION_INVALID
+  - suggestion: SEC_INVALID_AUDIENCE
+    frozen: DELEGATION_INVALID
+  - suggestion: SEC_DELEGATION_EXPIRED
+    frozen: DELEGATION_EXPIRED
+  - suggestion: SEC_ACTION_NOT_ALLOWED
+    frozen: DELEGATION_SCOPE_EXCEEDED
+  - suggestion: SEC_RESOURCE_SCOPE_DENIED
+    frozen: DELEGATION_SCOPE_EXCEEDED
+  - suggestion: SEC_SERVICE_IDENTITY_INVALID
+    frozen: SERVICE_IDENTITY_REJECTED
+  - suggestion: SEC_APPROVAL_CONSUMED
+    frozen: APPROVAL_ALREADY_CONSUMED

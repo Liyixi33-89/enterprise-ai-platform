@@ -6,25 +6,26 @@
 
 | 文件 | 内容 | 状态 |
 |---|---|---|
-| `contracts/errors/error-catalog.yaml` | **28 个错误码注册表**（唯一真源） | ✅ 已建 |
+| `contracts/errors/error-catalog.yaml` | **44 个错误码注册表**（唯一真源） | ✅ 已建 |
 | `contracts/errors/error-response.schema.json` | 统一错误响应结构 | ✅ 已建 |
-| `contracts/errors/modules/` | 按模块拆分的错误码（11 个模块视图） | ✅ 已建 |
+| `contracts/errors/modules/` | 按模块拆分的错误码（12 个模块视图） | ✅ 已建 |
 
 ## 错误码模块前缀（`API-015` 定义）
 
 | 模块 | 前缀 | 现有数量 |
 |---|---|---|
-| 公共基础 | `COMMON_` | 2 |
+| 公共基础 | `COMMON_` | 11 |
 | 身份授权 | `AUTH_` | 7（**当前无前缀**，见 §未决） |
 | 模型配置 | `MODEL_` | 0 |
 | 知识库 | `KB_` | 0 |
-| Agent | `AGENT_` | 0 |
+| Agent | `AGENT_` | 1 |
 | 执行 | `RUN_` | 3 |
 | 审批 | `APPROVAL_` | 8 |
 | 文件 | `FILE_` | 0 |
 | 配置校验 | `CONFIG_` | 2 |
 | 评估 | `EVAL_` | 0 |
 | 租户与组织 | `TENANT_` | 4（`DEC-API-005`） |
+| 安全与授权上下文 | `SEC_` | 8（`DEC-API-006`） |
 
 ## 每个错误码的定义字段
 

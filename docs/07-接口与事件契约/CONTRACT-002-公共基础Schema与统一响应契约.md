@@ -770,7 +770,7 @@ components:
 >
 > **命名规范**见 `DEC-API-001` §2.2：存量 22 个码已冻结不迁移；**新增码必须带
 > 模块前缀**（`AUTH_`/`MODEL_`/`KB_`/`AGENT_`/`RUN_`/`APPROVAL_`/`FILE_`/
-> `CONFIG_`/`COMMON_`/`EVAL_`/`TENANT_`），与 HTTP 语义强绑定的通用码（如 `UNAUTHORIZED`）
+> `CONFIG_`/`COMMON_`/`EVAL_`/`TENANT_`/`SEC_`），与 HTTP 语义强绑定的通用码（如 `UNAUTHORIZED`）
 > 可标注 `generic: true` 后豁免。
 
 ## 9.3 文件：error.yaml

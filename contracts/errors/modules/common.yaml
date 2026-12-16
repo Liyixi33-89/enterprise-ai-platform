@@ -10,6 +10,51 @@ module: COMMON
 description: "公共基础错误码：跨模块通用、与具体业务域无关的基础设施错误"
 
 codes:
+  - code: COMMON_INVALID_ARGUMENT
+    role: "请求参数不合法（400）"
+    clientAction: "修正参数后重试"
+    notes: |
+      ⚠️ 与 COMMON_SCHEMA_INVALID（422）的边界：
+      400 = 请求本身不合法（语法/类型错）；
+      422 = 结构合法但 Schema/语义校验失败。
+
+  - code: COMMON_RESOURCE_NOT_FOUND
+    role: "资源不存在或按策略隐藏（404）"
+    clientAction: "检查资源 ID"
+    notes: |
+      越权资源可返回 404 避免探测存在性（与 TENANT_NOT_FOUND / APPROVAL_NOT_FOUND 同理）。
+
+  - code: COMMON_VERSION_MISMATCH
+    role: "If-Match / ETag 不匹配（412）"
+    clientAction: "拉取最新版本后重试"
+    notes: "412 是版本条件不满足，不是状态冲突（409）。"
+
+  - code: COMMON_STATE_CONFLICT
+    role: "业务状态冲突（409）"
+    clientAction: "查询当前状态后再操作"
+    notes: |
+      CONTRACT-015 §9.1 标 retryClass=CONDITIONAL：
+      须先查询当前状态再决定是否重试，不可直接自动重试。
+
+  - code: COMMON_IDEMPOTENCY_CONFLICT
+    role: "同一幂等键搭配不同请求内容（409）"
+    clientAction: "更换或修正幂等请求"
+    notes: "幂等键冲突不是状态冲突——同一 key 不同 body。"
+
+  - code: COMMON_PRECONDITION_REQUIRED
+    role: "缺少必需的 If-Match（428）"
+    clientAction: "补充 If-Match 后重试"
+    notes: "管理 PUT/PATCH 类接口必填（API契约 §1）。"
+
+  - code: COMMON_REQUEST_TOO_LARGE
+    role: "请求体过大（413）"
+    clientAction: "缩小请求"
+    notes: "单次上传/请求体上限由具体接口约束。"
+
+  - code: COMMON_METHOD_NOT_ALLOWED
+    role: "HTTP Method 不受支持（405）"
+    clientAction: "修正 Method"
+
   - code: COMMON_SCHEMA_INVALID
     role: "请求结构或字段校验失败（422）"
     clientAction: "修正请求后重试"

@@ -39,6 +39,7 @@ modules:
   CONFIG: 配置校验与发布
   EVAL: 评估
   TENANT: 租户与组织
+  SEC: 安全与授权上下文（Delegation 与授权上下文校验）
 
 # ------------------------------------------------------------------------------
 # 错误码定义
@@ -148,6 +149,110 @@ errors:
     owner: API-003
     generic: true
     legacyCode: "AUTH_ACCESS_REVOKED"
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  # ===== 公共基础（8 个，CONTRACT-015 §9.1 建议码；DEC-API-006 注册）=====
+  COMMON_INVALID_ARGUMENT:
+    module: COMMON
+    httpStatus: 400
+    retryable: false
+    message: "Request argument is invalid."
+    description: >-
+      请求参数不合法（语法/类型错误，400）。
+      与 422（COMMON_SCHEMA_INVALID）的边界：400 是请求本身不合法，422 是结构合法但语义/字段校验失败。
+      责任方：调用方。修正参数后重试。
+    owner: API-015
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  COMMON_RESOURCE_NOT_FOUND:
+    module: COMMON
+    httpStatus: 404
+    retryable: false
+    message: "Resource not found."
+    description: >-
+      资源不存在，或按策略隐藏（越权资源可返回 404 避免探测存在性）。
+      责任方：调用方。检查资源 ID。
+    owner: API-015
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  COMMON_VERSION_MISMATCH:
+    module: COMMON
+    httpStatus: 412
+    retryable: false
+    message: "Resource version does not match."
+    description: >-
+      If-Match / ETag 不匹配（412）。责任方：调用方。
+      拉取最新版本后重试。
+    owner: API-015
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  COMMON_STATE_CONFLICT:
+    module: COMMON
+    httpStatus: 409
+    retryable: false
+    message: "Resource state conflict."
+    description: >-
+      业务状态冲突（409）。CONTRACT-015 §9.1 标 retryClass=CONDITIONAL：
+      须先查询当前状态再决定是否重试，不是可直接自动重试。
+      责任方：调用方。查询当前状态后再操作。
+    owner: API-015
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  COMMON_IDEMPOTENCY_CONFLICT:
+    module: COMMON
+    httpStatus: 409
+    retryable: false
+    message: "Idempotency key conflict."
+    description: >-
+      同一 Idempotency-Key 搭配了不同请求内容（409）。责任方：调用方。
+      更换或修正幂等请求。
+    owner: API-015
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  COMMON_PRECONDITION_REQUIRED:
+    module: COMMON
+    httpStatus: 428
+    retryable: false
+    message: "Precondition required."
+    description: >-
+      缺少必需的 If-Match 头（428）。责任方：调用方。补充 If-Match 后重试。
+    owner: API-015
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  COMMON_REQUEST_TOO_LARGE:
+    module: COMMON
+    httpStatus: 413
+    retryable: false
+    message: "Request payload too large."
+    description: >-
+      请求体过大（413）。责任方：调用方。缩小请求。
+    owner: API-015
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  COMMON_METHOD_NOT_ALLOWED:
+    module: COMMON
+    httpStatus: 405
+    retryable: false
+    message: "Method not allowed."
+    description: >-
+      HTTP Method 不受支持（405）。责任方：调用方。修正 Method。
+    owner: API-015
     exposure: internal
     retryCondition: null
     sinceVersion: "1.0"
@@ -415,6 +520,120 @@ errors:
     description: >-
       请求身份与租户上下文不匹配（含伪造 tenantId）。PRD-01 §13 / ARCH-006。
       用 403 而非 401：401 是认证缺失（UNAUTHORIZED），此处身份有效但被拒。
+    owner: API-003
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  # ===== 安全与授权上下文（8 个，CONTRACT-003 §14 建议码；DEC-API-006 注册）=====
+  # ⚠️ 另有 9 个 CONTRACT-003 §14 建议码映射到已冻结码，**不**在本表新建同义码：
+  #    SEC_INVALID_DELEGATION / SEC_INVALID_SIGNATURE / SEC_INVALID_ISSUER /
+  #    SEC_INVALID_AUDIENCE -> DELEGATION_INVALID
+  #    SEC_DELEGATION_EXPIRED   -> DELEGATION_EXPIRED
+  #    SEC_ACTION_NOT_ALLOWED / SEC_RESOURCE_SCOPE_DENIED -> DELEGATION_SCOPE_EXCEEDED
+  #    SEC_SERVICE_IDENTITY_INVALID -> SERVICE_IDENTITY_REJECTED
+  #    SEC_APPROVAL_CONSUMED    -> APPROVAL_ALREADY_CONSUMED
+  #    见 DEC-API-006 §2.2.1
+  SEC_DELEGATION_REVOKED:
+    module: SEC
+    httpStatus: 403
+    retryable: false
+    message: "Delegation revoked."
+    description: >-
+      Delegation 已撤销（撤销记录命中，服务间委托层）。
+      ⚠️ 与 ACCESS_REVOKED 不同：后者是执行中用户权限被撤销（用户侧）。
+      责任方：调用方。停止执行并重新申请授权。
+    owner: API-003
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  SEC_RUN_BINDING_MISMATCH:
+    module: SEC
+    httpStatus: 403
+    retryable: false
+    message: "Run binding mismatch."
+    description: >-
+      Delegation 的 run_id 与实际请求的 Run 不匹配。
+      责任方：调用方。不得重试，须重新申请对该 Run 的授权。
+    owner: API-003
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  SEC_TENANT_BINDING_MISMATCH:
+    module: SEC
+    httpStatus: 403
+    retryable: false
+    message: "Tenant binding mismatch."
+    description: >-
+      Delegation 的 tenant_id 与实际租户不匹配（服务间委托层）。
+      ⚠️ 与 TENANT_CONTEXT_MISMATCH（DEC-API-005，请求级租户上下文）不同层。
+      责任方：调用方。不得重试。
+    owner: API-003
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  SEC_MANIFEST_HASH_MISMATCH:
+    module: SEC
+    httpStatus: 403
+    retryable: false
+    message: "Manifest hash mismatch."
+    description: >-
+      Delegation 的 manifest_hash 与实际执行配置不匹配。
+      责任方：调用方。不得重试，须重新签发 Delegation。
+    owner: API-003
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  SEC_AUTHORIZATION_STALE:
+    module: SEC
+    httpStatus: 403
+    retryable: false
+    message: "Authorization context is stale."
+    description: >-
+      授权上下文过期（authEpoch / permissionEpoch 已变更）。
+      责任方：调用方。重新获取授权上下文后再请求。
+    owner: API-003
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  SEC_AUTHORIZATION_UNAVAILABLE:
+    module: SEC
+    httpStatus: 503
+    retryable: true
+    message: "Authorization service unavailable."
+    description: >-
+      授权服务不可用。授权不可用期间一律 fail-closed，不得默认放行。
+      责任方：服务端。503 而非 4xx：是「暂时无法判断」，非请求问题。
+    owner: API-003
+    exposure: internal
+    retryCondition: "仅在授权服务恢复后重新检查；不得默认 ALLOW"
+    sinceVersion: "1.0"
+
+  SEC_APPROVAL_REQUIRED:
+    module: SEC
+    httpStatus: 403
+    retryable: false
+    message: "Approval required."
+    description: >-
+      高风险操作缺少必需审批。责任方：调用方。进入审批流程后再执行。
+    owner: API-003
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  SEC_APPROVAL_INVALID:
+    module: SEC
+    httpStatus: 403
+    retryable: false
+    message: "Approval ticket invalid."
+    description: >-
+      审批票据无效（签名/格式/非平台签发）。责任方：调用方。
+      不得重试，须重新走合法审批流程。
     owner: API-003
     exposure: internal
     retryCondition: null

@@ -95,7 +95,7 @@
 - `ARCH-006`：「伪造 tenantId → 服务端拒绝」。
 
 **与 `CONTRACT-003` §14 建议码 `SEC_TENANT_BINDING_MISMATCH` 的边界**：
-- `SEC_*` 是 **Delegation 绑定**（服务间授权令牌）层的校验，仍为「建议码」未注册；
+- `SEC_*` 是 **Delegation 绑定**（服务间授权令牌）层的校验（`DEC-API-006` 已注册 8 个 `SEC_*`）；
 - `TENANT_CONTEXT_MISMATCH` 是**请求级**租户上下文（token 的 tenantId vs 请求声明）——两层不合并。
 
 ## 2.3 裁定三：补注册 `COMMON_SCHEMA_INVALID`（422）
@@ -113,7 +113,7 @@
 
 **为什么不沿用 `VALIDATION_ERROR`**：`CONTRACT-015` §9.1 已冻结建议名为 `COMMON_SCHEMA_INVALID`；且 `DEC-API-001` §2.2 要求新增码带模块前缀，`VALIDATION_ERROR` 无前缀。
 
-**其余 8 个 `COMMON_*` 建议码**：本次**不**注册（见 §4 遗留）。
+**其余 8 个 `COMMON_*` 建议码**：本次**不**注册（见 §4 遗留；已由 **`DEC-API-006`** 关闭）。
 
 ## 2.4 裁定四：模块视图与文档同步
 
@@ -161,8 +161,8 @@
 
 ## 4.3 明确不承诺
 
-- 不承诺 `CONTRACT-015` §9.1 其余 8 个 `COMMON_*` 建议码在本轮注册（见 §5）。
-- 不承诺 `CONTRACT-003` §14 的 `SEC_*` 建议码已注册（仍为建议，另案）。
+- 不承诺 `CONTRACT-015` §9.1 其余 8 个 `COMMON_*` 建议码在本轮注册（见 §5；已由 **`DEC-API-006`** 关闭）。
+- 不承诺 `CONTRACT-003` §14 的 `SEC_*` 建议码已注册（已由 **`DEC-API-006`** 关闭：9 映射冻结码 + 8 注册）。
 
 ---
 
@@ -170,8 +170,8 @@
 
 | 编号 | 内容 | 建议 |
 |---|---|---|
-| `COMMON-ERROR-CODES-001` | `CONTRACT-015` §9.1 其余 8 个建议码未注册（`COMMON_INVALID_ARGUMENT` / `COMMON_RESOURCE_NOT_FOUND` / `COMMON_STATE_CONFLICT` / `COMMON_VERSION_MISMATCH` / `COMMON_IDEMPOTENCY_CONFLICT` / `COMMON_PRECONDITION_REQUIRED` / `COMMON_REQUEST_TOO_LARGE` / `COMMON_METHOD_NOT_ALLOWED`） | 单独裁定统一补注册（同本裁定流程） |
-| `SEC-ERROR-CODES-001` | `CONTRACT-003` §14 的 `SEC_*` 建议码（17 个）未注册 | 单独裁定 |
+| `COMMON-ERROR-CODES-001` | ✅ 已关闭（`DEC-API-006` 注册 8 个 `COMMON_*`） | `RESOLVED` |
+| `SEC-ERROR-CODES-001` | ✅ 已关闭（`DEC-API-006` 新增 SEC 模块：9 映射冻结码 + 8 注册） | `RESOLVED` |
 
 ---
 
