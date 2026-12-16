@@ -45,6 +45,13 @@ def main():
     ):
         return summarize()
 
+    if not run(
+        "testcases",
+        [sys.executable, "scripts/testcases/validate_testcases.py"],
+        ROOT,
+    ):
+        return summarize()
+
     mvn = "mvn.cmd" if os.name == "nt" else "mvn"
     if not shutil.which(mvn):
         print("SKIP: mvn not found; backend steps not executed")

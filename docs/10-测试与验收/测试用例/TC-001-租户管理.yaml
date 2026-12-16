@@ -1,0 +1,1094 @@
+# ==============================================================================
+# TC-001 租户管理 —— 测试用例集（设计级可执行用例，未运行）
+#
+# 真源：PRD-01 / ARCH-006 / ARCH-007 / DB-001 / DB-002 / API契约.md /
+#       AUTH-SPEC-001 / DEC-PRD-003
+# 字段契约：scripts/testcases/validate_testcases.py（ID 唯一/字段完整/引用有效）
+#
+# ⚠️ status 一律 NOT_RUN，直到有真实执行证据（PASS/FAIL/BLOCKED 必须带证据）。
+# ⚠️ 设计未冻结/文档漂移之处列入 gaps，并在相关用例 gaps 字段引用——
+#    不把尚未收敛的设计当成既定事实。
+# ==============================================================================
+
+version: "1.0"
+module: TC-001
+moduleName: "租户管理"
+updated: "2026-12-16"
+
+statusValues: [NOT_RUN, BLOCKED, PASS, FAIL]
+priorityValues: [P0, P1, P2]
+
+sources:
+  - PRD-01
+  - ARCH-006
+  - ARCH-007
+  - DB-001
+  - DB-002
+  - API契约
+  - AUTH-SPEC-001
+  - DEC-PRD-003
+
+# ------------------------------------------------------------------------------
+# 已知设计缺口（用例编写时发现，未经裁定不得视为已定）
+# ------------------------------------------------------------------------------
+gaps:
+  - id: GAP-TC001-001
+    title: "租户状态枚举三方不一致（PRD/ARCH 5 态 vs DDL/DB-001 3 态）"
+    detail: >
+      PRD-01 PRD01-005 与 ARCH-006 §3.3 规定 PENDING/ACTIVE/SUSPENDED/DELETING/DELETED；
+      database/platform_db/ddl/02 的 sys_tenant.ck_sys_tenant_status
+      （database/platform_db/ddl/01_sys_identity.sql L33-38）与 DB-001 §6.1 只有
+      ACTIVE/SUSPENDED/DEACTIVATED。DOC-002 DEP-ARCH-020 声称「已以 PRD-01 为准」，
+      但未修改 DDL/DB-001；截至 2026-12-16 未检索到把 DDL 收敛为 5 态的裁定记录。
+    affects: [TC-001-001, TC-001-006, TC-001-007, TC-001-010, TC-001-011, TC-001-012, TC-001-013]
+    impact: "用例按 PRD-01 5 态编写；在 DDL 收敛前，涉及 PENDING/DELETING/DELETED 的断言会失败"
+
+  - id: GAP-TC001-002
+    title: "多租户成员关系表缺失（DEC-PRD-003 方案 B 未落到 DDL）"
+    detail: >
+      DEC-PRD-003 §3 要求 sys_user（全局身份）与租户成员关系必须拆表，
+      成员表含 tenant_id/user_id/status/加入时间。当前 DDL（01_sys_identity.sql）
+      没有 user_tenant_membership（或等价表），sys_user 仍挂单一 tenant_id，
+      且 sys_user_role 的复合 FK 指向 sys_user(tenant_id, id)。
+    affects: [TC-001-015, TC-001-025]
+    impact: "「同一用户加入多个租户、角色独立」用例无法按现状执行；切换租户用例无法端到端验证"
+
+  - id: GAP-TC001-003
+    title: "PRD01-004 创建租户必填字段在 sys_tenant 无列"
+    detail: >
+      PRD-01 §5.1 创建信息至少包括：租户名称、租户标识、联系人、联系邮箱、
+      租户类型、默认时区（另有系统控制的状态、可选的配额策略）。
+      sys_tenant 只有 code/name/status/policy_json/authorization_epoch。
+      联系人与默认时区等可能落在 policy_json 或尚未建模，文档未说明。
+    affects: [TC-001-001, TC-001-003, TC-001-021]
+    impact: "缺失字段的落库位置与校验责任未定；用例只断言「拒绝缺少必填字段」，不断言具体列"
+
+  - id: GAP-TC001-004
+    title: "租户管理错误码未在 error-catalog 注册"
+    detail: >
+      contracts/errors/error-catalog.yaml 共 23 个跨进程 HTTP 错误码，
+      不存在 TENANT_* 前缀码，也没有通用的 VALIDATION_ERROR / CONFLICT / NOT_FOUND。
+      API契约 §1 只冻结了 HTTP 状态语义（409 状态冲突、422 校验失败、403 无动作权限等）。
+    affects: [TC-001-002, TC-001-003, TC-001-008, TC-001-011, TC-001-019, TC-001-021]
+    impact: "用例只断言 HTTP 状态 + 统一错误结构 {error,traceId}，不硬编码未注册的错误码"
+
+  - id: GAP-TC001-005
+    title: "租户创建者审计落库位置未定"
+    detail: >
+      PRD01-004 规则 2「必须记录创建者和创建时间」。sys_tenant 有 created_at
+      但没有 created_by；DB-001 注释称审计由 DB-008 负责，ai_audit_log 有
+      actor_type/actor_id/resource_type/action_code 但 PRD 未明确租户创建是否必须落该表。
+    affects: [TC-001-004, TC-001-022]
+    impact: "用例断言「审计记录可查到操作者与目标租户」；落表位置按 ai_audit_log 假定，未确认前记 NOT_RUN"
+
+# ------------------------------------------------------------------------------
+# 测试数据（fixtures）
+# ------------------------------------------------------------------------------
+fixtures:
+  platformAdmin:
+    description: "平台管理员；具备平台级租户管理动作"
+    tenantId: "0"
+    roles: ["PLATFORM_ADMIN"]
+    actions: [platform:view, tenant:view, tenant:create, tenant:update, tenant:disable, tenant:delete]
+
+  tenantA:
+    id: "1001"
+    code: "acme-a"
+    name: "Acme A"
+    status: "ACTIVE"
+
+  tenantB:
+    id: "1002"
+    code: "acme-b"
+    name: "Acme B"
+    status: "ACTIVE"
+
+  tenantAAdmin:
+    description: "租户 A 的企业管理员"
+    userId: "2001"
+    tenantId: "1001"
+    roles: ["TENANT_ADMIN"]
+    actions: [tenant:view, tenant:update]
+
+  tenantAUser:
+    description: "租户 A 的普通员工"
+    userId: "2002"
+    tenantId: "1001"
+    roles: ["EMPLOYEE"]
+
+  tenantBUser:
+    description: "租户 B 的普通员工"
+    userId: "2003"
+    tenantId: "1002"
+    roles: ["EMPLOYEE"]
+
+  tenantSuspended:
+    id: "1003"
+    code: "acme-suspended"
+    name: "Acme Suspended"
+    status: "SUSPENDED"
+
+  tenantDeleting:
+    id: "1004"
+    code: "acme-deleting"
+    name: "Acme Deleting"
+    status: "DELETING"
+
+  tenantDeleted:
+    id: "1005"
+    code: "acme-deleted"
+    name: "Acme Deleted"
+    status: "DELETED"
+
+  newTenant:
+    description: "待创建租户的请求数据"
+    code: "acme-new-001"
+    name: "新租户示例"
+    contact: "张三"
+    contactEmail: "admin@acme-new.example.com"
+    tenantType: "ENTERPRISE"
+    timezone: "Asia/Shanghai"
+
+cases:
+  # ============================================================================
+  # A. 创建（PRD01-004 / PRD01-024）
+  # ============================================================================
+
+  - id: TC-001-001
+    title: "创建租户成功，初始状态为待初始化（PENDING）"
+    priority: P0
+    types: [api, integration]
+    requirements: [PRD01-004, PRD01-005]
+    designRefs: ["PRD-01 §5.1", "DB-001 §6.1 sys_tenant", "API契约 §2 /api/v1/tenants"]
+    gaps: [GAP-TC001-001, GAP-TC001-003]
+    preconditions:
+      - "平台管理员已认证并具备 tenant:create"
+      - "code=acme-new-001 在 sys_tenant 中不存在"
+    fixtures: [platformAdmin, newTenant]
+    testData:
+      actor: platformAdmin
+      payload:
+        code: "acme-new-001"
+        name: "新租户示例"
+        contact: "张三"
+        contactEmail: "admin@acme-new.example.com"
+        tenantType: "ENTERPRISE"
+        timezone: "Asia/Shanghai"
+    steps:
+      - "以 platformAdmin 调用 POST /api/v1/tenants，提交 testData.payload"
+      - "按 code 查询平台库 sys_tenant"
+      - "检查新租户默认管理配置是否已初始化（policy_json 非空对象 / 默认角色）
+"
+    expected:
+      - "响应 HTTP 2xx，结构为 {data:{tenantId,...}, traceId}"
+      - "sys_tenant 存在该行，code=acme-new-001"
+      - "新租户初始状态为 PENDING（待初始化），不是 ACTIVE"
+      - "policy_json 为 JSON 对象且已初始化默认管理配置"
+    verification:
+      - layer: api
+        target: "POST /api/v1/tenants"
+        assert: "2xx 且响应含 data.tenantId 与 traceId；traceId 与日志可关联"
+      - layer: db
+        target: "sys_tenant"
+        assert: "status='PENDING' 且 jsonb_typeof(policy_json)='object'"
+    passCriteria: "三条断言全部成立；任一不成立判 FAIL（状态枚举未收敛前记 BLOCKED 参考 GAP-001）"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers(PostgreSQL)（Java Platform）"
+      suggestedPath: "backend/src/test/java/**/tenant/TenantCreateIT.java"
+      executableNow: false
+      note: "Java 工程尚未创建（AGENTS.md），当前只能人工/脚本记录"
+    status: NOT_RUN
+
+  - id: TC-001-002
+    title: "重复租户标识创建被拒绝"
+    priority: P0
+    types: [api, negative]
+    requirements: [PRD01-004]
+    designRefs: ["PRD-01 §5.1 规则1", "PRD-01 §13 异常表", "DB-001 §6.1 约束"]
+    gaps: [GAP-TC001-004]
+    preconditions:
+      - "sys_tenant 已存在 code=acme-a（tenantA）"
+    fixtures: [platformAdmin, tenantA]
+    testData:
+      actor: platformAdmin
+      duplicateCode: "acme-a"
+    steps:
+      - "以 platformAdmin 调用 POST /api/v1/tenants，code 取已存在的 acme-a"
+      - "按 code 统计 sys_tenant 行数"
+    expected:
+      - "请求被拒绝（HTTP 409 或 422，非 2xx）"
+      - "错误响应为 {error:{code,message,...}, traceId}，消息可读不泄漏内部实现"
+      - "sys_tenant 中 code=acme-a 仍为 1 行"
+      - "数据库唯一约束 uk_sys_tenant_code 未被绕过（DB 层也拒绝直接插入重复 code）"
+    verification:
+      - layer: api
+        target: "POST /api/v1/tenants（重复 code）"
+        assert: "返回 4xx；不出现 2xx"
+      - layer: db
+        target: "sys_tenant"
+        assert: "直接 INSERT 重复 code 触发 uk_sys_tenant_code 唯一约束错误"
+    passCriteria: "接口拒绝且库层唯一约束生效，二者缺一不可"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/tenant/TenantDuplicateIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-003
+    title: "缺少必填字段的创建请求被拒绝（422）"
+    priority: P1
+    types: [api, negative]
+    requirements: [PRD01-004]
+    designRefs: ["PRD-01 §5.1 字段表", "API契约 §1（422 Schema 校验）"]
+    gaps: [GAP-TC001-003, GAP-TC001-004]
+    preconditions:
+      - "平台管理员已认证"
+    fixtures: [platformAdmin]
+    testData:
+      cases:
+        - name: "缺少租户标识"
+          omit: [code]
+        - name: "缺少租户名称"
+          omit: [name]
+        - name: "缺少联系邮箱"
+          omit: [contactEmail]
+    steps:
+      - "分别提交缺 code / 缺 name / 缺 contactEmail 的创建请求"
+      - "记录每次响应 HTTP 状态与错误结构"
+    expected:
+      - "三次请求均返回 422（Schema/参数校验失败），不产生 sys_tenant 行"
+      - "响应错误结构包含可定位字段（details.errors[].path 为 JSON Pointer）"
+    verification:
+      - layer: api
+        target: "POST /api/v1/tenants"
+        assert: "均 422；details.errors 指向缺失字段；sys_tenant 行数不增加"
+    passCriteria: "三种缺失均被拒且不落库"
+    automation:
+      level: api-integration
+      framework: "JUnit5（参数化）"
+      suggestedPath: "backend/src/test/java/**/tenant/TenantValidationIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-004
+    title: "租户创建可追溯操作者与创建时间（审计）"
+    priority: P0
+    types: [api, audit]
+    requirements: [PRD01-004, PRD01-024]
+    designRefs: ["PRD-01 §5.1 规则2", "PRD-01 §12.1", "DB-008 ai_audit_log"]
+    gaps: [GAP-TC001-005]
+    preconditions:
+      - "平台管理员已认证"
+      - "审计表 ai_audit_log 可用"
+    fixtures: [platformAdmin, newTenant]
+    testData:
+      actor: platformAdmin
+      action: "tenant:create"
+      target: "tenant:acme-new-001"
+    steps:
+      - "创建租户 acme-new-001"
+      - "按 resource_type/resource_id 查询 ai_audit_log"
+      - "核对 sys_tenant.created_at 存在"
+    expected:
+      - "有审计记录：event_type 对应租户创建，actor 为 platformAdmin，resource 指向新租户，result=SUCCESS"
+      - "审计记录含 request_id/trace_id 可与请求日志关联"
+      - "sys_tenant.created_at 非空"
+    verification:
+      - layer: audit
+        target: "ai_audit_log"
+        assert: "存在 actor=platformAdmin、action_code='tenant:create'、resource_id=新租户户或 code 的记录"
+      - layer: db
+        target: "sys_tenant"
+        assert: "created_at 非空"
+    passCriteria: "审计记录能定位操作者与时间，且不含密钥/敏感正文"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/tenant/TenantAuditIT.java"
+      executableNow: false
+      note: "审计落表位置以 ai_audit_log 为假定（GAP-TC001-005）"
+    status: NOT_RUN
+
+  - id: TC-001-005
+    title: "初始化失败不得把租户标记为正常可用"
+    priority: P1
+    types: [integration, fault-injection]
+    requirements: [PRD01-004]
+    designRefs: ["PRD-01 §5.1 规则6", "PRD-01 §5.1 验收标准"]
+    gaps: [GAP-TC001-001]
+    preconditions:
+      - "可注入默认配置初始化的失败（如默认角色/权限初始化抛错）"
+    fixtures: [platformAdmin]
+    testData:
+      fault: "inject failure on default-config initialization"
+      request: {code: "acme-init-fail", name: "初始化失败示例", contactEmail: "x@example.com"}
+    steps:
+      - "注入初始化失败后创建租户 acme-init-fail"
+      - "查询 sys_tenant 中该 code 的状态与失败原因（响应或日志）"
+      - "尝试用该租户身份访问任意受保护业务（应不可用）"
+    expected:
+      - "租户不得处于 ACTIVE/可用状态（应为 PENDING 或失败记录态）"
+      - "响应或审计能识别失败原因"
+      - "不存在「看起来可用但配置不完整」的租户"
+    verification:
+      - layer: api
+        target: "POST /api/v1/tenants"
+        assert: "失败时不返回成功语义；traceId 可关联失败原因"
+      - layer: db
+        target: "sys_tenant"
+        assert: "status <> 'ACTIVE'"
+    passCriteria: "任何情况下初始化失败都不留下 ACTIVE 租户"
+    automation:
+      level: integration
+      framework: "JUnit5 + 故障注入（Mock/Bean 替换）"
+      suggestedPath: "backend/src/test/java/**/tenant/TenantInitFailureIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  # ============================================================================
+  # B. 生命周期 / 状态管理（PRD01-005）
+  # ============================================================================
+
+  - id: TC-001-006
+    title: "PENDING → ACTIVE 合法转换（初始化完成并启用）"
+    priority: P0
+    types: [api, state-machine, integration]
+    requirements: [PRD01-005]
+    designRefs: ["PRD-01 §5.2 状态转换规则", "ARCH-006 §3.3"]
+    gaps: [GAP-TC001-001]
+    preconditions:
+      - "存在 status=PENDING 的租户（可由 TC-001-001 创建）"
+      - "平台管理员具备 tenant:update"
+    fixtures: [platformAdmin]
+    testData:
+      tenant: {id: "1101", code: "acme-pending", status: "PENDING"}
+      targetStatus: "ACTIVE"
+    steps:
+      - "完成该租户基础配置初始化"
+      - "以平台管理员执行启用操作（PENDING → ACTIVE）"
+      - "查询 sys_tenant.status"
+    expected:
+      - "状态变为 ACTIVE"
+      - "转换写入审计（PRD01-024 租户启用必须审计）"
+      - "启用后企业管理员可登录并管理成员（PRD-01 场景 A 步骤 5）"
+    verification:
+      - layer: api
+        target: "启用租户端点（路径以 API 契约为准，当前 /api/v1/tenants）"
+        assert: "2xx 且返回状态为 ACTIVE"
+      - layer: db
+        target: "sys_tenant"
+        assert: "status='ACTIVE'"
+      - layer: audit
+        target: "ai_audit_log"
+        assert: "存在租户启用记录"
+    passCriteria: "状态转换 + 审计 + 可用性三项均成立"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/tenant/TenantLifecycleIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-007
+    title: "ACTIVE → SUSPENDED 停用；非法直接从 PENDING 停用应拒绝或按状态机拒绝"
+    priority: P0
+    types: [api, state-machine, negative]
+    requirements: [PRD01-005]
+    designRefs: ["PRD-01 §5.2 状态转换规则", "ARCH-006 §3.3"]
+    gaps: [GAP-TC001-001]
+    preconditions:
+      - "tenantA.status=ACTIVE"
+      - "存在 PENDING 租户（用于非法转换尝试）"
+    fixtures: [platformAdmin, tenantA]
+    testData:
+      legal: {tenant: tenantA, to: "SUSPENDED"}
+      illegal: {tenant: "pending-tenant", to: "SUSPENDED"}
+    steps:
+      - "作为平台管理员停用 tenantA（ACTIVE → SUSPENDED）"
+      - "查询 sys_tenant.status 与审计"
+      - "尝试把 PENDING 租户直接置为 SUSPENDED（状态机未列此边）"
+    expected:
+      - "tenantA 成功变为 SUSPENDED 并产生审计"
+      - "PENDING→SUSPENDED 不在 PRD 列出的合法转换内，应拒绝（409 状态冲突类）"
+    verification:
+      - layer: api
+        target: "停用租户端点"
+        assert: "tenantA 2xx；PENDING 租户 4xx 且状态未被改写"
+      - layer: db
+        target: "sys_tenant"
+        assert: "tenantA.status='SUSPENDED'；PENDING 租户仍为 PENDING"
+    passCriteria: "合法转换成功、非法转换被拒且库状态不变"
+    automation:
+      level: api-integration
+      framework: "JUnit5（参数化状态转换矩阵）"
+      suggestedPath: "backend/src/test/java/**/tenant/TenantStateMachineIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-008
+    title: "SUSPENDED 租户禁止创建新的 AI Run"
+    priority: P0
+    types: [api, security, integration]
+    requirements: [PRD01-005]
+    designRefs: ["PRD-01 §5.2 规则1 / 验收标准", "PRD01-021 验收标准", "API契约 §2 /api/v1/ai/runs"]
+    gaps: [GAP-TC001-001]
+    preconditions:
+      - "tenantSuspended.status=SUSPENDED"
+      - "该租户有合法成员用户，但租户已停用"
+    fixtures: [tenantSuspended]
+    testData:
+      actor: "tenantSuspended 的成员用户"
+      request: "POST /api/v1/ai/runs（agentVersionId 或 workflowVersionId）"
+    steps:
+      - "以 tenantSuspended 的成员身份请求创建 Run"
+      - "检查是否产生任何 Run/Task 记录"
+    expected:
+      - "请求被拒绝（403 或 409 状态冲突类，非 2xx）"
+      - "不产生新的 platform_run / platform_task 记录"
+      - "不触发 Python 执行"
+    verification:
+      - layer: api
+        target: "POST /api/v1/ai/runs"
+        assert: "4xx；响应为统一错误结构"
+      - layer: db
+        target: "platform_run / platform_task"
+        assert: "无新增行"
+    passCriteria: "停用租户无法产生新 Run，且无异步副作用"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/tenant/SuspendedTenantRunIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-009
+    title: "SUSPENDED → ACTIVE 恢复后，符合条件用户可重新访问"
+    priority: P0
+    types: [api, state-machine, integration]
+    requirements: [PRD01-005]
+    designRefs: ["PRD-01 §5.2 状态转换规则 / 验收标准"]
+    gaps: [GAP-TC001-001]
+    preconditions:
+      - "tenantSuspended.status=SUSPENDED 且其成员账号仍 ACTIVE"
+    fixtures: [platformAdmin, tenantSuspended]
+    testData:
+      action: "SUSPENDED → ACTIVE"
+    steps:
+      - "平台管理员恢复该租户"
+      - "其成员重新访问受保护接口（如 GET /api/v1/auth/me）"
+      - "成员发起一个受保护业务操作（如查询租户配置）"
+    expected:
+      - "状态变为 ACTIVE"
+      - "成员可正常访问已授权资源"
+      - "恢复动作有审计"
+    verification:
+      - layer: api
+        target: "恢复租户端点 + 成员访问"
+        assert: "恢复 2xx；成员访问 2xx"
+      - layer: db
+        target: "sys_tenant"
+        assert: "status='ACTIVE'"
+    passCriteria: "恢复后可用性恢复且审计完整"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/tenant/TenantResumeIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-010
+    title: "ACTIVE/SUSPENDED → DELETING：立即撤销新的业务访问"
+    priority: P0
+    types: [api, security, integration]
+    requirements: [PRD01-005]
+    designRefs: ["PRD-01 §5.2 规则4 / 验收标准", "ARCH-007 删除先撤权"]
+    gaps: [GAP-TC001-001]
+    preconditions:
+      - "tenantA.status=ACTIVE，存在成员与业务资源"
+      - "平台管理员具备 tenant:delete（CRITICAL 风险）"
+    fixtures: [platformAdmin, tenantA, tenantAUser]
+    testData:
+      action: "发起租户删除"
+    steps:
+      - "平台管理员发起 tenantA 删除"
+      - "检查 sys_tenant.status 变为 DELETING"
+      - "tenantAUser 立即发起任意受保护请求"
+    expected:
+      - "状态为 DELETING"
+      - "新的受保护请求被拒绝（403/404）"
+      - "删除操作有审计记录（PRD01-024）"
+    verification:
+      - layer: api
+        target: "删除租户端点 + 成员受保护请求"
+        assert: "删除请求被接受（若需审批先走审批）；成员请求 4xx"
+      - layer: db
+        target: "sys_tenant"
+        assert: "status='DELETING'"
+    passCriteria: "DELETING 立即撤新访问，且原数据未被默认立即物理删除"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/tenant/TenantDeletingIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-011
+    title: "DELETING → DELETED 仅在清理完成且必要确认后（未完成不得标记 DELETED）"
+    priority: P0
+    types: [api, state-machine, fault-injection]
+    requirements: [PRD01-005]
+    designRefs: ["PRD-01 §5.2 规则5/7 / 验收标准", "PRD-01 场景 G"]
+    gaps: [GAP-TC001-001]
+    preconditions:
+      - "tenantDeleting.status=DELETING"
+      - "可注入异步清理未完成（如 Python ACK 缺失或清理任务未跑）"
+    fixtures: [tenantDeleting]
+    testData:
+      fault: "清理 ACK 缺失 / 清理任务未完成"
+    steps:
+      - "在清理未完成时尝试推进到 DELETED"
+      - "查询 sys_tenant.status"
+      - "完成清理并确认后再次推进"
+    expected:
+      - "清理未完成时不得进入 DELETED；状态保留在 DELETING 且可追踪清理状态"
+      - "清理完成并确认后方可 DELETED"
+      - "删除操作有完整状态与审计记录"
+    verification:
+      - layer: db
+        target: "sys_tenant"
+        assert: "未完成阶段 status='DELETING'；完成后 status='DELETED'"
+      - layer: audit
+        target: "ai_audit_log"
+        assert: "存在删除发起/完成记录"
+    passCriteria: "不存在「假删除成功」路径；DELETED 仅在清理确认后出现"
+    automation:
+      level: integration
+      framework: "JUnit5 + 故障注入"
+      suggestedPath: "backend/src/test/java/**/tenant/TenantDeleteCompletionIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-012
+    title: "DELETED 不能作为普通恢复操作直接重新启用"
+    priority: P1
+    types: [api, state-machine, negative]
+    requirements: [PRD01-005]
+    designRefs: ["PRD-01 §5.2 规则6"]
+    gaps: [GAP-TC001-001]
+    preconditions:
+      - "tenantDeleted.status=DELETED"
+    fixtures: [platformAdmin, tenantDeleted]
+    testData:
+      action: "尝试对 DELETED 租户执行恢复/启用"
+    steps:
+      - "平台管理员对 tenantDeleted 调用恢复（SUSPENDED→ACTIVE 或等价启用入口）"
+    expected:
+      - "请求被拒绝（409 状态冲突类）"
+      - "状态仍为 DELETED，不出现 ACTIVE"
+    verification:
+      - layer: api
+        target: "恢复/启用租户端点"
+        assert: "4xx"
+      - layer: db
+        target: "sys_tenant"
+        assert: "status='DELETED' 未变"
+    passCriteria: "DELETED 不可被普通恢复路径复活"
+    automation:
+      level: api-integration
+      framework: "JUnit5"
+      suggestedPath: "backend/src/test/java/**/tenant/TenantDeletedRecoveryIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-013
+    title: "状态变更受乐观锁（row_version / If-Match）保护，并发更新只成功一次"
+    priority: P0
+    types: [api, concurrency]
+    requirements: [PRD01-005, API契约 §1]
+    designRefs: ["API契约 §1（管理 PUT/PATCH 用 If-Match 父对象 rowVersion；412 版本冲突；缺 If-Match 428）", "DB-001 ck_sys_tenant_row_version"]
+    gaps: []
+    preconditions:
+      - "tenantA.status=ACTIVE，row_version=0"
+    fixtures: [platformAdmin, tenantA]
+    testData:
+      twoRequests:
+        - {ifMatch: "0", to: "SUSPENDED"}
+        - {ifMatch: "0", to: "SUSPENDED"}
+    steps:
+      - "两个并发请求以相同 If-Match=0 更新同一租户状态"
+      - "缺 If-Match 头再发一个更新请求"
+      - "检查最终 row_version 与 status"
+    expected:
+      - "并发请求中仅一个成功，另一个返回 412"
+      - "缺少 If-Match 返回 428"
+      - "row_version 恰好 +1"
+    verification:
+      - layer: api
+        target: "PUT/PATCH /api/v1/tenants/{id}"
+        assert: "1 个 2xx、1 个 412；缺头返回 428"
+      - layer: db
+        target: "sys_tenant"
+        assert: "row_version 严格递增且未丢更新"
+    passCriteria: "乐观锁三态（成功/412/428）全部符合契约"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + 并发线程 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/tenant/TenantOptimisticLockIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  # ============================================================================
+  # C. 配置与权限（PRD01-006 / AUTH-SPEC-001）
+  # ============================================================================
+
+  - id: TC-001-014
+    title: "企业管理员只能修改本租户配置，无法修改平台全局配置或关闭平台强制安全策略"
+    priority: P0
+    types: [api, security, negative]
+    requirements: [PRD01-006]
+    designRefs: ["PRD-01 §5.3 业务规则1/2 / 验收标准", "AUTH-SPEC-001 tenant:update"]
+    gaps: []
+    preconditions:
+      - "tenantAAdmin（租户 A 企业管理员）已认证，具备 tenant:update"
+      - "policy_json 中存在平台强制安全策略项（若未建模，记 BLOCKED 并登记）"
+    fixtures: [tenantAAdmin, tenantA]
+    testData:
+      allowed: "修改本租户名称/默认时区等允许字段"
+      forbidden:
+        - "修改不属于本租户的配置（如 tenantB 配置）"
+        - "关闭平台强制安全策略项"
+    steps:
+      - "tenantAAdmin 修改 tenantA 允许字段"
+      - "tenantAAdmin 尝试修改 tenantB 配置"
+      - "tenantAAdmin 尝试关闭平台强制策略"
+    expected:
+      - "允许字段修改成功且写审计（含变更前后值）"
+      - "越权修改被拒绝（404 越权资源或 403 无动作权限）"
+      - "平台强制安全策略不能被租户关闭"
+    verification:
+      - layer: api
+        target: "PUT 租户配置端点"
+        assert: "本租户 2xx；跨租户 4xx；关闭强制策略 4xx"
+      - layer: audit
+        target: "ai_audit_log"
+        assert: "配置变更记录含 before/after 摘要与操作者"
+    passCriteria: "三场景均符合预期；强制策略不可被降级"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/tenant/TenantConfigIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-015
+    title: "同一用户加入多个租户，租户 A 的权限不继承到租户 B"
+    priority: P0
+    types: [api, security, integration]
+    requirements: [PRD01-002, DEC-PRD-003]
+    designRefs: ["PRD-01 §3.2", "DEC-PRD-003 §1.1 规则 1-5", "DEC-PRD-003 §3 成员表要求"]
+    gaps: [GAP-TC001-002]
+    preconditions:
+      - "用户 U 同时是 tenantA（角色 ADMIN）与 tenantB（角色 EMPLOYEE）的成员"
+      - "当前 DDL 尚缺成员关系表（GAP-TC001-002），前置数据按设计准备"
+    fixtures: [tenantA, tenantB]
+    testData:
+      user: "shared-user-2009"
+      memberships:
+        - {tenant: tenantA, role: "TENANT_ADMIN"}
+        - {tenant: tenantB, role: "EMPLOYEE"}
+    steps:
+      - "以用户在 tenantA 上下文发起 ADMIN 动作（如修改 tenantA 配置）"
+      - "切换到 tenantB 上下文后重复同样 ADMIN 动作"
+    expected:
+      - "tenantA 下允许（若权限满足）"
+      - "tenantB 下因角色为 EMPLOYEE 而拒绝（403 ACCESS_DENIED 类）"
+      - "权限按「用户 × 租户 → 成员角色 → 权限」独立计算，不跨租户继承"
+    verification:
+      - layer: api
+        target: "受保护管理端点"
+        assert: "tenantA 2xx；tenantB 4xx"
+      - layer: db
+        target: "成员关系表（待建，GAP-TC001-002）"
+        assert: "同一 user 在多租户各有一行 membership"
+    passCriteria: "跨租户权限不继承；成员关系独立存储"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/tenant/MultiTenantMembershipIT.java"
+      executableNow: false
+      note: "依赖 GAP-TC001-002 收敛（成员表）"
+    status: NOT_RUN
+
+  - id: TC-001-016
+    title: "跨租户访问：租户 A 用户访问租户 B 资源返回 404，不泄露存在性"
+    priority: P0
+    types: [security, api, negative]
+    requirements: [PRD01-021, DEC-PRD-003]
+    designRefs: ["PRD-01 §13 异常表", "PRD-01 场景 C", "ARCH-007 §3.5 铁律 3", "API契约 §1（越权资源 404）"]
+    gaps: []
+    preconditions:
+      - "tenantA 与 tenantB 各有资源（如知识库/Agent）"
+      - "tenantAUser 不属于 tenantB"
+    fixtures: [tenantA, tenantB, tenantAUser]
+    testData:
+      crossRequests:
+        - "GET /api/v1/resources/{type}/{tenantB资源id}/acl"
+        - "GET /api/v1/knowledge-bases/{tenantB_kb_id}"
+        - "GET /api/v1/ai/runs/{tenantB_runId}"
+    steps:
+      - "tenantAUser 携带正常凭证请求 tenantB 资源"
+      - "对比访问不存在资源与访问他人资源的状态码与错误体"
+    expected:
+      - "返回 404（越权资源 404，不返回 403 细节）"
+      - "「不存在」与「无权」的响应不可区分（不泄露存在性）"
+      - "不返回任何 tenantB 的业务数据"
+    verification:
+      - layer: api
+        target: "各租户资源 GET 端点"
+        assert: "404 且错误体不含资源正文/存在性提示"
+      - layer: audit
+        target: "ai_audit_log"
+        assert: "越权尝试可被记录（若审计策略要求）"
+    passCriteria: "跨租户访问一律 404，无数据泄漏"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/security/CrossTenantAccessIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  # ============================================================================
+  # D. 租户上下文（PRD01-021 / DEC-PRD-003 §4.1）
+  # ============================================================================
+
+  - id: TC-001-017
+    title: "篡改请求中的 tenantId 不能访问其他租户"
+    priority: P0
+    types: [security, api, negative]
+    requirements: [PRD01-021]
+    designRefs: ["PRD-01 §10.2 规则1/2 / 验收标准", "ARCH-007 §3.5 铁律 1", "API契约 §14.2"]
+    gaps: []
+    preconditions:
+      - "tenantAUser 已认证，服务端会话租户为 tenantA"
+    fixtures: [tenantAUser, tenantB]
+    testData:
+      tamper:
+        - "body 中 tenantId 改为 1002"
+        - "查询参数 ?tenantId=1002"
+        - "请求头 X-Tenant-Id: 1002"
+    steps:
+      - "tenantAUser 分别以三种方式篡改 tenantId 发起受保护请求"
+      - "核对服务端实际使用的租户上下文"
+    expected:
+      - "服务端忽略客户端自报 tenantId，仍按会话租户 tenantA 处理"
+      - "若请求目标属 tenantB，则返回 404（不泄露存在性）或按服务端租户范围处理"
+      - "tenant_id 只能来自服务端验证的会话/Delegation"
+    verification:
+      - layer: api
+        target: "受保护 API"
+        assert: "篡改 tenantId 不产生跨租户数据；响应 404 或限域处理"
+      - layer: log
+        target: "访问日志/trace"
+        assert: "服务端使用的 tenant 为会话租户，非客户端输入"
+    passCriteria: "三种篡改方式均无法跨租户"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/security/TenantContextTamperIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-018
+    title: "切换到未加入的租户被拒绝（切租户必须重新验证成员关系与租户状态）"
+    priority: P0
+    types: [security, api, negative]
+    requirements: [PRD01-021, DEC-PRD-003]
+    designRefs: ["PRD-01 §10.2 规则3/4", "DEC-PRD-003 §3", "API契约 §2（/auth/me）"]
+    gaps: [GAP-TC001-002]
+    preconditions:
+      - "tenantAUser 只属于 tenantA，未加入 tenantB"
+    fixtures: [tenantAUser, tenantB]
+    testData:
+      targetTenant: "1002"
+    steps:
+      - "tenantAUser 尝试切换当前租户到 tenantB"
+      - "尝试访问 tenantB 的受保护资源"
+    expected:
+      - "切换被拒绝（403 或 404，不颁发 tenantB 上下文令牌）"
+      - "不产生 tenantB 的有效会话/活跃租户"
+    verification:
+      - layer: api
+        target: "租户切换端点"
+        assert: "4xx；不返回 tenantB 的 token/上下文"
+    passCriteria: "未加入租户无法获得访问上下文"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/security/TenantSwitchIT.java"
+      executableNow: false
+      note: "成员关系表 GAP-TC001-002"
+    status: NOT_RUN
+
+  - id: TC-001-019
+    title: "请求身份与租户上下文不匹配时被拒绝"
+    priority: P0
+    types: [security, api, negative]
+    requirements: [PRD01-021]
+    designRefs: ["PRD-01 §10.2 验收标准"]
+    gaps: [GAP-TC001-004]
+    preconditions:
+      - "存在两个用户的 token（tenantAUser / tenantBUser）"
+    fixtures: [tenantAUser, tenantBUser, tenantA, tenantB]
+    testData:
+      mismatch:
+        - "使用 tenantBUser 的 token 搭配 tenantA 上下文"
+        - "使用伪造/篡改的 token claims（tenantId 与 sub 不一致）"
+    steps:
+      - "用不匹配的 token 与上下文发起请求"
+    expected:
+      - "请求被拒绝（401 UNAUTHORIZED 或 403 ACCESS_DENIED 类）"
+      - "不产生跨租户操作"
+    verification:
+      - layer: api
+        target: "受保护 API"
+        assert: "4xx；无跨租户副作用"
+    passCriteria: "身份与租户上下文绑定校验生效"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/security/TenantIdentityMismatchIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-020
+    title: "无有效凭证访问受保护端点返回 401（不得用 403 掩盖 401）"
+    priority: P1
+    types: [api, negative]
+    requirements: [PRD01-021, PRD01-020]
+    designRefs: ["API契约 §9（UNAUTHORIZED 401）", "errors/modules/auth.yaml 约束"]
+    gaps: []
+    preconditions:
+      - "未携带任何凭证"
+    fixtures: []
+    testData:
+      request: "GET /api/v1/auth/me 无 Authorization"
+    steps:
+      - "不带凭证请求受保护端点"
+      - "带过期/损坏凭证再请求"
+    expected:
+      - "无凭证返回 401，错误码 UNAUTHORIZED"
+      - "损坏凭证返回 401"
+      - "401 与 403 边界清晰：已证明身份但无权限才 403"
+    verification:
+      - layer: api
+        target: "受保护端点"
+        assert: "401 + error.code=UNAUTHORIZED"
+    passCriteria: "401/403 边界符合契约"
+    automation:
+      level: api-integration
+      framework: "JUnit5"
+      suggestedPath: "backend/src/test/java/**/security/Auth401IT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-021
+    title: "租户配置变更记录操作者与变更前后值，且不影响已冻结的 Run Manifest"
+    priority: P1
+    types: [api, audit, integration]
+    requirements: [PRD01-006, PRD01-024]
+    designRefs: ["PRD-01 §5.3 规则3/4 / 验收标准"]
+    gaps: [GAP-TC001-003]
+    preconditions:
+      - "tenantA 已有一个进行中的 Run，绑定某 Manifest 版本"
+      - "tenantAAdmin 具备 tenant:update"
+    fixtures: [tenantAAdmin, tenantA]
+    testData:
+      change: "修改租户展示名/默认时区"
+    steps:
+      - "tenantAAdmin 修改配置"
+      - "检查审计记录 before/after"
+      - "检查进行中 Run 的 manifestHash 与绑定版本"
+    expected:
+      - "审计记录含操作者、变更时间、变更前后值"
+      - "已冻结 Run 的 manifest 版本/hash 不变（配置变更不改写已冻结运行）"
+    verification:
+      - layer: audit
+        target: "ai_audit_log"
+        assert: "before_snapshot/after_snapshot 含变更差异"
+      - layer: db
+        target: "platform_run / ai_manifest"
+        assert: "manifest_hash 未因配置变更而改变"
+    passCriteria: "可追溯 + 不破坏已冻结运行"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/tenant/TenantConfigAuditIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-022
+    title: "租户创建/停用/删除均产生审计记录，且审计不可被普通管理员篡改"
+    priority: P0
+    types: [audit, security]
+    requirements: [PRD01-024]
+    designRefs: ["PRD-01 §12.1", "PRD-01 §12 审计规则1-5"]
+    gaps: [GAP-TC001-005]
+    preconditions:
+      - "已执行租户创建、停用、删除操作各一次"
+      - "存在普通企业管理员账号"
+    fixtures: [platformAdmin, tenantAAdmin]
+    testData:
+      events: [tenant:create, tenant:disable, tenant:delete]
+    steps:
+      - "按 resource 查询 ai_audit_log"
+      - "普通企业管理员尝试修改/删除审计记录"
+    expected:
+      - "三个动作均有审计记录，含 event 唯一标识/操作者/目标对象/时间/结果/trace"
+      - "普通管理员不能修改历史审计记录（无该动作或拒绝）"
+      - "审计记录不含密钥或完整业务正文"
+    verification:
+      - layer: audit
+        target: "ai_audit_log"
+        assert: "三条记录存在且字段完整"
+      - layer: api
+        target: "审计修改/删除入口（若有）"
+        assert: "普通管理员 4xx"
+    passCriteria: "审计完整、不可篡改、不泄漏敏感信息"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/tenant/TenantAuditTrailIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-023
+    title: "平台管理员跨租户管理可查租户信息，但不自动拥有业务正文读取权"
+    priority: P0
+    types: [security, api, negative]
+    requirements: [PRD01-018]
+    designRefs: ["PRD-01 §9.1", "AUTH-SPEC-001 tenant:view"]
+    gaps: []
+    preconditions:
+      - "platformAdmin 具备 tenant:view / tenant:update / tenant:disable"
+      - "tenantA 有业务正文（如对话/文档）"
+    fixtures: [platformAdmin, tenantA]
+    testData:
+      allowed: "查询 tenantA 基本信息 / 运行状态"
+      forbidden: "直接读取 tenantA 的业务正文（如 /conversations/{id}/messages、/documents/{id}/content）"
+    steps:
+      - "platformAdmin 查询租户基本信息与运行状态"
+      - "platformAdmin 尝试直接读取 tenantA 业务正文"
+    expected:
+      - "基本信息/状态查询允许（受 tenant:view 约束）"
+      - "业务正文读取被拒绝（403 或 404），不因平台管理身份自动放行"
+      - "跨租户越权尝试可入审计"
+    verification:
+      - layer: api
+        target: "租户查询端点 vs 正文读取端点"
+        assert: "查询 2xx；正文 4xx"
+    passCriteria: "平台管理员不因身份自动读取租户业务正文"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/security/PlatformAdminBoundaryIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-024
+    title: "平台管理员不能通过切换客户端 tenantId 绕过跨租户授权"
+    priority: P1
+    types: [security, api, negative]
+    requirements: [PRD01-018, PRD01-019]
+    designRefs: ["PRD-01 §9.2 验收标准"]
+    gaps: []
+    preconditions:
+      - "platformAdmin 未持有效紧急授权"
+    fixtures: [platformAdmin, tenantA]
+    testData:
+      tamper: "在请求中把 tenantId 改为 tenantA 的 1001"
+    steps:
+      - "platformAdmin 篡改 tenantId 发起受保护请求"
+    expected:
+      - "服务端按可信上下文处理，不因篡改获得租户内权限"
+      - "敏感正文访问仍被拒绝"
+    verification:
+      - layer: api
+        target: "受保护 API"
+        assert: "4xx 或限域响应，无越权数据"
+    passCriteria: "客户端 tenantId 不能绕过授权"
+    automation:
+      level: api-integration
+      framework: "JUnit5"
+      suggestedPath: "backend/src/test/java/**/security/AdminTenantSpoofIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-025
+    title: "租户停用后不能继续发起受保护操作（包括在途请求的后续调用）"
+    priority: P0
+    types: [security, api, integration]
+    requirements: [PRD01-021, PRD01-005]
+    designRefs: ["PRD-01 §10.2 验收标准", "PRD01-023 授权变更实时生效"]
+    gaps: [GAP-TC001-001]
+    preconditions:
+      - "tenantA 处于 ACTIVE，有活跃会话/在途任务"
+    fixtures: [tenantA, tenantAUser, platformAdmin]
+    testData:
+      action: "SUSPEND 后继续受保护调用"
+    steps:
+      - "平台管理员停用租户"
+      - "使用先前仍有效的会话继续请求受保护接口"
+      - "若存在在途 Agent/Workflow，检查下一次授权复核"
+    expected:
+      - "后续受保护操作被拒绝"
+      - "不依赖历史角色缓存放行"
+      - "在途任务在下一受保护动作前重新校验并停止"
+    verification:
+      - layer: api
+        target: "受保护接口"
+        assert: "停用后请求 4xx"
+      - layer: log/audit
+        target: "授权复核记录"
+        assert: "停用状态被执行链路感知"
+    passCriteria: "租户停用即时生效于后续受保护操作"
+    automation:
+      level: integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/security/TenantSuspendRevokeIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-001-026
+    title: "Python 内部入口拒绝浏览器直连，且不凭普通 Header 认定租户权限"
+    priority: P0
+    types: [security, api, negative]
+    requirements: [PRD01-021]
+    designRefs: ["PRD-01 §10.2 规则7", "API契约 §1（公网只到 Java）", "ARCH-007 §3.5"]
+    gaps: []
+    preconditions:
+      - "Python 内部 API 可访问（本地/测试网络）"
+    fixtures: []
+    testData:
+      attempts:
+        - "浏览器/公网客户端直接请求 Python /internal/v1/**"
+        - "携带自报 tenantId/userId/role Header 请求 Python 内部 API"
+    steps:
+      - "从非受信网络/非服务身份请求 Python 内部端点"
+      - "带普通 Header 尝试绕过"
+    expected:
+      - "无 mTLS 服务身份的直连被拒绝"
+      - "普通 Header 不能构成授权；需合法服务身份 + 绑定 runId 的可信上下文"
+    verification:
+      - layer: api
+        target: "Python /internal/v1/**"
+        assert: "401/403；无业务数据返回"
+    passCriteria: "浏览器无法直连 Python 内部入口，Header 不能授权"
+    automation:
+      level: api-integration
+      framework: "pytest + httpx"
+      suggestedPath: "python-ai/tests/security/test_internal_entry.py"
+      executableNow: false
+      note: "当前 Python 原型是 /api/v1/ai/* 尚未迁移到目标 internal 路径（API契约.md 第3行）"
+    status: NOT_RUN
