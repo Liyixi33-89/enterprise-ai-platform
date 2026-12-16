@@ -206,7 +206,7 @@ CREATE TABLE IF NOT EXISTS ops_incident (
     CONSTRAINT uk_ops_incident_tenant_id UNIQUE (tenant_id, id),
     CONSTRAINT uk_ops_incident_code      UNIQUE (tenant_id, incident_code),
     CONSTRAINT fk_ops_incident_commander FOREIGN KEY (tenant_id, commander_id)
-        REFERENCES sys_user (tenant_id, id),
+        REFERENCES sys_tenant_member (tenant_id, user_id),
     CONSTRAINT ck_ops_incident_status    CHECK (status IN
         ('OPEN','ACKNOWLEDGED','INVESTIGATING','MITIGATED','RESOLVED','CLOSED')),
     CONSTRAINT ck_ops_incident_severity  CHECK (severity IN

@@ -6,10 +6,11 @@
 
 ```mermaid
 erDiagram
-  sys_tenant ||--o{ sys_user : owns
+  sys_tenant ||--o{ sys_tenant_member : owns
+  sys_user ||--o{ sys_tenant_member : belongs
   sys_tenant ||--o{ sys_role : owns
   sys_tenant ||--o{ sys_permission : owns
-  sys_user ||--o{ sys_user_role : binds
+  sys_tenant_member ||--o{ sys_user_role : holds
   sys_role ||--o{ sys_user_role : binds
   sys_role ||--o{ sys_role_permission : grants
   sys_permission ||--o{ sys_role_permission : grants
@@ -52,7 +53,7 @@ erDiagram
   sys_tenant ||--o{ sys_organization : owns
   sys_organization ||--o{ sys_organization : parents
   sys_organization ||--o{ sys_user_organization : contains
-  sys_user ||--o{ sys_user_organization : belongs
+  sys_tenant_member ||--o{ sys_user_organization : joins
   sys_user ||--o{ auth_session : authenticates
   auth_session ||--o{ auth_refresh_token : rotates
   sys_tenant ||--o{ auth_delegation_issuance : issues

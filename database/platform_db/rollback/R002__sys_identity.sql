@@ -15,9 +15,9 @@ BEGIN;
 -- DROP EXTENSION IF EXISTS pg_trgm;
 
 -- 索引随表一并删除；显式列出便于审阅
--- DROP INDEX IF EXISTS uk_sys_user_tenant_username;
--- DROP INDEX IF EXISTS idx_sys_user_tenant_status;
--- DROP INDEX IF EXISTS idx_sys_user_tenant_created_at;
+-- DROP INDEX IF EXISTS uk_sys_user_username;
+-- DROP INDEX IF EXISTS idx_sys_user_status;
+-- DROP INDEX IF EXISTS idx_sys_user_created_at;
 -- DROP INDEX IF EXISTS uk_sys_organization_tenant_code;
 -- DROP INDEX IF EXISTS idx_sys_organization_parent;
 -- DROP INDEX IF EXISTS idx_sys_organization_tenant_status;
@@ -34,12 +34,17 @@ BEGIN;
 -- DROP INDEX IF EXISTS uk_sys_role_permission_binding;
 -- DROP INDEX IF EXISTS idx_sys_role_permission_permission;
 
+-- DROP INDEX IF EXISTS uk_sys_user_email;
+-- DROP INDEX IF EXISTS idx_sys_tenant_member_user;
+-- DROP INDEX IF EXISTS idx_sys_tenant_member_tenant_status;
+
 -- 表：按依赖逆序删除
 DROP TABLE IF EXISTS sys_role_permission;
 DROP TABLE IF EXISTS sys_user_role;
 DROP TABLE IF EXISTS sys_permission;
 DROP TABLE IF EXISTS sys_role;
 DROP TABLE IF EXISTS sys_user_organization;
+DROP TABLE IF EXISTS sys_tenant_member;
 DROP TABLE IF EXISTS sys_organization;
 DROP TABLE IF EXISTS sys_user;
 DROP TABLE IF EXISTS sys_tenant;

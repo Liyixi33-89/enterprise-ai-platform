@@ -55,7 +55,7 @@ CREATE TABLE auth_session (
 
     CONSTRAINT fk_auth_session_user
         FOREIGN KEY (tenant_id, user_id)
-        REFERENCES sys_user (tenant_id, id)
+        REFERENCES sys_tenant_member (tenant_id, user_id)
         ON DELETE RESTRICT,
 
     CONSTRAINT ck_auth_session_status
@@ -249,7 +249,7 @@ CREATE TABLE sys_resource_acl (
 
     CONSTRAINT fk_sys_resource_acl_creator
         FOREIGN KEY (tenant_id, created_by)
-        REFERENCES sys_user (tenant_id, id)
+        REFERENCES sys_tenant_member (tenant_id, user_id)
         ON DELETE RESTRICT,
 
     CONSTRAINT ck_sys_resource_acl_subject_type
@@ -365,7 +365,7 @@ CREATE TABLE auth_delegation_issuance (
 
     CONSTRAINT fk_auth_delegation_user
         FOREIGN KEY (tenant_id, user_id)
-        REFERENCES sys_user (tenant_id, id)
+        REFERENCES sys_tenant_member (tenant_id, user_id)
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_auth_delegation_session

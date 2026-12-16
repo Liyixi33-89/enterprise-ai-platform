@@ -45,14 +45,15 @@ gaps:
     impact: "已收敛：DDL/迁移/DB-001 改为 PRD-01 的 5 态，默认值改 PENDING（见 DEC-DB-002）"
 
   - id: GAP-TC001-002
+    resolution: RESOLVED
+    resolvedBy: "DEC-DB-003（2026-12-16）"
     title: "多租户成员关系表缺失（DEC-PRD-003 方案 B 未落到 DDL）"
     detail: >
-      DEC-PRD-003 §3 要求 sys_user（全局身份）与租户成员关系必须拆表，
-      成员表含 tenant_id/user_id/status/加入时间。当前 DDL（01_sys_identity.sql）
-      没有 user_tenant_membership（或等价表），sys_user 仍挂单一 tenant_id，
-      且 sys_user_role 的复合 FK 指向 sys_user(tenant_id, id)。
+      DEC-PRD-003 §3 要求 sys_user（全局身份）与租户成员关系必须拆表。
+      原 DDL（01_sys_identity.sql）没有成员表，sys_user 仍挂单一 tenant_id，
+      sys_user_role 等 8 个复合 FK 指向 sys_user(tenant_id, id)。
     affects: [TC-001-015, TC-001-025]
-    impact: "「同一用户加入多个租户、角色独立」用例无法按现状执行；切换租户用例无法端到端验证"
+    impact: "已收敛：新增 sys_tenant_member；sys_user 去 tenant_id（全局身份）；8 个 FK 改指成员表（见 DEC-DB-003）"
 
   - id: GAP-TC001-003
     title: "PRD01-004 创建租户必填字段在 sys_tenant 无列"
@@ -689,10 +690,10 @@ cases:
     types: [api, security, integration]
     requirements: [PRD01-002, DEC-PRD-003]
     designRefs: ["PRD-01 §3.2", "DEC-PRD-003 §1.1 规则 1-5", "DEC-PRD-003 §3 成员表要求"]
-    gaps: [GAP-TC001-002]
+    gaps: []
     preconditions:
       - "用户 U 同时是 tenantA（角色 ADMIN）与 tenantB（角色 EMPLOYEE）的成员"
-      - "当前 DDL 尚缺成员关系表（GAP-TC001-002），前置数据按设计准备"
+      - "sys_tenant_member 已建（DEC-DB-003）；前置数据按设计准备"
     fixtures: [tenantA, tenantB]
     testData:
       user: "shared-user-2009"
@@ -711,7 +712,7 @@ cases:
         target: "受保护管理端点"
         assert: "tenantA 2xx；tenantB 4xx"
       - layer: db
-        target: "成员关系表（待建，GAP-TC001-002）"
+        target: "sys_tenant_member"
         assert: "同一 user 在多租户各有一行 membership"
     passCriteria: "跨租户权限不继承；成员关系独立存储"
     automation:
@@ -719,7 +720,7 @@ cases:
       framework: "JUnit5 + Testcontainers"
       suggestedPath: "backend/src/test/java/**/tenant/MultiTenantMembershipIT.java"
       executableNow: false
-      note: "依赖 GAP-TC001-002 收敛（成员表）"
+      note: "成员表已建（DEC-DB-003）"
     status: NOT_RUN
 
   - id: TC-001-016
@@ -807,7 +808,7 @@ cases:
     types: [security, api, negative]
     requirements: [PRD01-021, DEC-PRD-003]
     designRefs: ["PRD-01 §10.2 规则3/4", "DEC-PRD-003 §3", "API契约 §2（/auth/me）"]
-    gaps: [GAP-TC001-002]
+    gaps: []
     preconditions:
       - "tenantAUser 只属于 tenantA，未加入 tenantB"
     fixtures: [tenantAUser, tenantB]
@@ -829,7 +830,7 @@ cases:
       framework: "JUnit5 + Testcontainers"
       suggestedPath: "backend/src/test/java/**/security/TenantSwitchIT.java"
       executableNow: false
-      note: "成员关系表 GAP-TC001-002"
+      note: "成员表已建（DEC-DB-003）"
     status: NOT_RUN
 
   - id: TC-001-019

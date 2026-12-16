@@ -8,7 +8,7 @@
 
 | 项 | 状态 |
 |---|---|
-| `ddl/` | ✅ **已完成**：106 表（platform 80 + engine 26），22 个工具无关 SQL 文件 |
+| `ddl/` | ✅ **已完成**：107 表（platform 81 + engine 26），22 个工具无关 SQL 文件 |
 | `migrations/` | ✅ **platform_db 完成**（Flyway）；⚠️ **ai_engine_db 刻意留空**（Alembic，见 M6） |
 | `rollback/` | ✅ **已完成**：两库共 24 个反向 SQL（platform 16 + engine 8），实机验证可回滚至空库 |
 | `seeds/` | ✅ **已完成**：L1 字典（97 动作）+ L2 系统默认（7 内置角色）；engine 侧占位 |
@@ -30,11 +30,11 @@
 
 | 检查 | 结果 |
 |---|---|
-| **C1 空库全量执行 `ddl/`** | ✅ **PASS** — platform 80 表/350 索引，engine 26 表/86 索引 |
-| **C2 迁移链执行 `migrations/`** | ✅ **PASS** — platform 80 表/350 索引 |
+| **C1 空库全量执行 `ddl/`** | ✅ **PASS** — platform 81 表/352 索引，engine 26 表/86 索引 |
+| **C2 迁移链执行 `migrations/`** | ✅ **PASS** — platform 81 表/352 索引 |
 | **C2 等价性（ddl vs migrations）** | ✅ **PASS** — 列 1127、索引 350、约束 595 **完全一致** |
 | **Seeds 执行 + 幂等复跑** | ✅ **PASS** — `sys_permission(tenant=0)` = **97 条 / 23 资源类型**；`sys_role` = **7 个内置角色** |
-| **回滚链（platform）** | ✅ **PASS** — 正向 80 表 → 逆序回滚 → **0 表**（含 seed 回滚） |
+| **回滚链（platform）** | ✅ **PASS** — 正向 81 表 → 逆序回滚 → **0 表**（含 seed 回滚） |
 | **回滚链（engine）** | ✅ **PASS** — 正向 26 表 → 逆序回滚 → **0 表** |
 | **Alembic 迁移链（engine）** | ✅ **PASS** — `upgrade head` 建 26 表；与 ddl 等价：列 421 / 索引 86 / 约束 183 |
 | **models.py ↔ ddl 一致** | ✅ **PASS** — 表 26/26、列全等、无 M3 违规（`python-ai/scripts/check_models.py`） |
@@ -158,14 +158,14 @@ Flyway 按文件名排序执行 `R__` 脚本，`dictionary` < `system_defaults`�
 
 ---
 
-## DDL 文件清单（106 表）
+## DDL 文件清单（107 表）
 
-### platform_db（80 表 / 14 文件）
+### platform_db（81 表 / 15 文件）
 
 | 文件 | 表数 | 来源 | 覆盖内容 |
 |---|---|---|---|
 | `00_extensions.sql` | 0 | — | 扩展（当前无需） |
-| `01_sys_identity.sql` | 8 | DB-001 | 租户/用户/组织/角色/权限 |
+| `01_sys_identity.sql` | 9 | DB-001 | 租户/用户/成员/组织/角色/权限 |
 | `02_sys_authorization.sql` | 5 | DB-002 | 会话/RefreshToken/ACL/Delegation 签发撤销 |
 | `03_sys_config_model.sql` | 5 | DB-003 | Provider/Model/Route/API Key |
 | `04_sys_config_prompt.sql` | 2 | DB-004 | Prompt 与版本 |
@@ -198,7 +198,7 @@ Flyway 按文件名排序执行 `R__` 脚本，`dictionary` < `system_defaults`�
 |---|---|
 | `数据字典` 登记 | **106** |
 | `ddl/*.sql` 实际 | **106** |
-| **`platform_db`** | **81**（含 sys_tenant 不计 tenant_id 惯例）→ 实际 80 表 |
+| **`platform_db`** | **81** 表（含 sys_tenant、sys_user 不计 tenant_id 惯例） |
 | **`ai_engine_db`** | **26** |
 
 ---
@@ -319,4 +319,4 @@ for f in migrations/V*.sql migrations/R__*.sql; do psql -d platform_db -v ON_ERR
 
 ### platform_db rollback（16 文件）
 
-与 `migrations/` 一一对应：`V002__x.sql` → `R002__x.sql`。合计覆盖 80 表。
+与 `migrations/` 一一对应：`V002__x.sql` → `R002__x.sql`。合计覆盖 81 表。

@@ -78,7 +78,7 @@ database/
 ├── scripts/
 │   └── check_ddl.py                 ← 静态校验（C3/C4/唯一约束支撑/migrations 规范）
 ├── platform_db/                     ← Java 唯一管理（Flyway）
-│   ├── ddl/                         ← 【权威源】工具无关纯 SQL（15 文件 / 80 表）
+│   ├── ddl/                         ← 【权威源】工具无关纯 SQL（15 文件 / 81 表）
 │   │   ├── 00_extensions.sql
 │   │   ├── 01_sys_identity.sql
 │   │   ├── 02_sys_authorization.sql
@@ -207,7 +207,7 @@ database/
 | 类型 | 模式 | 示例 |
 |---|---|---|
 | 主键 | `pk_{表名}` | `pk_sys_user` |
-| 唯一约束 | `uk_{表名}_{列缩写}` | `uk_sys_user_tenant_username` |
+| 唯一约束 | `uk_{表名}_{列缩写}` | `uk_sys_user_username` |
 | 外键 | `fk_{表名}_{引用表}_{列}` | `fk_ai_agent_version_prompt_version` |
 | 普通索引 | `ix_{表名}_{列缩写}` | `ix_ai_document_version_status` |
 | 检查约束 | `ck_{表名}_{语义}` | `ck_ai_usage_record_amount_nonneg` |

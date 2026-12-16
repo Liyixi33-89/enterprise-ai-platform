@@ -120,7 +120,9 @@ for db, other in (('platform_db', ENGINE_PAT), ('ai_engine_db', PLATFORM_PAT)):
         uniq[t] = uniq_sets(body)
         if 'PRIMARY KEY' not in stmt.upper():
             errors.append('[%s] %s 缺 PRIMARY KEY' % (db, t))
-        if t != 'sys_tenant' and 'TENANT_ID' not in stmt.upper():
+        # sys_tenant 是租户主表本身；sys_user 是**全局身份**表
+        # （DEC-PRD-003 方案 B / DEC-DB-003：用户与租户成员关系拆表），两者无 tenant_id 属设计预期。
+        if t not in ('sys_tenant', 'sys_user') and 'TENANT_ID' not in stmt.upper():
             warns.append('[%s] %s 无 tenant_id' % (db, t))
         ddl_stmts[t] = stmt
         ddl_owner[t] = db
@@ -323,6 +325,49 @@ if os.path.isfile(_tenant_ddl):
         '/'.join(_vals) if _m else '?', _m2.group(1) if _m2 else '?'))
 else:
     errors.append('[tenant] 缺少 ddl/01_sys_identity.sql')
+
+# ---------- 3.7 租户成员关系（DEC-DB-003 / GAP-TC001-002） ----------
+# sys_user 必须是全局身份（无 tenant_id）；sys_tenant_member 必须存在；
+# 8 个原指向 sys_user(tenant_id,id) 的复合外键必须改指成员表。
+_platform_ddl_dir = os.path.join(ROOT, 'platform_db', 'ddl')
+_all_platform = ''
+for _f in sorted(os.listdir(_platform_ddl_dir)):
+    if _f.endswith('.sql'):
+        _all_platform += io.open(os.path.join(_platform_ddl_dir, _f), encoding='utf-8').read() + '\n'
+
+if 'CREATE TABLE sys_tenant_member' not in _all_platform:
+    errors.append('[member] 缺少 sys_tenant_member（DEC-DB-003 裁定一）')
+else:
+    _mm = re.search(r'CREATE TABLE sys_tenant_member\s*\((.*?)\n\);', _all_platform, re.S)
+    _mb = _mm.group(1) if _mm else ''
+    for _need in ('UNIQUE (tenant_id, user_id)', 'UNIQUE (tenant_id, id)',
+                  'ck_sys_tenant_member_status'):
+        if _need not in _mb:
+            errors.append('[member] sys_tenant_member 缺约束: %s' % _need)
+    for _st in ('ACTIVE', 'SUSPENDED', 'REMOVED'):
+        if "'%s'" % _st not in _mb:
+            errors.append('[member] sys_tenant_member.status 缺状态: %s' % _st)
+
+# sys_user 必须无 tenant_id
+_su = re.search(r'CREATE TABLE sys_user\s*\((.*?)\n\);', _all_platform, re.S)
+if _su:
+    if re.search(r'^\s*tenant_id\b', _su.group(1), re.M):
+        errors.append('[member] sys_user 仍含 tenant_id（DEC-DB-003 裁定一：必须为全局身份）')
+else:
+    errors.append('[member] 未找到 sys_user 定义')
+
+# 旧复合外键不得残留
+if re.search(r'REFERENCES\s+sys_user\s*\(\s*tenant_id\s*,\s*id\s*\)', _all_platform):
+    errors.append('[member] 仍有 FK 指向 sys_user(tenant_id, id)（DEC-DB-003 裁定二：应改指 sys_tenant_member）')
+
+# 成员表必须被 8 个复合外键引用
+_ref_count = len(re.findall(r'REFERENCES\s+sys_tenant_member\s*\(\s*tenant_id\s*,\s*user_id\s*\)',
+                            _all_platform))
+if _ref_count != 8:
+    errors.append('[member] 指向 sys_tenant_member(tenant_id,user_id) 的 FK 应为 8 个，实际=%d' % _ref_count)
+
+print('tenant member: sys_user 无 tenant_id=%s, 成员表FK=%d 个'
+      % (not bool(re.search(r'^\s*tenant_id\b', _su.group(1), re.M)) if _su else False, _ref_count))
 
 # ---------- 4. C3 文档一致 ----------
 if os.path.isdir(DOCS):

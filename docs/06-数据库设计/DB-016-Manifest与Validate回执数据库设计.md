@@ -264,7 +264,7 @@ CREATE TABLE IF NOT EXISTS ai_validation_receipt (
     CONSTRAINT uk_ai_validation_receipt_tenant_id UNIQUE (tenant_id, id),
     CONSTRAINT fk_ai_validation_receipt_tenant    FOREIGN KEY (tenant_id) REFERENCES sys_tenant (id),
     CONSTRAINT fk_ai_validation_receipt_consumer  FOREIGN KEY (tenant_id, consumed_by)
-        REFERENCES sys_user (tenant_id, id),
+        REFERENCES sys_tenant_member (tenant_id, user_id),
     CONSTRAINT ck_ai_validation_receipt_type      CHECK (target_type IN
         ('PROMPT','MODEL','AGENT','TOOL','WORKFLOW')),
     CONSTRAINT ck_ai_validation_receipt_status    CHECK (validation_status IN
