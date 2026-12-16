@@ -14,7 +14,7 @@ CREATE TABLE sys_tenant (
     code VARCHAR(64) NOT NULL,
     name VARCHAR(128) NOT NULL,
 
-    status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE',
+    status VARCHAR(24) NOT NULL DEFAULT 'PENDING',
 
     policy_json JSONB NOT NULL DEFAULT '{}'::jsonb,
 
@@ -33,9 +33,11 @@ CREATE TABLE sys_tenant (
 
     CONSTRAINT ck_sys_tenant_status
         CHECK (status IN (
+            'PENDING',
             'ACTIVE',
             'SUSPENDED',
-            'DEACTIVATED'
+            'DELETING',
+            'DELETED'
         )),
 
     CONSTRAINT ck_sys_tenant_policy_json

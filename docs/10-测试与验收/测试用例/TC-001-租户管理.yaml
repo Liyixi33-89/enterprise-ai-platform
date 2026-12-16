@@ -33,15 +33,16 @@ sources:
 # ------------------------------------------------------------------------------
 gaps:
   - id: GAP-TC001-001
+    resolution: RESOLVED
+    resolvedBy: "DEC-DB-002（2026-12-16）"
     title: "租户状态枚举三方不一致（PRD/ARCH 5 态 vs DDL/DB-001 3 态）"
     detail: >
       PRD-01 PRD01-005 与 ARCH-006 §3.3 规定 PENDING/ACTIVE/SUSPENDED/DELETING/DELETED；
-      database/platform_db/ddl/02 的 sys_tenant.ck_sys_tenant_status
-      （database/platform_db/ddl/01_sys_identity.sql L33-38）与 DB-001 §6.1 只有
-      ACTIVE/SUSPENDED/DEACTIVATED。DOC-002 DEP-ARCH-020 声称「已以 PRD-01 为准」，
-      但未修改 DDL/DB-001；截至 2026-12-16 未检索到把 DDL 收敛为 5 态的裁定记录。
+      原 database/platform_db/ddl/01_sys_identity.sql 的 ck_sys_tenant_status 与 DB-001 §6.1
+      只有 ACTIVE/SUSPENDED/DEACTIVATED。DOC-002 DEP-ARCH-020 声称「已以 PRD-01 为准」，
+      但当时未修改 DDL/DB-001。
     affects: [TC-001-001, TC-001-006, TC-001-007, TC-001-010, TC-001-011, TC-001-012, TC-001-013]
-    impact: "用例按 PRD-01 5 态编写；在 DDL 收敛前，涉及 PENDING/DELETING/DELETED 的断言会失败"
+    impact: "已收敛：DDL/迁移/DB-001 改为 PRD-01 的 5 态，默认值改 PENDING（见 DEC-DB-002）"
 
   - id: GAP-TC001-002
     title: "多租户成员关系表缺失（DEC-PRD-003 方案 B 未落到 DDL）"
@@ -160,7 +161,7 @@ cases:
     types: [api, integration]
     requirements: [PRD01-004, PRD01-005]
     designRefs: ["PRD-01 §5.1", "DB-001 §6.1 sys_tenant", "API契约 §2 /api/v1/tenants"]
-    gaps: [GAP-TC001-001, GAP-TC001-003]
+    gaps: [GAP-TC001-003]
     preconditions:
       - "平台管理员已认证并具备 tenant:create"
       - "code=acme-new-001 在 sys_tenant 中不存在"
@@ -317,7 +318,7 @@ cases:
     types: [integration, fault-injection]
     requirements: [PRD01-004]
     designRefs: ["PRD-01 §5.1 规则6", "PRD-01 §5.1 验收标准"]
-    gaps: [GAP-TC001-001]
+    gaps: []
     preconditions:
       - "可注入默认配置初始化的失败（如默认角色/权限初始化抛错）"
     fixtures: [platformAdmin]
@@ -357,7 +358,7 @@ cases:
     types: [api, state-machine, integration]
     requirements: [PRD01-005]
     designRefs: ["PRD-01 §5.2 状态转换规则", "ARCH-006 §3.3"]
-    gaps: [GAP-TC001-001]
+    gaps: []
     preconditions:
       - "存在 status=PENDING 的租户（可由 TC-001-001 创建）"
       - "平台管理员具备 tenant:update"
@@ -397,7 +398,7 @@ cases:
     types: [api, state-machine, negative]
     requirements: [PRD01-005]
     designRefs: ["PRD-01 §5.2 状态转换规则", "ARCH-006 §3.3"]
-    gaps: [GAP-TC001-001]
+    gaps: []
     preconditions:
       - "tenantA.status=ACTIVE"
       - "存在 PENDING 租户（用于非法转换尝试）"
@@ -433,7 +434,7 @@ cases:
     types: [api, security, integration]
     requirements: [PRD01-005]
     designRefs: ["PRD-01 §5.2 规则1 / 验收标准", "PRD01-021 验收标准", "API契约 §2 /api/v1/ai/runs"]
-    gaps: [GAP-TC001-001]
+    gaps: []
     preconditions:
       - "tenantSuspended.status=SUSPENDED"
       - "该租户有合法成员用户，但租户已停用"
@@ -469,7 +470,7 @@ cases:
     types: [api, state-machine, integration]
     requirements: [PRD01-005]
     designRefs: ["PRD-01 §5.2 状态转换规则 / 验收标准"]
-    gaps: [GAP-TC001-001]
+    gaps: []
     preconditions:
       - "tenantSuspended.status=SUSPENDED 且其成员账号仍 ACTIVE"
     fixtures: [platformAdmin, tenantSuspended]
@@ -504,7 +505,7 @@ cases:
     types: [api, security, integration]
     requirements: [PRD01-005]
     designRefs: ["PRD-01 §5.2 规则4 / 验收标准", "ARCH-007 删除先撤权"]
-    gaps: [GAP-TC001-001]
+    gaps: []
     preconditions:
       - "tenantA.status=ACTIVE，存在成员与业务资源"
       - "平台管理员具备 tenant:delete（CRITICAL 风险）"
@@ -540,7 +541,7 @@ cases:
     types: [api, state-machine, fault-injection]
     requirements: [PRD01-005]
     designRefs: ["PRD-01 §5.2 规则5/7 / 验收标准", "PRD-01 场景 G"]
-    gaps: [GAP-TC001-001]
+    gaps: []
     preconditions:
       - "tenantDeleting.status=DELETING"
       - "可注入异步清理未完成（如 Python ACK 缺失或清理任务未跑）"
@@ -576,7 +577,7 @@ cases:
     types: [api, state-machine, negative]
     requirements: [PRD01-005]
     designRefs: ["PRD-01 §5.2 规则6"]
-    gaps: [GAP-TC001-001]
+    gaps: []
     preconditions:
       - "tenantDeleted.status=DELETED"
     fixtures: [platformAdmin, tenantDeleted]
@@ -1031,7 +1032,7 @@ cases:
     types: [security, api, integration]
     requirements: [PRD01-021, PRD01-005]
     designRefs: ["PRD-01 §10.2 验收标准", "PRD01-023 授权变更实时生效"]
-    gaps: [GAP-TC001-001]
+    gaps: []
     preconditions:
       - "tenantA 处于 ACTIVE，有活跃会话/在途任务"
     fixtures: [tenantA, tenantAUser, platformAdmin]

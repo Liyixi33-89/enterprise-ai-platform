@@ -295,6 +295,35 @@ if hash_len_only or hash_no_check:
 print('hash 列: hex=%d len-only=%d none=%d'
       % (hex_checked, hash_len_only, hash_no_check))
 
+# ---------- 3.6 租户状态枚举（DEC-DB-002 / PRD-01 PRD01-005 5 态） ----------
+# 真源：PRD-01 PRD01-005 的 5 态；DEC-DB-002 裁定 DDL 收敛。
+# 任何回退到 3 态（含已废弃的 DEACTIVATED）都会在此失败。
+TENANT_STATUS_EXPECTED = ['PENDING', 'ACTIVE', 'SUSPENDED', 'DELETING', 'DELETED']
+_tenant_ddl = os.path.join(ROOT, 'platform_db', 'ddl', '01_sys_identity.sql')
+if os.path.isfile(_tenant_ddl):
+    _t = io.open(_tenant_ddl, encoding='utf-8').read()
+    _m = re.search(
+        r"ck_sys_tenant_status\s*CHECK\s*\(\s*status\s+IN\s*\((.*?)\)\s*\)",
+        _t, re.S)
+    if not _m:
+        errors.append('[tenant] 未在 01_sys_identity.sql 定位到 ck_sys_tenant_status')
+    else:
+        _vals = re.findall(r"'([^']+)'", _m.group(1))
+        if _vals != TENANT_STATUS_EXPECTED:
+            errors.append('[tenant] sys_tenant.status 枚举与 DEC-DB-002 不符: '
+                          '实际=%s 期望=%s' % (_vals, TENANT_STATUS_EXPECTED))
+        if 'DEACTIVATED' in _vals:
+            errors.append('[tenant] sys_tenant.status 仍含已废弃的 DEACTIVATED')
+    # 默认值必须是 PENDING（PRD-01 §5.1 规则 3 新租户初始态）
+    _m2 = re.search(r"CREATE TABLE sys_tenant\s*\(.*?status\s+VARCHAR\(24\)\s+NOT NULL\s+DEFAULT\s+'(\w+)'",
+                    _t, re.S)
+    if not _m2 or _m2.group(1) != 'PENDING':
+        errors.append('[tenant] sys_tenant.status 默认值应为 PENDING（DEC-DB-002 §2.2）')
+    print('tenant status: %s (默认 %s)' % (
+        '/'.join(_vals) if _m else '?', _m2.group(1) if _m2 else '?'))
+else:
+    errors.append('[tenant] 缺少 ddl/01_sys_identity.sql')
+
 # ---------- 4. C3 文档一致 ----------
 if os.path.isdir(DOCS):
     doc_stmts = {}
