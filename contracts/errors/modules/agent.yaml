@@ -1,0 +1,70 @@
+# 模块错误码 —— agent（Agent / Tool / Workflow 定义）
+#
+# 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
+# 本文件是**视图**：只引用 catalog 已有常量，不重复定义 httpStatus/retryable。
+#
+# ⚠️ 注意归属：catalog 把 TOOL_RESULT_UNKNOWN / TOOL_SCHEMA_INVALID 归在
+#    RUN 模块（见 run.yaml），不在 AGENT 模块。本文件只列 AGENT 模块的码，
+#    并通过 relatedCodes 指向它们。
+
+version: "1.0"
+lastModified: "2026-12-16"
+
+module: AGENT
+description: "Agent / Tool / Workflow 定义类错误码"
+
+codes:
+  - code: AGENT_WORKFLOW_NODE_UNSUPPORTED
+    role: "工作流节点类型不受支持"
+    clientAction: "改用已支持的节点类型，或等待平台支持"
+    legacyCode: "WORKFLOW_NODE_UNSUPPORTED"
+    notes: |
+      ⚠️ 原为 WORKFLOW_NODE_UNSUPPORTED，代码中已实际使用但注册表未登记
+      （属契约缺口）。DEC-API-001 §2.5 补入，并按 §2.2 加 AGENT_ 前缀。
+      责任方：配置方（属配置校验类失败，非服务故障，不可通过重试解决）。
+
+# 常被误放到本模块、但 catalog 归属为 RUN 的错误码
+relatedCodes:
+  - code: TOOL_RESULT_UNKNOWN
+    catalogModule: RUN
+    note: |
+      Tool 结果未知，须核验（HTTP 202，非错误终态）。
+      见 run.yaml；对应 Execution status=UNKNOWN（DEC-API-003 §2.5）。
+  - code: TOOL_SCHEMA_INVALID
+    catalogModule: RUN
+    note: "Tool 入参/出参不符合 Schema（422）。见 run.yaml。"
+
+constraints:
+  - rule: "Tool Binding 不等于调用权限"
+    detail: |
+      CONTRACT-005 §10.3：Manifest 中的 Tool Binding
+      只代表该 AgentVersion **配置了**对应 Tool，
+      不代表用户执行时一定有权调用。
+      实际权限须同时满足 7 项：
+      当前用户授权 / AgentVersion Tool Binding / Tool 当前策略 /
+      Delegation.allowedActions / Delegation.resourceScopes /
+      当前资源 ACL / 必要的审批。
+    severity: CRITICAL
+
+  - rule: "风险等级不得由模型降低"
+    detail: |
+      CONTRACT-005 §7.4：模型输出、Prompt 文本、Tool 参数均不得降低风险等级。
+      执行时应取 Policy 的等级与模型声明的 max()。
+    severity: CRITICAL
+
+  - rule: "MCP 远端 Tool 名不得作平台标识"
+    detail: |
+      CONTRACT-006 §9.4：平台必须用内部稳定 Tool ID 作为调用标识。
+      不同 MCP Server 可存在同名远端 Tool，不得因此发生身份冲突。
+    severity: HIGH
+
+  - rule: "MCP Server 不具备平台授权权威"
+    detail: |
+      CONTRACT-006 §8.4：MCP Server 返回的 Tool 列表不代表已通过平台安全审核。
+      未经审核的 Tool 不得被 Agent 使用。
+    severity: CRITICAL
+
+related:
+  - contract: "contracts/security/tool-policy.schema.json"
+  - contract: "contracts/adapters/mcp-capability-snapshot.schema.json"
+  - contract: "contracts/adapters/adapter-execute-request.schema.json"

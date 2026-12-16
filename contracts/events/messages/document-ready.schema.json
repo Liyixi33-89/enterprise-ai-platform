@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/events/messages/document-ready.schema.json",
+  "title": "DocumentReadyPayload",
+  "description": "MQ 事实事件 DocumentReady 的 payload。真源：CONTRACT-001 §4.2（EV-012）；方向 Python → Java。\n\n⚠️ 表示**文档处理完成**（解析/分块/嵌入完成且已写入指定 Generation）。\n⚠️ 不得携带完整文档正文、完整 Context、永久下载 URL（CONTRACT-012 §18.5）。\n⚠️ 处理完成后须由 Java 侧决定是否对检索可见——**就绪不等于已激活**。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["documentId", "documentVersionId", "knowledgeBaseId", "generationId", "status", "occurredAt"],
+  "properties": {
+    "documentId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "documentVersionId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "knowledgeBaseId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "generationId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "写入的目标 Generation。"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["READY", "FAILED"],
+      "description": "处理结果。READY 表示可检索；FAILED 表示处理失败（原因见 errorCode）。"
+    },
+    "chunkCount": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "生成的分块数量。"
+    },
+    "errorCode": {
+      "type": ["string", "null"],
+      "maxLength": 128,
+      "description": "status=FAILED 时的错误码。"
+    },
+    "contentHash": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "处理后内容的 Hash（便于核对是否与上传时一致）。"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "eventSeq": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "allOf": [
+    {
+      "description": "status=FAILED 时应有 errorCode（便于下游定位）。",
+      "if": {
+        "properties": { "status": { "const": "FAILED" } },
+        "required": ["status"]
+      },
+      "then": { "required": ["errorCode"] }
+    }
+  ],
+  "examples": [
+    {
+      "documentId": "70001",
+      "documentVersionId": "71001",
+      "knowledgeBaseId": "100001",
+      "generationId": "100201",
+      "status": "READY",
+      "chunkCount": 42,
+      "errorCode": null,
+      "contentHash": "b1946ac92492d2347c6235b4d2611184a1e2c3d4e5f60718293a4b5c6d7e8f90",
+      "occurredAt": "2026-12-16T08:20:00Z",
+      "eventSeq": 5
+    }
+  ]
+}

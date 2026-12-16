@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/events/messages/usage-measured.schema.json",
+  "title": "UsageMeasuredPayload",
+  "description": "MQ 事实事件 UsageMeasured 的 payload。真源：CONTRACT-009 §13.2（EV-011）；方向 Python → Java。\n\n## ⚠️ 必须遵守的约束（CONTRACT-009 §13.3）\n\n- 不得包含 Provider Key\n- 不得包含长期用户 Token\n- 不得包含完整 Prompt 或模型响应正文\n- 必须包含稳定的调用关联 ID（tenantId + callId + attemptNo）\n- 必须标记计量来源（usageSource）与可信度（usageStatus）\n- 必须能关联 Manifest Hash\n\n## ⚠️ 去重键\n\n重复事件不得重复入账：`tenantId + callId + attemptNo` 是计量幂等键（CONTRACT-009 §12）。\n\n## ⚠️ 未知不等于零\n\n`outputTokens: null` 表示未知，**不得**改写成 0（CONTRACT-009 §4.1）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["usageId", "tenantId", "callId", "attemptNo", "usage"],
+  "properties": {
+    "usageId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "Usage 记录标识。"
+    },
+    "tenantId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "runId": {
+      "type": ["string", "null"],
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "taskId": {
+      "type": ["string", "null"],
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "executionId": {
+      "type": ["string", "null"],
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "manifestHash": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "callId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "逻辑模型调用标识（稳定）。⚠️ 不能只用 providerRequestId（部分 Provider 不返回且非平台唯一）。"
+    },
+    "attemptNo": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "调用尝试序号。与 callId 共同构成计量幂等键。"
+    },
+    "usage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["providerId", "modelVersionId", "usageSource", "usageStatus", "metricType", "inputTokens", "outputTokens", "occurredAt"],
+      "properties": {
+        "providerId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "modelVersionId": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "providerRequestId": { "type": ["string", "null"], "maxLength": 128 },
+        "usageSource": {
+          "type": "string",
+          "enum": ["PROVIDER_RESPONSE", "ENGINE_CALCULATED", "RECONCILED"],
+          "description": "计量来源。"
+        },
+        "usageStatus": {
+          "type": "string",
+          "enum": ["VERIFIED", "PARTIAL", "ESTIMATED", "UNKNOWN"],
+          "description": "计量可信度。UNKNOWN 表示无法确定，不得臆造数值。"
+        },
+        "metricType": {
+          "type": "string",
+          "enum": ["CHAT_COMPLETION", "EMBEDDING", "RERANK", "EVALUATION", "IMAGE", "OTHER"]
+        },
+        "inputTokens": { "type": ["integer", "null"], "minimum": 0 },
+        "outputTokens": { "type": ["integer", "null"], "minimum": 0 },
+        "cachedInputTokens": { "type": ["integer", "null"], "minimum": 0 },
+        "reasoningTokens": { "type": ["integer", "null"], "minimum": 0 },
+        "occurredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Usage 实际发生时间（不是到达 Java 的时间）。"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "description": "CONTRACT-009 §4.1：outputTokens 为 null 表示未知，不得改写为 0（Schema 无法强制，此处明示）。"
+    }
+  ],
+  "examples": [
+    {
+      "usageId": "usage-1001",
+      "tenantId": "10001",
+      "runId": "20001",
+      "taskId": "60001",
+      "executionId": "40001",
+      "manifestHash": "b1946ac92492d2347c6235b4d2611184a1e2c3d4e5f60718293a4b5c6d7e8f90",
+      "callId": "call-1001",
+      "attemptNo": 1,
+      "usage": {
+        "providerId": "provider-01",
+        "modelVersionId": "model-version-01",
+        "providerRequestId": "provider-request-01",
+        "usageSource": "PROVIDER_RESPONSE",
+        "usageStatus": "VERIFIED",
+        "metricType": "CHAT_COMPLETION",
+        "inputTokens": 1200,
+        "outputTokens": 300,
+        "cachedInputTokens": 200,
+        "reasoningTokens": null,
+        "occurredAt": "2026-12-16T08:00:00Z"
+      }
+    }
+  ]
+}

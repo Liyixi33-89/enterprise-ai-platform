@@ -1,0 +1,53 @@
+# 模块错误码 —— eval（模型评测）
+#
+# 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
+# 本文件是**视图**。
+#
+# ⚠️ 本模块**尚无已注册错误码**（catalog 中 module: EVAL 的码为 0）。
+#    CONTRACT-014 §17 建议了一批 EVAL_* 错误码，但尚未写入 catalog，
+#    须走 DEC-API-001 流程后方可成为常量。以下登记为 pendingSuggestions。
+
+version: "1.0"
+lastModified: "2026-12-16"
+
+module: EVAL
+description: "评测任务、数据集与评分错误码"
+
+codes: []
+
+constraints:
+  - rule: "EVAL 错误码必须先注册后使用"
+    detail: |
+      CONTRACT-014 §17 列出的 EVAL_* 均为「建议错误码」，不是已冻结常量。
+      按 DEC-API-001 §2.3，新增码须先改 catalog，再回写文档。
+    severity: MEDIUM
+
+pendingSuggestions:
+  - code: "EVAL_DATASET_NOT_FOUND"
+    httpStatus: 404
+    reason: "数据集不存在"
+  - code: "EVAL_DATASET_VERSION_NOT_FOUND"
+    httpStatus: 404
+    reason: "数据集版本不存在"
+  - code: "EVAL_DATASET_VERSION_NOT_PUBLISHED"
+    httpStatus: 409
+    reason: "数据集版本未发布"
+  - code: "EVAL_DATASET_SCHEMA_INVALID"
+    httpStatus: 422
+    reason: "数据集 Schema 不合法"
+  - code: "EVAL_DATASET_HASH_MISMATCH"
+    httpStatus: 409
+    reason: "数据集内容 Hash 不匹配"
+  - code: "EVAL_DATASET_ACCESS_DENIED"
+    httpStatus: 403
+    reason: "无权访问数据集"
+  - code: "EVAL_SAMPLE_INVALID"
+    httpStatus: 422
+    reason: "评测样本无效"
+  - code: "EVAL_TARGET_NOT_FOUND"
+    httpStatus: 404
+    reason: "被测对象不存在"
+
+related:
+  - contract: "CONTRACT-014-模型评测质量评分与评测结果契约.md"
+    note: "§17 建议错误码清单的来源；§16 事件契约的来源"

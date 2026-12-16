@@ -69,6 +69,9 @@ errors:
     owner: API-003
     generic: true
     legacyCode: "AUTH_UNAUTHORIZED"
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   SERVICE_IDENTITY_REJECTED:
     module: AUTH
@@ -79,6 +82,9 @@ errors:
     owner: API-003
     generic: true
     legacyCode: "AUTH_SERVICE_IDENTITY_REJECTED"
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   DELEGATION_INVALID:
     module: AUTH
@@ -89,6 +95,9 @@ errors:
     owner: API-010
     generic: true
     legacyCode: "AUTH_DELEGATION_INVALID"
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   DELEGATION_EXPIRED:
     module: AUTH
@@ -99,6 +108,9 @@ errors:
     owner: API-010
     generic: true
     legacyCode: "AUTH_DELEGATION_EXPIRED"
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   DELEGATION_SCOPE_EXCEEDED:
     module: AUTH
@@ -109,6 +121,9 @@ errors:
     owner: API-010
     generic: true
     legacyCode: "AUTH_DELEGATION_SCOPE_EXCEEDED"
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   ACCESS_DENIED:
     module: AUTH
@@ -119,6 +134,9 @@ errors:
     owner: API-003
     generic: true
     legacyCode: "AUTH_ACCESS_DENIED"
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   ACCESS_REVOKED:
     module: AUTH
@@ -129,6 +147,9 @@ errors:
     owner: API-003
     generic: true
     legacyCode: "AUTH_ACCESS_REVOKED"
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   # ===== Agent / Tool / Workflow 定义（DEC-API-001 §2.5 补入）=====
   # ⚠️ 本码在代码中已实际返回（python-ai/apps/api/main.py 的
@@ -147,6 +168,8 @@ errors:
     owner: API-007
     sinceVersion: "1.0"
     legacyCode: "WORKFLOW_NODE_UNSUPPORTED"
+    exposure: internal
+    retryCondition: null
 
   # ===== 审批（8 个，来源 API契约.md §9.2，已有前缀）=====
   APPROVAL_NOT_FOUND:
@@ -156,6 +179,9 @@ errors:
     message: "Approval not found."
     description: "审批不存在，或调用方无权查看（不区分二者，避免信息泄漏）。"
     owner: API-009
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   APPROVAL_STATE_INVALID:
     module: APPROVAL
@@ -164,6 +190,9 @@ errors:
     message: "Approval state does not allow this operation."
     description: "当前状态不允许该操作（如对 REJECTED 再次批准）。"
     owner: API-009
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   APPROVAL_EXPIRED:
     module: APPROVAL
@@ -172,6 +201,9 @@ errors:
     message: "Approval expired."
     description: "已过期，不可消费，需重新申请。"
     owner: API-009
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   APPROVAL_REVOKED:
     module: APPROVAL
@@ -180,6 +212,9 @@ errors:
     message: "Approval revoked."
     description: "已撤销，不可消费。"
     owner: API-009
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   APPROVAL_ALREADY_CONSUMED:
     module: APPROVAL
@@ -190,6 +225,9 @@ errors:
       一次性审批已被消费。仅用于**不同**幂等键的二次消费；
       相同 Idempotency-Key 重复请求应返回原消费结果（200），不返回本错误。
     owner: API-009
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   APPROVAL_BINDING_MISMATCH:
     module: APPROVAL
@@ -200,6 +238,9 @@ errors:
       tenantId / resourceId / runId / manifestHash / payloadHash / action
       任一与签发时不符。
     owner: API-009
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   APPROVAL_NOT_PERMITTED:
     module: APPROVAL
@@ -208,6 +249,9 @@ errors:
     message: "Operation not permitted for approver."
     description: "审批人无对应审批权限（含自审批被禁止的场景）。"
     owner: API-009
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   APPROVAL_DECISION_DUPLICATED:
     module: APPROVAL
@@ -216,6 +260,9 @@ errors:
     message: "Decision already submitted."
     description: "重复决策同一审批。"
     owner: API-009
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   # ===== 执行与外部副作用（5 个，来源 API契约.md §9.3）=====
   RUN_BUDGET_EXCEEDED:
@@ -225,6 +272,9 @@ errors:
     message: "Run budget exceeded."
     description: "轮次 / 工具次数 / Token / deadline 超限。"
     owner: API-008
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   TOOL_RESULT_UNKNOWN:
     module: RUN
@@ -236,6 +286,9 @@ errors:
       用 202 而非 5xx，明确表达「状态未知、需核验」而非「失败可重试」。
       客户端不得据此自动重发写操作。
     owner: API-007
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   TOOL_SCHEMA_INVALID:
     module: RUN
@@ -244,6 +297,9 @@ errors:
     message: "Tool input or output violates schema."
     description: "工具入参或出参不符合 Schema。"
     owner: API-007
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   UPSTREAM_UNAVAILABLE:
     module: COMMON
@@ -255,6 +311,9 @@ errors:
       ⚠️ retryable=true 仅表示「通常可重试」；
       若该 503 来自外部写操作的 UNKNOWN 结果，必须走核验而非自动重试。
     owner: API-015
+    exposure: internal
+    retryCondition: "仅在幂等键稳定且未产生外部副作用时重试"
+    sinceVersion: "1.0"
 
   UPSTREAM_TIMEOUT:
     module: COMMON
@@ -263,6 +322,9 @@ errors:
     message: "Upstream call timed out."
     description: "依赖调用超时。写操作超时后须核验副作用，不可直接重试。"
     owner: API-015
+    exposure: internal
+    retryCondition: "仅在幂等键稳定且未产生外部副作用时重试"
+    sinceVersion: "1.0"
 
   # ===== 配置发布校验（2 个，来源 DEC-DB-001 裁定三）=====
   CONFIG_VALIDATION_FAILED:
@@ -272,6 +334,9 @@ errors:
     message: "Configuration validation failed."
     description: "配置校验未通过，details.errors 含具体项。修正后重试。"
     owner: API-007
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   CONFIG_VALIDATION_INDETERMINATE:
     module: CONFIG
@@ -283,3 +348,6 @@ errors:
       用 503 而非 422：422 表示「请求有问题」，503 表示「暂时无法判断」——
       责任方不同。若折叠为 422，运维会去查配置而非查引擎。
     owner: API-007
+    exposure: internal
+    retryCondition: "仅在幂等键稳定且未产生外部副作用时重试"
+    sinceVersion: "1.0"

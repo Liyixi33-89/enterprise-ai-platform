@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/events/commands/cancel-run.schema.json",
+  "title": "CancelRunPayload",
+  "description": "MQ 命令 CancelRun 的 payload。真源：CONTRACT-001 §4.2（EV-004）；方向 Java → Python。\n\n⚠️ 这是**取消请求**，不是「已取消」。\nCONTRACT-008 §7.6：Java 记录取消意图后状态为 CANCEL_REQUESTED，**只有 Python 确认 Execution 已停止并发布事件**，Java 才能投影为 CANCELED。\n⚠️ 重复取消必须幂等，不得重复产生副作用。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["commandId", "runId", "reason", "requestedAt"],
+  "properties": {
+    "commandId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "runId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "reason": {
+      "type": "string",
+      "enum": ["USER_REQUEST", "TIMEOUT", "POLICY", "SYSTEM"],
+      "description": "取消原因。"
+    },
+    "requestedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "用户/系统发起取消的时间（UTC）。"
+    },
+    "requestedBy": {
+      "type": ["string", "null"],
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "发起者用户 ID（系统取消时为 null）。"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
+    }
+  },
+  "examples": [
+    {
+      "commandId": "2b3c4d5e-6f7a-8b9c-0d1e-2f3a4b5c6d7e",
+      "runId": "20001",
+      "reason": "USER_REQUEST",
+      "requestedAt": "2026-12-16T08:30:00Z",
+      "requestedBy": "30001",
+      "schemaVersion": "1.0"
+    }
+  ]
+}

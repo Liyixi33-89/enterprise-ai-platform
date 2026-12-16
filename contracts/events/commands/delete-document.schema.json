@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/events/commands/delete-document.schema.json",
+  "title": "DeleteDocumentPayload",
+  "description": "MQ 命令 DeleteDocument 的 payload。真源：CONTRACT-001 §4.2（EV-007）；方向 Java → Python。\n\n⚠️ **删除是不可逆操作**。删除完成由 DocumentDeleted 事件报告（Python ACK）。\n⚠️ 撤权应立即生效，删除完成需 Python ACK（API契约 §2）。\n⚠️ 必须幂等：重复删除不得产生副作用。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["commandId", "documentId", "knowledgeBaseId", "deletionScope", "requestedAt"],
+  "properties": {
+    "commandId": { "type": "string", "format": "uuid" },
+    "documentId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "documentVersionId": {
+      "type": ["string", "null"],
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "为 null 表示删除该文档的全部版本。"
+    },
+    "knowledgeBaseId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "deletionScope": {
+      "type": "string",
+      "enum": ["DOCUMENT_AND_DERIVATIVES", "DOCUMENT_VERSION_ONLY"],
+      "description": "DOCUMENT_AND_DERIVATIVES：删除文档及其向量/分块等衍生数据。"
+    },
+    "requestedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
+    }
+  },
+  "examples": [
+    {
+      "commandId": "5e6f7a8b-9c0d-1e2f-3a4b-5c6d7e8f9012",
+      "documentId": "70001",
+      "documentVersionId": null,
+      "knowledgeBaseId": "100001",
+      "deletionScope": "DOCUMENT_AND_DERIVATIVES",
+      "requestedAt": "2026-12-16T08:45:00Z",
+      "schemaVersion": "1.0"
+    }
+  ]
+}

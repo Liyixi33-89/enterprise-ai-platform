@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/events/messages/run-status-changed.schema.json",
+  "title": "RunStatusChangedPayload",
+  "description": "MQ 事实事件 RunStatusChanged 的 payload。真源：CONTRACT-001 §4.2（EV-010）；方向 Python → Java；topic `engine.platform.events`。\n\n⚠️ 这是**事实**（已经发生），不是命令。\n\n## ⚠️ 状态命名（DEC-API-003 §2.3）\n\n本事件的 status 是 **Run 投影层状态**，成功值是 `SUCCEEDED` 而非 `SUCCESS`。\n`SUCCESS` 是执行层（Execution）的值，两者故意不同名。\n\n## ⚠️ UNKNOWN 不可折叠为 FAILED\n\n执行结果不确定时，status 应为 `WAITING`（带 reconciliationRequired），\n**不得**报 FAILED——否则会掩盖可能已发生的外部副作用。\n\n## ⚠️ 乱序\n\n消费方须按信封的 aggregateVersion 判断新旧，**旧事件不得覆盖新状态**。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["runId", "executionId", "status", "eventSeq", "occurredAt"],
+  "properties": {
+    "runId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "taskId": {
+      "type": ["string", "null"],
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "executionId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "ACCEPTED",
+        "QUEUED",
+        "RUNNING",
+        "WAITING",
+        "SUCCEEDED",
+        "FAILED",
+        "CANCEL_REQUESTED",
+        "CANCELED",
+        "TIMED_OUT",
+        "REJECTED"
+      ],
+      "description": "投影层 Run 状态（10 态）。⚠️ 不含 SUCCESS（执行层值，DEC-API-003 §2.3）。"
+    },
+    "previousStatus": {
+      "type": ["string", "null"],
+      "maxLength": 32,
+      "description": "变化前的状态（便于对账与审计，可为 null）。"
+    },
+    "waitingReason": {
+      "type": ["string", "null"],
+      "enum": ["APPROVAL", "CALLBACK", "RECONCILIATION", "RESOURCE", "OTHER", null],
+      "description": "status=WAITING 时的等待原因。"
+    },
+    "errorCode": {
+      "type": ["string", "null"],
+      "maxLength": 128,
+      "description": "失败/拒绝时的错误码（应来自 error-catalog.yaml）。"
+    },
+    "reconciliationRequired": {
+      "type": "boolean",
+      "description": "执行结果不确定、需要核验。status 为 WAITING 且存在 UNKNOWN 时应为 true。"
+    },
+    "eventSeq": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Run 内事件序号（**单调递增**，SSE 续传游标）。\n⚠️ 不能用 occurredAt 替代（CONTRACT-008 §14.2）。"
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "finishedAt": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "终态时为结束时间；非终态为 null。⚠️ CANCEL_REQUESTED 不得带 finishedAt。"
+    }
+  },
+  "allOf": [
+    {
+      "description": "CANCEL_REQUESTED 是控制意图不是终态，不得带 finishedAt（CONTRACT-008 §7.6）。",
+      "if": {
+        "properties": { "status": { "const": "CANCEL_REQUESTED" } },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": { "finishedAt": { "type": "null" } }
+      }
+    },
+    {
+      "description": "DEC-API-003 §2.3：投影层不得出现执行层值 SUCCESS。",
+      "not": {
+        "properties": { "status": { "const": "SUCCESS" } },
+        "required": ["status"]
+      }
+    }
+  ],
+  "examples": [
+    {
+      "runId": "20001",
+      "taskId": "60001",
+      "executionId": "40001",
+      "status": "SUCCEEDED",
+      "previousStatus": "RUNNING",
+      "waitingReason": null,
+      "errorCode": null,
+      "reconciliationRequired": false,
+      "eventSeq": 42,
+      "occurredAt": "2026-12-16T08:05:00Z",
+      "finishedAt": "2026-12-16T08:05:00Z"
+    },
+    {
+      "runId": "20002",
+      "taskId": "60002",
+      "executionId": "40002",
+      "status": "WAITING",
+      "previousStatus": "RUNNING",
+      "waitingReason": "RECONCILIATION",
+      "errorCode": "TOOL_RESULT_UNKNOWN",
+      "reconciliationRequired": true,
+      "eventSeq": 17,
+      "occurredAt": "2026-12-16T08:06:00Z",
+      "finishedAt": null
+    }
+  ]
+}

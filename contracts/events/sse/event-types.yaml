@@ -1,0 +1,111 @@
+# SSE 事件类型目录 —— 唯一真源
+#
+# 真源设计：API契约.md §6；API-001 §10.3；CONTRACT-001 §4.2（EV-017）
+#
+# ⚠️ 口径说明：CONTRACT-001 有一条 OPEN-003「SSE 事件总数口径（8 基础 + 3 Workflow = 11）」。
+#    本文件按 API契约.md §6 冻结的 11 个类型列出，作为 event-types 的真源。
+
+version: "1.0"
+lastModified: "2026-12-16"
+
+transport: "SSE"
+direction: "Python → Java → React"
+endpoint: "GET /api/v1/ai/runs/{runId}/events"
+
+# 游标语义
+cursor:
+  field: "eventSeq"
+  sseIdLine: "id: <eventSeq>"
+  header: "Last-Event-ID"
+  dedupeKey: "runId + eventSeq"
+  rules:
+    - "事件必须先持久化，再对外推送"
+    - "Java 代理完整透传，不自行重新编号"
+    - "重放至少一次；客户端按 runId+eventSeq 去重"
+    - "空洞补拉，不跳游标"
+    - "过期事件返回 410；未来游标返回 422；撤权后 404/ACCESS_REVOKED 并关闭"
+    - "断线不等于取消；重连观察原 runId，不重发任务"
+
+# 事件类型（11 种）
+eventTypes:
+  # ---- 基础 8 种 ----
+  - type: message_start
+    category: "MESSAGE"
+    payloadRequired: ["messageId"]
+    description: "消息开始"
+    source: "API契约.md §6"
+
+  - type: text_delta
+    category: "MESSAGE"
+    payloadRequired: ["messageId", "delta"]
+    description: "增量文本"
+    source: "API契约.md §6"
+
+  - type: tool_call
+    category: "TOOL"
+    payloadRequired: ["toolExecutionId", "toolId", "action"]
+    description: "Tool 调用请求"
+    source: "API契约.md §6"
+
+  - type: tool_result
+    category: "TOOL"
+    payloadRequired: ["toolExecutionId", "status"]
+    description: "Tool 执行结果"
+    notes: |
+      ⚠️ status 可为 UNKNOWN（结果不确定，须核验），不得当作成功或失败。
+    source: "API契约.md §6"
+
+  - type: citation
+    category: "RAG"
+    payloadRequired: ["documentId", "chunkId"]
+    description: "RAG 引用信息"
+    source: "API契约.md §6"
+
+  - type: usage
+    category: "USAGE"
+    payloadRequired: ["inputTokens", "outputTokens"]
+    description: "Usage 事实或展示信息"
+    source: "API契约.md §6"
+
+  - type: message_end
+    category: "MESSAGE"
+    payloadRequired: ["messageId"]
+    description: "消息结束"
+    source: "API契约.md §6"
+
+  - type: error
+    category: "ERROR"
+    payloadRequired: ["code", "message"]
+    description: "执行错误"
+    notes: |
+      ⚠️ code 须来自 contracts/errors/error-catalog.yaml。
+      ACCESS_REVOKED 发出后必须关闭连接。
+    source: "API契约.md §6"
+
+  # ---- Workflow 专属 3 种 ----
+  - type: node_start
+    category: "WORKFLOW"
+    payloadRequired: ["nodeId"]
+    description: "Workflow 节点开始"
+    source: "API契约.md §6"
+
+  - type: node_end
+    category: "WORKFLOW"
+    payloadRequired: ["nodeId", "status"]
+    description: "Workflow 节点结束"
+    source: "API契约.md §6"
+
+  - type: run_status
+    category: "WORKFLOW"
+    payloadRequired: ["status"]
+    description: "Run 状态变化"
+    source: "API契约.md §6"
+
+# 汇总口径
+summary:
+  baseCategories: 8
+  workflowCategories: 3
+  total: 11
+  note: |
+    OPEN-003 的口径已按 API契约.md §6 落地为 11 种。
+    若未来新增事件类型，须同时更新本文件与 run-events.schema.json 的 enum。

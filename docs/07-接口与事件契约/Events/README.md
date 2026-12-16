@@ -38,11 +38,11 @@
 
 | 消息名 | 文件 | 归属文档 |
 |---|---|---|
-| `RunStatusChanged` | `events/run-status-changed.schema.json` | API-011 |
-| `UsageMeasured` | `events/usage-measured.schema.json` | API-011 |
-| `DocumentReady` | `events/document-ready.schema.json` | API-011 |
-| `DocumentDeleted` | `events/document-deleted.schema.json` | API-011 |
-| `EvaluationFinished` | `events/evaluation-finished.schema.json` | API-011 |
+| `RunStatusChanged` | `messages/run-status-changed.schema.json` | API-011 |
+| `UsageMeasured` | `messages/usage-measured.schema.json` | API-011 |
+| `DocumentReady` | `messages/document-ready.schema.json` | API-011 |
+| `DocumentDeleted` | `messages/document-deleted.schema.json` | API-011 |
+| `EvaluationFinished` | `messages/evaluation-finished.schema.json` | API-011 |
 
 ## SSE 事件（基础 8 + Workflow 专属 3）
 

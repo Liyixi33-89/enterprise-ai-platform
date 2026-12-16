@@ -306,23 +306,23 @@ docs/
 
 | 编号 | 目标文件 | 契约范围 | 主要来源 | 当前状态 |
 |---|---|---|---|---|
-| EV-001 | `contracts/events/common/envelope.schema.json` | 统一消息信封 | SRC-001 §7 | 待创建 |
-| EV-002 | `contracts/events/common/metadata.schema.json` | 消息元数据 | SRC-001 §7 | 待创建 |
-| EV-003 | `contracts/events/commands/execute-run.schema.json` | 创建执行命令 | SRC-001 §7 | 待创建 |
-| EV-004 | `contracts/events/commands/cancel-run.schema.json` | 取消执行命令 | SRC-001 §7 | 待创建 |
-| EV-005 | `contracts/events/commands/resume-run.schema.json` | 恢复执行命令 | SRC-001 §7 | 待创建 |
-| EV-006 | `contracts/events/commands/process-document.schema.json` | 文档处理命令 | SRC-001 §7 | 待创建 |
-| EV-007 | `contracts/events/commands/delete-document.schema.json` | 文档删除命令 | SRC-001 §7 | 待创建 |
-| EV-008 | `contracts/events/commands/activate-generation.schema.json` | Generation 激活命令 | SRC-001 §7 | 待创建 |
-| EV-009 | `contracts/events/commands/evaluate.schema.json` | 评估命令 | SRC-001 §7 | 待创建 |
-| EV-010 | `contracts/events/messages/run-status-changed.schema.json` | 运行状态事实 | SRC-001 §7 | 待创建 |
-| EV-011 | `contracts/events/messages/usage-measured.schema.json` | Usage 计量事实 | SRC-001 §7 | 待创建 |
-| EV-012 | `contracts/events/messages/document-ready.schema.json` | 文档就绪事实 | SRC-001 §7 | 待创建 |
-| EV-013 | `contracts/events/messages/document-deleted.schema.json` | 文档删除完成事实 | SRC-001 §7 | 待创建 |
-| EV-014 | `contracts/events/messages/evaluation-finished.schema.json` | 评估完成事实 | SRC-001 §7 | 待创建 |
-| EV-015 | `contracts/events/sse/event-envelope.schema.json` | SSE 事件封装 | SRC-001 §6 | 待创建 |
-| EV-016 | `contracts/events/sse/run-events.schema.json` | Run SSE 事件结构 | SRC-001 §6 | 待创建 |
-| EV-017 | `contracts/events/sse/event-types.yaml` | SSE 事件类型目录 | SRC-001 §6 | 待创建 |
+| EV-001 | `contracts/events/envelope/event-envelope.schema.json` | 统一消息信封 | SRC-001 §7 | VALIDATED |
+| EV-002 | `contracts/events/envelope/metadata.schema.json` | 消息元数据 | SRC-001 §7 | VALIDATED |
+| EV-003 | `contracts/events/commands/execute-run.schema.json` | 创建执行命令 | SRC-001 §7 | VALIDATED |
+| EV-004 | `contracts/events/commands/cancel-run.schema.json` | 取消执行命令 | SRC-001 §7 | VALIDATED |
+| EV-005 | `contracts/events/commands/resume-run.schema.json` | 恢复执行命令 | SRC-001 §7 | VALIDATED |
+| EV-006 | `contracts/events/commands/process-document.schema.json` | 文档处理命令 | SRC-001 §7 | VALIDATED |
+| EV-007 | `contracts/events/commands/delete-document.schema.json` | 文档删除命令 | SRC-001 §7 | VALIDATED |
+| EV-008 | `contracts/events/commands/activate-generation.schema.json` | Generation 激活命令 | SRC-001 §7 | VALIDATED |
+| EV-009 | `contracts/events/commands/evaluate.schema.json` | 评估命令 | SRC-001 §7 | VALIDATED |
+| EV-010 | `contracts/events/messages/run-status-changed.schema.json` | 运行状态事实 | SRC-001 §7 | VALIDATED |
+| EV-011 | `contracts/events/messages/usage-measured.schema.json` | Usage 计量事实 | SRC-001 §7 | VALIDATED |
+| EV-012 | `contracts/events/messages/document-ready.schema.json` | 文档就绪事实 | SRC-001 §7 | VALIDATED |
+| EV-013 | `contracts/events/messages/document-deleted.schema.json` | 文档删除完成事实 | SRC-001 §7 | VALIDATED |
+| EV-014 | `contracts/events/messages/evaluation-finished.schema.json` | 评估完成事实 | SRC-001 §7 | VALIDATED |
+| EV-015 | `contracts/events/sse/event-envelope.schema.json` | SSE 事件封装 | SRC-001 §6 | VALIDATED |
+| EV-016 | `contracts/events/sse/run-events.schema.json` | Run SSE 事件结构 | SRC-001 §6 | VALIDATED |
+| EV-017 | `contracts/events/sse/event-types.yaml` | SSE 事件类型目录 | SRC-001 §6 | VALIDATED |
 
 ### 事件分类规则
 
@@ -403,14 +403,14 @@ docs/
 |---|---|---|---|---|
 | ER-001 | `contracts/errors/error-response.schema.json` | 统一错误响应结构 | SRC-001 §1 | 待创建 |
 | ER-002 | `contracts/errors/error-catalog.yaml` | 全局错误码注册表 | SRC-001 §1 | 待创建 |
-| ER-003 | `contracts/errors/modules/common.yaml` | 公共错误码 | SRC-001 §1 | 待定义 |
-| ER-004 | `contracts/errors/modules/auth.yaml` | 认证授权错误码 | SRC-001 §1、§5 | 待定义 |
-| ER-005 | `contracts/errors/modules/model.yaml` | 模型配置错误码 | SRC-001 §2、§3 | 待定义 |
-| ER-006 | `contracts/errors/modules/kb.yaml` | 知识库错误码 | SRC-001 §2、§3 | 待定义 |
-| ER-007 | `contracts/errors/modules/agent.yaml` | Agent、Tool、Workflow 错误码 | SRC-001 §2、§3、§5 | 待定义 |
-| ER-008 | `contracts/errors/modules/run.yaml` | Run 与 Task 错误码 | SRC-001 §2、§3、§6 | 待定义 |
-| ER-009 | `contracts/errors/modules/approval.yaml` | 审批错误码 | SRC-001 §4、§5 | 待定义 |
-| ER-010 | `contracts/errors/modules/file.yaml` | 文件与对象存储错误码 | SRC-001 §2、§7 | 待定义 |
+| ER-003 | `contracts/errors/modules/common.yaml` | 公共错误码 | SRC-001 §1 | VALIDATED |
+| ER-004 | `contracts/errors/modules/auth.yaml` | 认证授权错误码 | SRC-001 §1、§5 | VALIDATED |
+| ER-005 | `contracts/errors/modules/model.yaml` | 模型配置错误码 | SRC-001 §2、§3 | VALIDATED |
+| ER-006 | `contracts/errors/modules/kb.yaml` | 知识库错误码 | SRC-001 §2、§3 | VALIDATED |
+| ER-007 | `contracts/errors/modules/agent.yaml` | Agent、Tool、Workflow 错误码 | SRC-001 §2、§3、§5 | VALIDATED |
+| ER-008 | `contracts/errors/modules/run.yaml` | Run 与 Task 错误码 | SRC-001 §2、§3、§6 | VALIDATED |
+| ER-009 | `contracts/errors/modules/approval.yaml` | 审批错误码 | SRC-001 §4、§5 | VALIDATED |
+| ER-010 | `contracts/errors/modules/file.yaml` | 文件与对象存储错误码 | SRC-001 §2、§7 | VALIDATED |
 
 ### 错误响应结构基线
 
@@ -798,7 +798,7 @@ LangGraph interrupt/resume、聊天中的“同意”文字，都不能直接构
 例如：
 
 - Delegation 只在 `contracts/security/delegation.schema.json` 定义。
-- MQ Envelope 只在 `contracts/events/common/envelope.schema.json` 定义。
+- MQ Envelope 只在 `contracts/events/envelope/event-envelope.schema.json` 定义。
 - 公共错误响应只在 `contracts/errors/error-response.schema.json` 定义。
 
 其他文件通过引用使用，不复制一套字段定义。
@@ -968,6 +968,23 @@ contracts/
 | CP-001~005 | `contracts/compatibility/*.yaml` | `VALIDATED` | 5 |
 | CP-006/007 | `contracts/compatibility/fixtures/{positive,negative}/` | `VALIDATED` | 26 用例 |
 | ST-001 | `contracts/state/state-projection.yaml` | `VALIDATED` | 1 |
+| EV-002 | `contracts/events/envelope/metadata.schema.json` | `VALIDATED` | 1 |
+| EV-003 | `contracts/events/commands/execute-run.schema.json` | `VALIDATED` | 1 |
+| EV-004 | `contracts/events/commands/cancel-run.schema.json` | `VALIDATED` | 1 |
+| EV-005 | `contracts/events/commands/resume-run.schema.json` | `VALIDATED` | 1 |
+| EV-006 | `contracts/events/commands/process-document.schema.json` | `VALIDATED` | 1 |
+| EV-007 | `contracts/events/commands/delete-document.schema.json` | `VALIDATED` | 1 |
+| EV-008 | `contracts/events/commands/activate-generation.schema.json` | `VALIDATED` | 1 |
+| EV-009 | `contracts/events/commands/evaluate.schema.json` | `VALIDATED` | 1 |
+| EV-010 | `contracts/events/messages/run-status-changed.schema.json` | `VALIDATED` | 1 |
+| EV-011 | `contracts/events/messages/usage-measured.schema.json` | `VALIDATED` | 1 |
+| EV-012 | `contracts/events/messages/document-ready.schema.json` | `VALIDATED` | 1 |
+| EV-013 | `contracts/events/messages/document-deleted.schema.json` | `VALIDATED` | 1 |
+| EV-014 | `contracts/events/messages/evaluation-finished.schema.json` | `VALIDATED` | 1 |
+| EV-015 | `contracts/events/sse/event-envelope.schema.json` | `VALIDATED` | 1 |
+| EV-016 | `contracts/events/sse/run-events.schema.json` | `VALIDATED` | 1 |
+| EV-017 | `contracts/events/sse/event-types.yaml` | `VALIDATED` | 1 |
+| ER-003~010 | `contracts/errors/modules/*.yaml` | `VALIDATED` | 9 模块视图 |
 
 **合计 68 个可复用定义**（公共 Schema 26 + 错误双形态 2 + 事件信封 1 + 错误码 23 条目 +
 安全契约 9 + 状态契约 3 + Adapter 契约 3 + 投影映射 1）。

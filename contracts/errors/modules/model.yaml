@@ -1,0 +1,73 @@
+# 模块错误码 —— model（模型与 Provider）
+#
+# 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
+# 本文件是**视图**。
+#
+# ⚠️ 本模块**尚无已注册错误码**（catalog 中 module: MODEL 的码为 0）。
+#    这不是遗漏——当前模型调用失败复用 COMMON 的 UPSTREAM_*，
+#    但这样做有真实缺陷（见 reused / pendingSuggestions）。
+
+version: "1.0"
+lastModified: "2026-12-16"
+
+module: MODEL
+description: "模型配置、Provider 调用、Embedding / Rerank 错误码"
+
+codes: []
+
+# 当前复用的错误码（跨模块借用）
+reused:
+  - code: UPSTREAM_UNAVAILABLE
+    fromModule: COMMON
+    usage: "Provider 不可达或返回 5xx"
+    caveat: |
+      ⚠️ 无法区分「哪个 Provider 挂了」，运维须翻日志才能定位。
+  - code: UPSTREAM_TIMEOUT
+    fromModule: COMMON
+    usage: "Provider 调用超时"
+    caveat: |
+      ⚠️ 严重问题：模型调用几乎必然产生计费副作用。
+      超时后调用可能已被计费（token 已消耗）。
+      retryable 的正确性须结合 Usage 事实判断。
+
+constraints:
+  - rule: "模型调用的副作用必须先于错误判定"
+    detail: |
+      模型调用产生计费。即使最终返回错误，已消耗的 token 仍须计入 usage
+      （CONTRACT-013）。不得因调用失败而丢弃 usage 记录。
+    severity: HIGH
+
+  - rule: "Provider 错误不得原样透传"
+    detail: |
+      不得返回 Provider 原始错误响应（含 Key、内部 endpoint、账号信息）。
+      必须脱敏后转为平台错误码。
+    source: "CONTRACT-002 §9.2"
+
+  - rule: "Provider 5xx 不得映射为平台 500"
+    detail: |
+      Provider 挂了是 UPSTREAM_UNAVAILABLE（503），不是我方 bug（500）。
+
+pendingSuggestions:
+  - code: "MODEL_CONFIG_INVALID"
+    httpStatus: 422
+    reason: "模型配置（温度/maxTokens/topP）不在合法范围"
+  - code: "MODEL_CONTEXT_EXCEEDED"
+    httpStatus: 422
+    reason: "输入 token 数超过上下文窗口（高频，客户端可自愈）"
+  - code: "MODEL_CAPABILITY_UNSUPPORTED"
+    httpStatus: 422
+    reason: "该模型不支持请求的能力（function calling / vision / JSON mode）"
+  - code: "PROVIDER_QUOTA_EXCEEDED"
+    httpStatus: 429
+    reason: "Provider 侧配额耗尽（与我方预算超限不同）"
+  - code: "PROVIDER_AUTH_FAILED"
+    httpStatus: 503
+    reason: "Provider 凭据无效或已吊销（运维事故级，须告警）"
+  - code: "EMBEDDING_DIMENSION_MISMATCH"
+    httpStatus: 422
+    reason: "向量维度与索引不匹配（换 embedding 模型未重建 Generation）"
+
+related:
+  - contract: "contracts/security/manifest.schema.json"
+    note: "ModelSnapshot 固定 providerConfigVersionId"
+  - contract: "CONTRACT-013-模型调用Embedding-Rerank与Provider计量契约.md"

@@ -1,0 +1,278 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/events/sse/run-events.schema.json",
+  "title": "RunSseEvent",
+  "description": "Run SSE 事件（含 payload 结构）。真源：API契约.md §6；CONTRACT-001 §4.2（EV-016）；事件类型见 event-types.yaml。\n\n## 三类事件必须区分\n\n- `message_start` / `text_delta` / `message_end`：消息流\n- `tool_call` / `tool_result`：工具\n- `citation` / `usage` / `error`：结果与状态\n- Workflow 专属：`node_start` / `node_end` / `run_status`\n\n## ⚠️ 续传语义\n\n`eventSeq` 是续传游标（`id:` 行）。\n- 至少一次投递 → 客户端按 runId+eventSeq 去重\n- 空洞补拉，不跳游标\n- 过期 410、未来游标 422、撤权 404/ACCESS_REVOKED 后关闭\n\n## ⚠️ 不跳过缺失序列\n\n客户端发现序号缺口时必须补拉，不得直接跳到下一批。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["runId", "eventSeq", "eventType", "payload", "createdAt"],
+  "properties": {
+    "runId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "eventSeq": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Run 内事件序号（单调递增，续传游标）。"
+    },
+    "eventType": {
+      "type": "string",
+      "enum": [
+        "message_start",
+        "text_delta",
+        "tool_call",
+        "tool_result",
+        "citation",
+        "usage",
+        "message_end",
+        "error",
+        "node_start",
+        "node_end",
+        "run_status"
+      ],
+      "description": "SSE 事件类型（11 种：8 基础 + 3 Workflow）。\n⚠️ 口径由 contracts/events/sse/event-types.yaml 最终确定（CONTRACT-001 OPEN-003）。"
+    },
+    "payload": {
+      "type": "object",
+      "description": "与 eventType 对应的载荷结构，见本文件下方的 oneOf 约束。"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "allOf": [
+    {
+      "description": "message_start 载荷：消息开始。",
+      "if": {
+        "properties": { "eventType": { "const": "message_start" } },
+        "required": ["eventType"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["messageId"],
+            "properties": {
+              "messageId": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "role": { "type": "string", "enum": ["assistant", "system"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "text_delta 载荷：增量文本。",
+      "if": {
+        "properties": { "eventType": { "const": "text_delta" } },
+        "required": ["eventType"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["messageId", "delta"],
+            "properties": {
+              "messageId": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "delta": { "type": "string", "maxLength": 100000 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "message_end 载荷：消息结束。",
+      "if": {
+        "properties": { "eventType": { "const": "message_end" } },
+        "required": ["eventType"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["messageId"],
+            "properties": {
+              "messageId": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "finishReason": { "type": "string", "maxLength": 64 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "tool_call 载荷：工具调用请求。",
+      "if": {
+        "properties": { "eventType": { "const": "tool_call" } },
+        "required": ["eventType"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["toolExecutionId", "toolId", "action"],
+            "properties": {
+              "toolExecutionId": { "type": "string", "pattern": "^[1-9][0-9]*$", "maxLength": 20 },
+              "toolId": { "type": "string", "pattern": "^[1-9][0-9]*$", "maxLength": 20 },
+              "action": { "type": "string", "minLength": 1, "maxLength": 128 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "tool_result 载荷：工具执行结果。",
+      "if": {
+        "properties": { "eventType": { "const": "tool_result" } },
+        "required": ["eventType"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["toolExecutionId", "status"],
+            "properties": {
+              "toolExecutionId": { "type": "string", "pattern": "^[1-9][0-9]*$", "maxLength": 20 },
+              "status": { "type": "string", "enum": ["SUCCESS", "FAILED", "UNKNOWN", "CANCELED"], "description": "⚠️ UNKNOWN 表示结果不确定，须核验，不得当作成功或失败。" },
+              "errorCode": { "type": ["string", "null"], "maxLength": 128 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "citation 载荷：RAG 引用。",
+      "if": {
+        "properties": { "eventType": { "const": "citation" } },
+        "required": ["eventType"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": ["documentId", "chunkId"],
+            "properties": {
+              "documentId": { "type": "string", "pattern": "^[1-9][0-9]*$", "maxLength": 20 },
+              "chunkId": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "score": { "type": ["number", "null"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "usage 载荷：用量。",
+      "if": {
+        "properties": { "eventType": { "const": "usage" } },
+        "required": ["eventType"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": ["inputTokens", "outputTokens"],
+            "properties": {
+              "inputTokens": { "type": ["integer", "null"], "minimum": 0 },
+              "outputTokens": { "type": ["integer", "null"], "minimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "error 载荷：执行错误。",
+      "if": {
+        "properties": { "eventType": { "const": "error" } },
+        "required": ["eventType"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "message"],
+            "properties": {
+              "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+              "message": { "type": "string", "minLength": 1, "maxLength": 500 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "node_start 载荷（Workflow 专属）：节点开始。",
+      "if": {
+        "properties": { "eventType": { "const": "node_start" } },
+        "required": ["eventType"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": ["nodeId"],
+            "properties": {
+              "nodeId": { "type": "string", "minLength": 1, "maxLength": 128 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "node_end 载荷（Workflow 专属）：节点结束。",
+      "if": {
+        "properties": { "eventType": { "const": "node_end" } },
+        "required": ["eventType"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": ["nodeId", "status"],
+            "properties": {
+              "nodeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+              "status": { "type": "string", "enum": ["SUCCESS", "FAILED", "SKIPPED", "UNKNOWN", "CANCELED"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "run_status 载荷（Workflow 专属）：Run 状态变化。",
+      "if": {
+        "properties": { "eventType": { "const": "run_status" } },
+        "required": ["eventType"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["status"],
+            "properties": {
+              "status": { "type": "string", "minLength": 1, "maxLength": 32 }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "examples": [
+    {
+      "runId": "20001",
+      "eventSeq": 12,
+      "eventType": "text_delta",
+      "payload": { "messageId": "msg-001", "delta": "你好" },
+      "createdAt": "2026-12-16T08:00:10Z"
+    }
+  ]
+}

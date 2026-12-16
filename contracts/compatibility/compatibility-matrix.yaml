@@ -194,6 +194,131 @@ matrix:
       python-ai-engine:
         status: NOT_STARTED
 
+
+  # ---------------- 新增：MQ 命令（EV-003~009）----------------
+  - contract: "contracts/events/commands/execute-run.schema.json"
+    dimension: "mq-schema"
+    version: "1.0"
+    producers: ["java-platform"]
+    consumers:
+      python-ai-engine:
+        status: NOT_STARTED
+        note: "命令消费端未实现"
+
+  - contract: "contracts/events/commands/cancel-run.schema.json"
+    dimension: "mq-schema"
+    version: "1.0"
+    producers: ["java-platform"]
+    consumers:
+      python-ai-engine:
+        status: NOT_STARTED
+
+  - contract: "contracts/events/commands/resume-run.schema.json"
+    dimension: "mq-schema"
+    version: "1.0"
+    producers: ["java-platform"]
+    consumers:
+      python-ai-engine:
+        status: NOT_STARTED
+
+  - contract: "contracts/events/commands/process-document.schema.json"
+    dimension: "mq-schema"
+    version: "1.0"
+    producers: ["java-platform"]
+    consumers:
+      python-ai-engine:
+        status: NOT_STARTED
+
+  - contract: "contracts/events/commands/delete-document.schema.json"
+    dimension: "mq-schema"
+    version: "1.0"
+    producers: ["java-platform"]
+    consumers:
+      python-ai-engine:
+        status: NOT_STARTED
+
+  - contract: "contracts/events/commands/activate-generation.schema.json"
+    dimension: "mq-schema"
+    version: "1.0"
+    producers: ["java-platform"]
+    consumers:
+      python-ai-engine:
+        status: NOT_STARTED
+
+  - contract: "contracts/events/commands/evaluate.schema.json"
+    dimension: "mq-schema"
+    version: "1.0"
+    producers: ["java-platform"]
+    consumers:
+      python-ai-engine:
+        status: NOT_STARTED
+
+  # ---------------- 新增：MQ 事实事件（EV-010~014）----------------
+  - contract: "contracts/events/messages/run-status-changed.schema.json"
+    dimension: "mq-schema"
+    version: "1.0"
+    producers: ["python-ai-engine"]
+    consumers:
+      java-platform:
+        status: NOT_STARTED
+        note: "Java 投影未实现"
+
+  - contract: "contracts/events/messages/usage-measured.schema.json"
+    dimension: "mq-schema"
+    version: "1.0"
+    producers: ["python-ai-engine"]
+    consumers:
+      java-platform:
+        status: NOT_STARTED
+        note: "Java Usage 账本未实现"
+
+  - contract: "contracts/events/messages/document-ready.schema.json"
+    dimension: "mq-schema"
+    version: "1.0"
+    producers: ["python-ai-engine"]
+    consumers:
+      java-platform:
+        status: NOT_STARTED
+
+  - contract: "contracts/events/messages/document-deleted.schema.json"
+    dimension: "mq-schema"
+    version: "1.0"
+    producers: ["python-ai-engine"]
+    consumers:
+      java-platform:
+        status: NOT_STARTED
+
+  - contract: "contracts/events/messages/evaluation-finished.schema.json"
+    dimension: "mq-schema"
+    version: "1.0"
+    producers: ["python-ai-engine"]
+    consumers:
+      java-platform:
+        status: NOT_STARTED
+
+  # ---------------- 新增：SSE（EV-015~017）----------------
+  - contract: "contracts/events/sse/run-events.schema.json"
+    dimension: "sse-event"
+    version: "1.0"
+    producers: ["python-ai-engine"]
+    consumers:
+      java-platform:
+        status: NOT_STARTED
+        note: "Java SSE 代理未实现"
+      web-console:
+        status: NOT_STARTED
+        note: "前端 SSE 消费以 sse-client.ts 为现有实现，未按新契约校验"
+
+  - contract: "contracts/events/sse/event-types.yaml"
+    dimension: "sse-event"
+    version: "1.0"
+    producers: ["python-ai-engine"]
+    consumers:
+      java-platform:
+        status: NOT_STARTED
+      web-console:
+        status: NOT_STARTED
+
   - contract: "contracts/openapi/*.yaml"
     dimension: "http-api"
     version: "v1"
@@ -216,7 +341,7 @@ matrix:
 # 统计（由校验脚本刷新）
 # ============================================================================
 summary:
-  totalContracts: 20
+  totalContracts: 33
   byStatus:
     SUPPORTED: 1
     PENDING: 4

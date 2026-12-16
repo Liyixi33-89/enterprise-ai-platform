@@ -1,0 +1,90 @@
+# 模块错误码 —— run（Run / Task / Execution）
+#
+# 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
+# 本文件是**视图**：只引用 catalog 已有常量，不重复定义 httpStatus/retryable。
+# 相关：CONTRACT-008、DEC-002（状态投影）
+
+version: "1.0"
+lastModified: "2026-12-16"
+
+module: RUN
+description: "Run 创建、Task 调度、Execution 执行与外部副作用类错误码"
+
+codes:
+  - code: RUN_BUDGET_EXCEEDED
+    role: "运行预算超限（轮次 / 工具次数 / Token / deadline）"
+    clientAction: "调整预算或等待周期重置"
+    notes: |
+      ⚠️ 与「Provider 配额耗尽」不同：
+      - RUN_BUDGET_EXCEEDED：**租户**的预算用完了（我方限制）
+      - Provider 配额：**我方在 Provider** 的额度用完了（上游限制）
+      ⚠️ 429 而非 403：429 表示暂时受限，403 表示永久无权。
+
+  - code: TOOL_RESULT_UNKNOWN
+    role: "已发出但结果无法确认，进入核验（非错误终态）"
+    clientAction: "**不得自动重发写操作**；须走核验（reconcile）"
+    notes: |
+      ⚠️ 用 202 而非 5xx，明确表达「状态未知、需核验」而非「失败可重试」。
+      对应 Execution status=UNKNOWN（DEC-API-003 §2.5：不可折叠为 FAILED）。
+      CONTRACT-005 §13.4：外部调用超时不代表外部操作没有发生。
+
+  - code: TOOL_SCHEMA_INVALID
+    role: "工具入参或出参不符合 Schema"
+    clientAction: "修正参数或 Tool 定义"
+    notes: |
+      MCP 场景下 schemaStatus 非 VALID 的 Tool 不得进入发布流程
+      （CONTRACT-006 §9.2）。
+
+constraints:
+  - rule: "REJECTED 与 FAILED 的边界"
+    detail: |
+      判定依据是「执行是否已开始」：
+      - 未开始 → REJECTED
+      - 已开始 → FAILED
+      ⚠️ 同一错误在不同服务不得分别标记为两者。
+    source: "CONTRACT-008 §7.7"
+
+  - rule: "取消须两阶段"
+    detail: |
+      请求取消 → CANCEL_REQUESTED（意图）
+      Python 确认 → CANCELED（事实）
+      ⚠️ Java 不得凭自己的定时器把状态改为 CANCELED。
+    source: "CONTRACT-008 §7.6"
+
+  - rule: "不得用错误码替代状态"
+    detail: |
+      Run 的终态由 Run.status 字段表达，而非仅靠错误码。
+      错误码是「为什么」的补充说明，不是状态本身。
+
+  - rule: "状态枚举以 DDL 为真源"
+    detail: |
+      Execution 状态以 DDL ck_engine_execution_status 为准（11 态）。
+      投影层用 SUCCEEDED，执行层用 SUCCESS——故意不同名（DEC-API-003 §2.3）。
+    source: "DEC-API-003"
+
+related:
+  - contract: "contracts/state/state-projection.yaml"
+    note: "状态映射唯一真源"
+  - contract: "contracts/state/execution-state.schema.json"
+  - contract: "CONTRACT-008-Run-Task-Execution与状态投影契约.md"
+
+# 建议新增的错误码（尚未写入 catalog，需走 DEC-API-001 流程）
+pendingSuggestions:
+  - code: "RUN_NOT_FOUND"
+    httpStatus: 404
+    reason: "Run 不存在或调用方无权查看（二者刻意不区分）"
+  - code: "RUN_INPUT_SCHEMA_INVALID"
+    httpStatus: 422
+    reason: "Run 输入未通过资源 Input Schema 校验"
+  - code: "RUN_REJECTED"
+    httpStatus: 403
+    reason: "Run 在执行前被拒绝（与 FAILED 区分）"
+  - code: "RUN_STATE_CONFLICT"
+    httpStatus: 409
+    reason: "当前 Run 状态不允许该操作"
+  - code: "RUN_MANIFEST_MISMATCH"
+    httpStatus: 409
+    reason: "Run 绑定的 Manifest 与请求不一致（安全错误）"
+  - code: "EXECUTION_LEASE_LOST"
+    httpStatus: 409
+    reason: "执行租约失效（fencing token 过期）"

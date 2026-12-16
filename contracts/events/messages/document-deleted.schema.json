@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/events/messages/document-deleted.schema.json",
+  "title": "DocumentDeletedPayload",
+  "description": "MQ 事实事件 DocumentDeleted 的 payload。真源：CONTRACT-001 §4.2（EV-013）、CONTRACT-012 §18.4；方向 Python → Java。\n\n⚠️ 表示 Python 已**确认**删除完成（ACK）。\n⚠️ CONTRACT-012 §18.4：文档撤权或删除必须触发——禁止新检索、更新权限投影、清理/禁用旧 Chunk、处理 Retrieval Cache 与 Context 引用。\n⚠️ Java 侧「DELETING 立即撤权」是权限层面；本事件是事实确认。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["documentId", "knowledgeBaseId", "deletionStatus", "deletedAt"],
+  "properties": {
+    "documentId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "documentVersionId": {
+      "type": ["string", "null"],
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "knowledgeBaseId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "deletionStatus": {
+      "type": "string",
+      "enum": ["DELETED", "PARTIAL", "FAILED"],
+      "description": "DELETED=全部衍生数据已清理；PARTIAL=部分清理（如部分 Generation 已清理）；FAILED=失败。"
+    },
+    "removedChunkCount": {
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "errorCode": {
+      "type": ["string", "null"],
+      "maxLength": 128
+    },
+    "deletedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "eventSeq": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "allOf": [
+    {
+      "description": "deletionStatus=FAILED 时应有 errorCode。",
+      "if": {
+        "properties": { "deletionStatus": { "const": "FAILED" } },
+        "required": ["deletionStatus"]
+      },
+      "then": { "required": ["errorCode"] }
+    }
+  ],
+  "examples": [
+    {
+      "documentId": "70001",
+      "documentVersionId": null,
+      "knowledgeBaseId": "100001",
+      "deletionStatus": "DELETED",
+      "removedChunkCount": 42,
+      "errorCode": null,
+      "deletedAt": "2026-12-16T09:10:00Z",
+      "eventSeq": 6
+    }
+  ]
+}

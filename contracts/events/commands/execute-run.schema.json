@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/events/commands/execute-run.schema.json",
+  "title": "ExecuteRunPayload",
+  "description": "MQ 命令 ExecuteRun 的 payload。真源：CONTRACT-001 §4.2（EV-003）；API契约.md §7；方向 Java Platform → Python AI Engine；topic `platform.ai.commands`。\n\n⚠️ 这是**命令**（请求执行），不是事实。命令表达希望发生的事情；结果由 RunStatusChanged 等事件报告。\n⚠️ 命令幂等：同一 commandId 重复投递不得重复执行（与内部 HTTP 提交共用去重语义，API契约 §3）。\n⚠️ 不得携带 Provider Key、长期用户 Token、完整文件正文。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["commandId", "runId", "taskId", "manifestId", "manifestHash", "delegationRef", "deadlineAt"],
+  "properties": {
+    "commandId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "命令唯一标识（幂等键）。"
+    },
+    "runId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "Run 标识（Java 权威）。"
+    },
+    "taskId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "Task 标识（Java 调度对象）。"
+    },
+    "agentVersionId": {
+      "type": ["string", "null"],
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "Agent 版本（与 workflowVersionId 二选一）。"
+    },
+    "workflowVersionId": {
+      "type": ["string", "null"],
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "Workflow 版本（与 agentVersionId 二选一）。"
+    },
+    "manifestId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "不可变 Manifest 标识。Python 必须按 Manifest 校验版本与 Hash。"
+    },
+    "manifestHash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Manifest 内容 Hash（无 sha256: 前缀，沿用事件信封约定，见 Events/README 的格式待统一说明）。"
+    },
+    "delegationRef": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "Delegation 的受控引用（**不是** Delegation 明文）。\n⚠️ Python 必须从可信通道获取并验证签名、iss/aud/scope，不得把引用当作凭据。"
+    },
+    "inputRef": {
+      "type": ["string", "null"],
+      "maxLength": 512,
+      "description": "受控输入数据引用（对象存储 key）。不含内联敏感内容。"
+    },
+    "deadlineAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Run 截止时间（UTC）。跨重试共享，不因重试而延长（AGENTS §3）。"
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["maxSteps"],
+      "description": "执行预算上限。不得超过平台安全上限。",
+      "properties": {
+        "maxSteps": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "maxToolCalls": { "type": "integer", "minimum": 0, "maximum": 10000 },
+        "maxTokens": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
+    }
+  },
+  "allOf": [
+    {
+      "description": "agentVersionId 与 workflowVersionId 必须二选一（API契约 §2：二选一）。",
+      "oneOf": [
+        { "required": ["agentVersionId"], "properties": { "agentVersionId": { "type": "string" } } },
+        { "required": ["workflowVersionId"], "properties": { "workflowVersionId": { "type": "string" } } }
+      ]
+    }
+  ],
+  "examples": [
+    {
+      "commandId": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+      "runId": "20001",
+      "taskId": "60001",
+      "agentVersionId": "51001",
+      "workflowVersionId": null,
+      "manifestId": "40001",
+      "manifestHash": "b1946ac92492d2347c6235b4d2611184a1e2c3d4e5f60718293a4b5c6d7e8f90",
+      "delegationRef": "delegation-ref://run/20001",
+      "inputRef": null,
+      "deadlineAt": "2026-12-16T09:00:00Z",
+      "budget": { "maxSteps": 100, "maxToolCalls": 20 },
+      "schemaVersion": "1.0"
+    }
+  ]
+}

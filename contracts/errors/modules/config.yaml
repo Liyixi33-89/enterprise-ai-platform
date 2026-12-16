@@ -1,0 +1,41 @@
+# 模块错误码 —— config（配置发布校验）
+#
+# 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
+# 本文件是**视图**：只引用 catalog 已有常量，不重复定义 httpStatus/retryable。
+# 相关：ADR-205、DEC-DB-001 裁定三
+
+version: "1.0"
+lastModified: "2026-12-16"
+
+module: CONFIG
+description: "配置校验与发布门禁错误码"
+
+codes:
+  - code: CONFIG_VALIDATION_FAILED
+    role: "配置校验未通过（errors 含具体项）"
+    clientAction: "修正配置后重试"
+    notes: |
+      422 表示「你的请求有问题」，责任方在调用方。
+      对应 validationStatus=FAIL。
+
+  - code: CONFIG_VALIDATION_INDETERMINATE
+    role: "校验无法判定（引擎异常 / 超时）"
+    clientAction: "**可重试**，非配置问题"
+    notes: |
+      ⚠️ 用 503 而非 422：422 表示「请求有问题」，503 表示「暂时无法判断」——
+      责任方不同。若折叠为 422，运维会去查配置而非查引擎。
+      对应 validationStatus=INDETERMINATE。
+
+constraints:
+  - rule: "发布门禁：只有 validationStatus == PASS 才允许发布"
+    detail: |
+      ADR-205 决策 3：其余状态一律拒绝，且必须返回上述区分错误码。
+      旧客户端读 valid 布尔时，INDETERMINATE 会得到 false——保守失败，安全但不可诊断。
+    source: "ADR-205 决策 3、DEC-DB-001 裁定三"
+    severity: HIGH
+
+related:
+  - contract: "contracts/security/validation-receipt.schema.json"
+    note: "validationStatus 三态真源；valid 为派生布尔"
+  - contract: "docs/00-项目治理/DEC-DB-001-数据库三项阻塞待决裁定.md"
+    note: "裁定三：INDETERMINATE 用 503 而非 422"

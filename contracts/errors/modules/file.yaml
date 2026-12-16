@@ -1,0 +1,96 @@
+# 模块错误码 —— file（文件与对象存储）
+#
+# 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
+# 本文件是**视图**。
+#
+# ⚠️ 本模块**尚无已注册错误码**（catalog 中 module: FILE 的码为 0）。
+#    以下为建议新增（pendingSuggestions），须走 DEC-API-001 流程方可入 catalog。
+
+version: "1.0"
+lastModified: "2026-12-16"
+
+module: FILE
+description: "文件上传、对象存储、下载与访问控制错误码"
+
+codes: []
+
+constraints:
+  - rule: "存储型 XSS 必须独立内容域"
+    detail: |
+      svg / html 等可执行内容必须走独立内容域，
+      并强制 Content-Disposition: attachment。
+      ⚠️ 若与主站同域，浏览器同源策略可能允许其读取主站资源。
+    severity: CRITICAL
+
+  - rule: "响应头必须含 nosniff"
+    detail: |
+      X-Content-Type-Options: nosniff
+      防止浏览器「猜」内容类型而把图片当脚本执行。
+    severity: CRITICAL
+
+  - rule: "文件名不得直接用于路径"
+    detail: |
+      上传的文件名可能含 ../ 或特殊字符。
+      存储路径必须由服务端生成（如 UUID），原始文件名仅作元数据。
+    severity: CRITICAL
+
+  - rule: "预签名 URL 必须限时限权"
+    detail: |
+      有效期尽可能短；权限只限于必要操作；
+      不得签发无限期 URL；不得把预签名 URL 写入日志。
+    severity: CRITICAL
+
+  - rule: "内容类型校验必须基于实际字节"
+    detail: |
+      仅凭扩展名或 Content-Type 头都可伪造；
+      必须做 magic number / 文件头检测。
+    severity: CRITICAL
+
+  - rule: "文件访问须重新鉴权"
+    detail: |
+      不得因为「用户拿到过 URL」就永久允许访问。
+      每次下载都应校验当前权限。
+    severity: HIGH
+
+pendingSuggestions:
+  - code: "FILE_TOO_LARGE"
+    httpStatus: 413
+    reason: "文件超过大小上限"
+  - code: "FILE_TYPE_NOT_ALLOWED"
+    httpStatus: 415
+    reason: "MIME 类型不在白名单"
+  - code: "FILE_CONTENT_MISMATCH"
+    httpStatus: 422
+    reason: "声明的 MIME 与实际内容不符（伪装文件）"
+  - code: "FILE_NOT_FOUND"
+    httpStatus: 404
+    reason: "文件不存在或调用方无权访问（刻意不区分）"
+  - code: "FILE_ACCESS_DENIED"
+    httpStatus: 403
+    reason: "无该文件的访问权限（对外可改返回 404 隐藏存在性）"
+  - code: "FILE_URL_EXPIRED"
+    httpStatus: 403
+    reason: "预签名 URL 已过期"
+  - code: "FILE_STORAGE_UNAVAILABLE"
+    httpStatus: 503
+    reason: "对象存储不可用"
+  - code: "FILE_VIRUS_DETECTED"
+    httpStatus: 422
+    reason: "文件被判定为恶意内容"
+  - code: "FILE_QUOTA_EXCEEDED"
+    httpStatus: 429
+    reason: "租户存储配额超限"
+  - code: "FILE_UPLOAD_INCOMPLETE"
+    httpStatus: 409
+    reason: "分片上传未完成（可续传）"
+
+related:
+  - contract: "contracts/security/manifest.schema.json"
+  - contract: "contracts/errors/modules/kb.yaml"
+    note: |
+      边界：文件上传成功但 PDF 无法解析 → 属 KB 模块（文档处理），
+      不属本模块。本模块只关心「字节是否正确存取」。
+
+boundary:
+  fileModule: "字节的存取：上传、下载、存储、配额、内容安全"
+  kbModule: "内容的语义处理：解析、分块、嵌入、索引"

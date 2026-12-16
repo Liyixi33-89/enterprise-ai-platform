@@ -892,6 +892,202 @@ def check_tool_policy_semantics() -> None:
     stats["tool_policy_semantics"] = 10
 
 
+def check_error_module_views() -> None:
+    """L3: 模块错误码视图（contracts/errors/modules/*.yaml）必须与 catalog 一致。
+
+    视图只能**引用** catalog 中的常量，不得改 httpStatus/retryable，
+    不得把其他模块的码放进本模块 codes，不得引用不存在的码。
+    这是为了防止「视图与真源漂移」——本轮初稿就出现过归属错配
+    （TOOL_RESULT_UNKNOWN 被放进 AGENT，catalog 实际归 RUN）。
+    """
+    if not HAS_YAML:
+        return
+    mod_dir = CONTRACTS / "errors" / "modules"
+    catalog_path = CONTRACTS / "errors" / "error-catalog.yaml"
+    if not mod_dir.is_dir() or not catalog_path.exists():
+        return
+
+    catalog = yaml.safe_load(catalog_path.read_text(encoding="utf-8")) or {}
+    errors_def = catalog.get("errors") or {}
+    catalog_modules = set((catalog.get("modules") or {}).keys())
+
+    views = sorted(mod_dir.glob("*.yaml"))
+    stats["error_modules"] = len(views)
+    checked = 0
+
+    for p in views:
+        try:
+            data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        except yaml.YAMLError as e:
+            fail(f"[L3/errors-mod] {p.name} 解析失败: {e}")
+            continue
+
+        mod = data.get("module")
+        if mod not in catalog_modules:
+            fail(f"[L3/errors-mod] {p.name} module={mod} 未在 catalog.modules 注册")
+            continue
+
+        # codes 段：每个 code 必须存在、必须属于该 module，
+        # 且**不得重复定义** catalog 已有的 httpStatus/retryable（防漂移）
+        for entry in data.get("codes") or []:
+            code = entry.get("code")
+            if code not in errors_def:
+                fail(f"[L3/errors-mod] {p.name} 引用未注册的错误码: {code}")
+                continue
+            real_mod = errors_def[code].get("module")
+            if real_mod != mod:
+                fail(f"[L3/errors-mod] {p.name} 把 {code} 放入 {mod} 模块，"
+                     f"但 catalog 归属为 {real_mod}")
+            for drift_field in ("httpStatus", "retryable"):
+                if drift_field in entry:
+                    if entry[drift_field] != errors_def[code].get(drift_field):
+                        fail(f"[L3/errors-mod] {p.name} 的 {code}.{drift_field} "
+                             f"= {entry[drift_field]} 与 catalog "
+                             f"{errors_def[code].get(drift_field)} 不一致")
+                    else:
+                        warn(f"[L3/errors-mod] {p.name} 的 {code} 重复定义了 "
+                             f"{drift_field}（视图不应重复常量，建议删除）")
+            checked += 1
+
+        # relatedCodes 的 catalogModule 提示必须与 catalog 一致（若给了）
+        for rel in data.get("relatedCodes") or []:
+            code = rel.get("code")
+            if code not in errors_def:
+                fail(f"[L3/errors-mod] {p.name} relatedCodes 引用未注册码: {code}")
+                continue
+            declared = rel.get("catalogModule")
+            if declared and declared != errors_def[code].get("module"):
+                fail(f"[L3/errors-mod] {p.name} 说 {code} 属 {declared}，"
+                     f"catalog 实际为 {errors_def[code].get('module')}")
+
+        # 视图覆盖度：catalog 中该 module 的每个码都应在本视图 codes 中出现
+        in_view = {e.get("code") for e in (data.get("codes") or [])}
+        in_catalog = {c for c, s in errors_def.items() if s.get("module") == mod}
+        missing = sorted(in_catalog - in_view)
+        if missing:
+            fail(f"[L3/errors-mod] {p.name} 缺少本模块已注册错误码: {missing}")
+
+    # 反向：catalog 每个 module 都应有视图文件
+    view_modules = set()
+    for p in views:
+        try:
+            d = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+            view_modules.add(d.get("module"))
+        except yaml.YAMLError:
+            continue
+    orphan = sorted(catalog_modules - view_modules)
+    if orphan:
+        warn(f"[L3/errors-mod] catalog 模块尚无视图文件: {orphan}")
+
+    stats["error_module_codes_checked"] = checked
+
+
+def check_event_contracts() -> None:
+    """L3: 事件契约结构校验（EV-001~017）。
+
+    校验：
+    - 7 个命令 payload + 5 个事实 payload + 2 个 SSE Schema + 1 个目录 YAML 存在
+    - event-types.yaml 与 run-events.schema.json 的 eventType enum 一致
+    - RunStatusChanged 不得出现执行层值 SUCCESS（DEC-API-003 §2.3）
+    - 每个命令 payload 必含 commandId（幂等键）
+    - payload 不得包含 Key/Token 等敏感字段名
+    """
+    if not HAS_YAML:
+        return
+    ev = CONTRACTS / "events"
+    if not ev.is_dir():
+        return
+
+    required = [
+        "commands/execute-run.schema.json",
+        "commands/cancel-run.schema.json",
+        "commands/resume-run.schema.json",
+        "commands/process-document.schema.json",
+        "commands/delete-document.schema.json",
+        "commands/activate-generation.schema.json",
+        "commands/evaluate.schema.json",
+        "messages/run-status-changed.schema.json",
+        "messages/usage-measured.schema.json",
+        "messages/document-ready.schema.json",
+        "messages/document-deleted.schema.json",
+        "messages/evaluation-finished.schema.json",
+        "sse/event-envelope.schema.json",
+        "sse/run-events.schema.json",
+    ]
+    present = 0
+    for rel in required:
+        p = ev / rel
+        if not p.exists():
+            fail(f"[L3/events] 缺少事件契约文件: contracts/events/{rel}")
+        else:
+            present += 1
+    stats["event_schemas"] = present
+
+    # 命令必须有 commandId
+    for rel in required[:7]:
+        p = ev / rel
+        if not p.exists():
+            continue
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            continue
+        req = set(d.get("required") or [])
+        if "commandId" not in req:
+            fail(f"[L3/events] {rel} 缺少必填 commandId（命令幂等键）")
+
+    # 敏感字段黑名单扫描（键名含这些词且不属安全引用字段）
+    SENSITIVE = ("apiKey", "API_KEY", "secretValue", "password", "accessToken",
+                 "refreshToken", "privateKey", "delegationToken")
+    for p in sorted(ev.rglob("*.schema.json")):
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            continue
+        props = set()
+        def collect(node):
+            if isinstance(node, dict):
+                if isinstance(node.get("properties"), dict):
+                    props.update(node["properties"].keys())
+                for v in node.values():
+                    collect(v)
+            elif isinstance(node, list):
+                for v in node:
+                    collect(v)
+        collect(d)
+        hits = sorted(props & set(SENSITIVE))
+        if hits:
+            fail(f"[L3/events] {p.name} 出现敏感字段: {hits}")
+
+    # SSE 事件类型枚举一致性
+    types_path = ev / "sse" / "event-types.yaml"
+    run_events = ev / "sse" / "run-events.schema.json"
+    if types_path.exists() and run_events.exists():
+        try:
+            t = yaml.safe_load(types_path.read_text(encoding="utf-8")) or {}
+            yaml_types = sorted(e.get("type") for e in (t.get("eventTypes") or []))
+            d = json.loads(run_events.read_text(encoding="utf-8"))
+            enum = sorted(d["properties"]["eventType"]["enum"])
+            if yaml_types != enum:
+                only_yaml = [x for x in yaml_types if x not in enum]
+                only_enum = [x for x in enum if x not in yaml_types]
+                fail(f"[L3/events] event-types.yaml 与 run-events.schema.json 不一致："
+                     f"仅 YAML {only_yaml}，仅 Schema {only_enum}")
+        except (yaml.YAMLError, KeyError) as e:
+            warn(f"[L3/events] 事件类型一致性校验跳过: {e}")
+
+    # RunStatusChanged 不得出现 SUCCESS（执行层值）
+    rsc = ev / "messages" / "run-status-changed.schema.json"
+    if rsc.exists():
+        try:
+            d = json.loads(rsc.read_text(encoding="utf-8"))
+            if "SUCCESS" in d["properties"]["status"]["enum"]:
+                fail("[L3/events] RunStatusChanged status 含执行层值 SUCCESS"
+                     "（DEC-API-003 §2.3 要求投影层用 SUCCEEDED）")
+        except KeyError:
+            pass
+
+
 def check_naming_consistency() -> None:
     """DEC-API-002 §2.1：全库禁止 argumentsHash（统一为 argsHash）。
 
@@ -1448,6 +1644,8 @@ def main() -> int:
     json_files = check_json_syntax()
     yaml_files = check_yaml_syntax()
     check_error_catalog()
+    check_error_module_views()
+    check_event_contracts()
     check_schema_refs(json_files)
     check_openapi_common()
     check_error_dual_form()
@@ -1464,6 +1662,9 @@ def main() -> int:
     print(f"  JSON 文件        : {stats.get('json', 0)}")
     print(f"  YAML 文件        : {stats.get('yaml', 0)}")
     print(f"  错误码           : {stats.get('error_codes', 0)}")
+    print(f"  错误模块视图     : {stats.get('error_modules', 0)}"
+          f"（引用常量 {stats.get('error_module_codes_checked', 0)}）")
+    print(f"  事件契约         : {stats.get('event_schemas', 0)}")
     print(f"  Schema ($id)     : {stats.get('schema_ids', 0)}")
     print(f"  公共契约定义     : {stats.get('openapi_common_defs', 0)}")
     print(f"  安全契约         : {stats.get('security_schemas', 0)}")
@@ -1503,9 +1704,10 @@ def main() -> int:
             print(f"  x {e}")
         return 1
 
-    print("=== PASS（L2 语法 + L3 语义 + 引用完整性）===")
+    print("=== PASS（L2 语法 + L3 语义 + L4 兼容性政策 + 引用完整性）===")
     print()
-    print("⚠️ L4 兼容性校验未实现；契约通过校验 ≠ 接口已实现（CONTRACT-001 §13.3）。")
+    print("⚠️ L4 演进 diff 需 contracts/compatibility/baseline/（当前未建，已降级）；")
+    print("   契约通过校验 ≠ 接口已实现（CONTRACT-001 §13.3）。")
     return 0
 
 

@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/events/messages/evaluation-finished.schema.json",
+  "title": "EvaluationFinishedPayload",
+  "description": "MQ 事实事件 EvaluationFinished 的 payload。真源：CONTRACT-014 §16.5（EV-014）；方向 Python → Java。\n\n## ⚠️ 不得遗漏未确认的 Case\n\nCONTRACT-014 §16.6 第 7 条：EvaluationFinished **不能导致遗漏尚未确认的 Case 结果**。\n\n因此本事件带 counts（total/completed/failed/unknown）与 summaryRef：\n消费方须能据此判断是否还有未确认 Case。若 unknownCases > 0，\n说明存在未核验项——不得据此宣告评测完全成功。\n\n## ⚠️ 迟到事件\n\n迟到事件不能覆盖更新的任务状态（按信封 aggregateVersion 判断）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "evaluationJobId", "executionId", "status",
+    "totalCases", "completedCases", "failedCases", "unknownCases", "finishedAt"
+  ],
+  "properties": {
+    "evaluationJobId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "executionId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "status": {
+      "type": "string",
+      "enum": ["SUCCEEDED", "FAILED", "CANCELED", "TIMED_OUT"],
+      "description": "评测任务终态。⚠️ 用 SUCCEEDED 而非 SUCCESS（投影层约定，DEC-API-003 §2.3）。"
+    },
+    "totalCases": { "type": "integer", "minimum": 0 },
+    "completedCases": { "type": "integer", "minimum": 0 },
+    "failedCases": { "type": "integer", "minimum": 0 },
+    "unknownCases": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "⚠️ >0 表示存在未核验 Case，不得宣告评测完全成功。"
+    },
+    "summaryRef": {
+      "type": ["string", "null"],
+      "maxLength": 512,
+      "description": "评测摘要的受控引用。"
+    },
+    "errorCode": {
+      "type": ["string", "null"],
+      "maxLength": 128
+    },
+    "finishedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "eventSeq": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "allOf": [
+    {
+      "description": "unknownCases > 0 时不得为 SUCCEEDED（存在未核验 Case）。",
+      "if": {
+        "properties": { "unknownCases": { "minimum": 1 } },
+        "required": ["unknownCases"]
+      },
+      "then": {
+        "properties": { "status": { "enum": ["FAILED", "CANCELED", "TIMED_OUT"] } }
+      }
+    },
+    {
+      "description": "status=FAILED 时应有 errorCode。",
+      "if": {
+        "properties": { "status": { "const": "FAILED" } },
+        "required": ["status"]
+      },
+      "then": { "required": ["errorCode"] }
+    }
+  ],
+  "examples": [
+    {
+      "evaluationJobId": "80001",
+      "executionId": "40010",
+      "status": "SUCCEEDED",
+      "totalCases": 100,
+      "completedCases": 100,
+      "failedCases": 0,
+      "unknownCases": 0,
+      "summaryRef": "obj://evaluation/80001/summary.json",
+      "errorCode": null,
+      "finishedAt": "2026-12-16T11:00:00Z",
+      "eventSeq": 88
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/events/commands/evaluate.schema.json",
+  "title": "EvaluatePayload",
+  "description": "MQ 命令 Evaluate 的 payload。真源：CONTRACT-014 §16.1（EV-009）；CONTRACT-001 §4.2。\n\n⚠️ 命令不得携带 Provider API Key 或长期授权凭据（CONTRACT-014 §16.1）。\n⚠️ 幂等：重复收到 Evaluate 命令不得重复创建评测（CONTRACT-014 §16.6）。\n⚠️ 结果由 EvaluationFinished 等事件报告。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "commandId", "evaluationJobId", "tenantId", "datasetId",
+    "datasetVersionId", "targetVersionId", "metricSetVersionId", "manifestHash"
+  ],
+  "properties": {
+    "commandId": { "type": "string", "format": "uuid" },
+    "evaluationJobId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "tenantId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "datasetId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "datasetVersionId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "targetVersionId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "被测对象版本。"
+    },
+    "metricSetVersionId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "指标集合版本。"
+    },
+    "manifestHash": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "deadlineAt": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
+    }
+  },
+  "examples": [
+    {
+      "commandId": "7a8b9c0d-1e2f-3a4b-5c6d-7e8f90123456",
+      "evaluationJobId": "80001",
+      "tenantId": "10001",
+      "datasetId": "90001",
+      "datasetVersionId": "91001",
+      "targetVersionId": "51001",
+      "metricSetVersionId": "92001",
+      "manifestHash": "b1946ac92492d2347c6235b4d2611184a1e2c3d4e5f60718293a4b5c6d7e8f90",
+      "deadlineAt": "2026-12-16T12:00:00Z",
+      "schemaVersion": "1.0"
+    }
+  ]
+}

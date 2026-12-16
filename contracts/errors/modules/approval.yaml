@@ -1,0 +1,122 @@
+# 模块错误码 —— approval（人工审批）
+#
+# 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
+# 本文件是**视图**：只引用 catalog 已有常量，不重复定义 httpStatus/retryable。
+# 相关：CONTRACT-010、ADR-207
+
+version: "1.0"
+lastModified: "2026-12-16"
+
+module: APPROVAL
+description: "高风险操作审批的单据生命周期、决策与消费错误码"
+
+codes:
+  - code: APPROVAL_NOT_FOUND
+    role: "审批不存在或调用方无权查看"
+    clientAction: "确认审批 ID；无权限则申请"
+    notes: |
+      ⚠️ 两种情况刻意不区分：不存在 / 无权查看。
+      否则可通过 404 vs 403 的差异探测审批单是否存在。
+
+  - code: APPROVAL_STATE_INVALID
+    role: "当前状态不允许该操作"
+    clientAction: "重新查询状态后再操作"
+    notes: |
+      状态机（approval-ticket.schema.json）：
+      PENDING → APPROVED / REJECTED / EXPIRED / REVOKED / CANCELED
+      APPROVED → CONSUMED
+
+  - code: APPROVAL_EXPIRED
+    role: "审批已过期，不可消费"
+    clientAction: "需重新申请审批"
+    notes: "⚠️ 过期不可续用——审批是针对特定参数（argsHash）的一次性授权。"
+
+  - code: APPROVAL_REVOKED
+    role: "审批已撤销，不可消费"
+    clientAction: "需重新申请审批"
+
+  - code: APPROVAL_ALREADY_CONSUMED
+    role: "一次性审批已被消费（不同幂等键再次消费）"
+    clientAction: "不得重试；须重新申请审批"
+    notes: |
+      ⚠️ 重要幂等语义（API契约.md §9）：
+      相同 Idempotency-Key 重复请求应返回**原消费结果**，
+      **不返回** APPROVAL_ALREADY_CONSUMED。该码只用于**不同**幂等键的二次消费。
+      → 服务端必须先查幂等键，再查票据状态。
+
+  - code: APPROVAL_BINDING_MISMATCH
+    role: "票据绑定字段与实际执行不匹配"
+    clientAction: "不得重试；须重新申请审批（针对新参数）"
+    notes: |
+      ⚠️ CONTRACT-005 §8.4：审批必须绑定实际执行参数。
+      ToolVersion / Action / ResourceScope / argsHash / manifestHash
+      任一变化都使原审批失效。
+
+  - code: APPROVAL_NOT_PERMITTED
+    role: "审批人无对应审批权限（含自审批被禁止）"
+    clientAction: "切换有权限的审批人"
+
+  - code: APPROVAL_DECISION_DUPLICATED
+    role: "重复决策同一审批"
+    clientAction: "查询当前决策结果"
+    notes: |
+      ⚠️ 与 APPROVAL_ALREADY_CONSUMED 不同：
+      - DECISION_DUPLICATED：决策阶段重复（还没消费）
+      - ALREADY_CONSUMED：消费阶段重复（已执行过）
+
+constraints:
+  - rule: "Python 不得自行批准"
+    detail: |
+      Java Platform 是审批的唯一权威系统（CONTRACT-005 §8.1）。
+      Python 不得自行创建已批准状态、自行签发审批票据、
+      将 LangGraph interrupt 视为审批、用模型回答替代审批。
+    severity: CRITICAL
+
+  - rule: "消费必须原子 CAS"
+    detail: |
+      CONTRACT-005 §8.5：票据存在 / 属当前 Tenant / Run 一致 /
+      Tool+Action 一致 / ResourceScopeHash 一致 / ArgsHash 一致 /
+      ManifestHash 一致 / 未过期 / 未撤销 / 未消费。
+    severity: CRITICAL
+
+  - rule: "审批通过不等于执行时仍有权限"
+    detail: |
+      CONTRACT-005 §8.6：执行前必须再次检查当前用户权限与资源 ACL。
+      审批是「允许做」的历史授权，不是「现在能做」的实时保证。
+    severity: CRITICAL
+
+  - rule: "幂等键判定必须前置于状态判定"
+    detail: |
+      相同 Idempotency-Key 的重放应返回原结果，
+      不得因票据已 CONSUMED 而报 ALREADY_CONSUMED。
+    severity: HIGH
+
+stateMachine:
+  PENDING:
+    allowedTransitions: ["APPROVED", "REJECTED", "EXPIRED", "REVOKED", "CANCELED"]
+    onInvalidTransition: "APPROVAL_STATE_INVALID"
+  APPROVED:
+    allowedTransitions: ["CONSUMED", "EXPIRED", "REVOKED"]
+    onInvalidTransition: "APPROVAL_STATE_INVALID"
+  CONSUMED:
+    terminal: true
+    onConsumeAttempt: "APPROVAL_ALREADY_CONSUMED"
+  REJECTED:
+    terminal: true
+    onApproveAttempt: "APPROVAL_STATE_INVALID"
+  EXPIRED:
+    terminal: true
+    onConsumeAttempt: "APPROVAL_EXPIRED"
+  REVOKED:
+    terminal: true
+    onConsumeAttempt: "APPROVAL_REVOKED"
+  CANCELED:
+    terminal: true
+
+related:
+  - contract: "contracts/security/approval-ticket.schema.json"
+    note: "票据结构；其 status 枚举即上述状态机"
+  - contract: "contracts/security/tool-policy.schema.json"
+    note: "riskLevel=R3 时 approvalRequired 必须为 true（Schema if/then 强制）"
+  - contract: "CONTRACT-010-审批人工介入与高风险操作授权契约.md"
+    note: "审批流程与 argsHash 定义的真源"

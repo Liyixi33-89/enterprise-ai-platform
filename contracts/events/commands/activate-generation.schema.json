@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/events/commands/activate-generation.schema.json",
+  "title": "ActivateGenerationPayload",
+  "description": "MQ 命令 ActivateGeneration 的 payload。真源：CONTRACT-001 §4.2（EV-008）；CONTRACT-012 §18.3。\n\n⚠️ 业务含义：**Java 已完成激活决策**，Python 据此更新检索投影。\n⚠️ CONTRACT-012 §18.3：「不能把 Python 构建成功事件当成 Generation 已经激活」——激活的权威在 Java。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["commandId", "knowledgeBaseId", "generationId", "decidedAt"],
+  "properties": {
+    "commandId": { "type": "string", "format": "uuid" },
+    "knowledgeBaseId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "generationId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "previousGenerationId": {
+      "type": ["string", "null"],
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "被替换的旧 Generation（首次激活为 null）。"
+    },
+    "decidedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Java 做出激活决策的时间。"
+    },
+    "decidedBy": {
+      "type": ["string", "null"],
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
+    }
+  },
+  "examples": [
+    {
+      "commandId": "6f7a8b9c-0d1e-2f3a-4b5c-6d7e8f901234",
+      "knowledgeBaseId": "100001",
+      "generationId": "100201",
+      "previousGenerationId": "100200",
+      "decidedAt": "2026-12-16T07:00:00Z",
+      "decidedBy": "30001",
+      "schemaVersion": "1.0"
+    }
+  ]
+}

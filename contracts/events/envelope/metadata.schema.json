@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/events/envelope/metadata.schema.json",
+  "title": "MessageMetadata",
+  "description": "MQ 消息元数据（与信封的 payload 并列，承载关联与投递信息）。真源：API契约.md §7；契约清单：CONTRACT-001 §4.2（EV-002）。\n\n⚠️ 信封字段（eventId/type/tenantId/aggregateVersion）不在本对象内。本对象只补充**关联与投递**语义：correlationId 串起一次业务请求；causationId 指向上游消息；idempotencyKey 用于命令去重。\n\n⚠️ 元数据不得携带 Key、Token、正文等敏感内容。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["correlationId", "schemaVersion"],
+  "properties": {
+    "correlationId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "关联标识：同一次业务请求链路上的所有消息共享。"
+    },
+    "causationId": {
+      "type": ["string", "null"],
+      "maxLength": 128,
+      "description": "上游消息的 eventId / commandId。用于追溯因果链。"
+    },
+    "idempotencyKey": {
+      "type": ["string", "null"],
+      "maxLength": 128,
+      "description": "命令去重键（HTTP 提交与 MQ 消费共用，见 API契约 §3）。\n⚠️ 仅命令类消息使用；事实类消息用 eventId 去重。"
+    },
+    "producerVersion": {
+      "type": ["string", "null"],
+      "maxLength": 64,
+      "description": "生产者版本（便于排障，如 python-ai-engine@1.2.0）。"
+    },
+    "retryCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "投递重试次数（Relay 侧统计）。"
+    },
+    "partitionKey": {
+      "type": ["string", "null"],
+      "maxLength": 128,
+      "description": "分区键（通常为 aggregateId 或 runId），用于保证聚合内顺序。"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$",
+      "description": "本元数据结构的 schema 版本。"
+    }
+  },
+  "examples": [
+    {
+      "correlationId": "corr-20261216-0001",
+      "causationId": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+      "idempotencyKey": "cmd-execute-run-20001",
+      "producerVersion": "java-platform@1.0.0",
+      "retryCount": 0,
+      "partitionKey": "20001",
+      "schemaVersion": "1.0"
+    }
+  ]
+}

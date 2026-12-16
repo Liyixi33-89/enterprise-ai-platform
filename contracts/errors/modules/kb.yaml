@@ -1,0 +1,84 @@
+# 模块错误码 —— kb（知识库与 RAG）
+#
+# 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
+# 本文件是**视图**。
+#
+# ⚠️ 本模块**尚无已注册错误码**（catalog 中 module: KB 的码为 0）。
+#    以下为建议新增（pendingSuggestions），须走 DEC-API-001 流程方可入 catalog。
+
+version: "1.0"
+lastModified: "2026-12-16"
+
+module: KB
+description: "知识库、文档处理、Generation 与检索错误码"
+
+codes: []
+
+constraints:
+  - rule: "ACL 不得冻结在 Manifest 中"
+    detail: |
+      Manifest 固定 Generation，但不冻结资源授权（CONTRACT-004 §11.4）。
+      每次检索仍必须校验 Tenant、用户当前 ACL、Document 当前状态与版本、
+      Generation 可用性。
+    severity: CRITICAL
+
+  - rule: "ANN 检索前必须应用过滤"
+    detail: |
+      必须在 ANN 检索**前**应用 Tenant、ACL、Generation、Document Version
+      过滤条件，并在结果输出前做必要的授权复核。
+      ⚠️ 检索后再过滤会导致召回率异常、内存浪费，
+      且若过滤逻辑失效，敏感内容会进入后续流程。
+    source: "CONTRACT-004 §11.4"
+    severity: CRITICAL
+
+  - rule: "空授权集合必须拒绝"
+    detail: |
+      CONTRACT-012 §5.5：空集合 ≠ 无过滤。
+      「用户没有权限」不得被误实现为「没有过滤条件」。
+    severity: CRITICAL
+
+  - rule: "Generation 不可用时不得自动升级"
+    detail: |
+      CONTRACT-004 §11.5：已物理清理的 Generation，
+      Run 不得自动切换到最新 Generation。
+    severity: HIGH
+
+  - rule: "用户 Metadata Filter 不得覆盖强制过滤"
+    detail: |
+      CONTRACT-012 §5.4：用户 metadata filter 只能收窄范围，
+      不得覆盖服务端生成的强制权限过滤。
+    severity: CRITICAL
+
+pendingSuggestions:
+  - code: "KB_GENERATION_UNAVAILABLE"
+    httpStatus: 503
+    reason: |
+      Manifest 引用的 Generation 已不可访问或已物理清理。
+      ⚠️ 不得自动切换到最新 Generation（CONTRACT-004 §11.5）。
+  - code: "KB_DOCUMENT_ACCESS_REVOKED"
+    httpStatus: 403
+    reason: |
+      检索结果中包含用户已无权访问的 Document。
+      ⚠️ 与 AUTH 的 ACCESS_REVOKED 粒度不同：
+      后者是整体撤权（停止全部输出），本码是特定文档不可访问（过滤后可继续）。
+  - code: "KB_INDEX_BUILD_FAILED"
+    httpStatus: 422
+    reason: "索引构建失败；须以新 Generation 重建，不得原地修复"
+  - code: "KB_RETRIEVAL_EMPTY_SCOPE"
+    httpStatus: 403
+    reason: |
+      授权过滤后资源集合为空。空授权集合不得理解为「检索全部」。
+  - code: "KB_DOCUMENT_PROCESS_FAILED"
+    httpStatus: 422
+    reason: "文档解析或处理失败（格式不支持、文件损坏、超限）"
+  - code: "KB_CHUNK_CONFIG_INVALID"
+    httpStatus: 422
+    reason: "分块配置非法"
+  - code: "KB_EMBEDDING_MISMATCH"
+    httpStatus: 422
+    reason: "检索用的 embedding 配置与索引构建时不一致"
+
+related:
+  - contract: "contracts/security/manifest.schema.json"
+    note: "KnowledgeSnapshot 固定 generationId；ACL 不冻结"
+  - contract: "CONTRACT-012-RAG检索证据引用与上下文安全契约.md"

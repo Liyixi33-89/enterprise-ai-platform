@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/events/sse/event-envelope.schema.json",
+  "title": "SseEventEnvelope",
+  "description": "SSE 事件的 JSON 载荷封装（`data:` 的内容）。真源：API契约.md §6；CONTRACT-001 §4.2（EV-015）。\n\n## ⚠️ SSE 不是 MQ\n\n| | MQ 信封 | SSE 封装 |\n|---|---|---|\n| 投递 | 至少一次 | 至少一次 |\n| 去重 | eventId | **无**（按 runId+eventSeq 去重） |\n| 顺序 | aggregateVersion | **eventSeq**（续传游标 = Last-Event-ID） |\n| 传输 | broker | HTTP 长连接 |\n\nSSE 的 `id:` 行就是 `eventSeq`。Java 代理**完整透传**，不得自行重新编号。\n\n## ⚠️ 断线 ≠ 取消\n\n重连观察**原 runId**，不重发任务、不重新创建 Run。\n\n## ⚠️ 授权\n\nJava 必须逐批复查授权；撤权后返回 404/ACCESS_REVOKED 并关闭连接。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["runId", "traceId", "eventType", "payload", "createdAt"],
+  "properties": {
+    "runId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "traceId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "eventType": {
+      "type": "string",
+      "description": "与 SSE 的 `event:` 行一致。取值见 contracts/events/sse/event-types.yaml。",
+      "examples": ["message_start", "text_delta", "tool_call", "tool_result", "citation", "usage", "message_end", "error", "node_start", "node_end", "run_status"]
+    },
+    "payload": {
+      "type": "object",
+      "description": "事件具体内容。结构与 eventType 相关，见 run-events.schema.json。\n⚠️ 不得含 Key、Token、完整 Prompt/响应正文。"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "事件创建时间（UTC）。"
+    }
+  },
+  "examples": [
+    {
+      "runId": "20001",
+      "traceId": "trace-abc-123",
+      "eventType": "tool_result",
+      "payload": { "toolExecutionId": "50001", "status": "SUCCESS" },
+      "createdAt": "2026-12-16T08:02:00Z"
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+# 模块错误码 —— common（公共基础）
+#
+# 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
+# 本文件是**视图**：只引用 catalog 已有常量，不重复定义 httpStatus/retryable。
+
+version: "1.0"
+lastModified: "2026-12-16"
+
+module: COMMON
+description: "公共基础错误码：跨模块通用、与具体业务域无关的基础设施错误"
+
+codes:
+  - code: UPSTREAM_UNAVAILABLE
+    role: "依赖服务不可用"
+    keyPoints: |
+      通常可重试（503），但若该 503 来自外部写操作的 UNKNOWN 结果，
+      必须走核验而非自动重试——retryable=true 不等于无条件重试。
+    clientAction: "指数退避重试；持续失败则降级或告警"
+    whenNotToUse: |
+      ⚠️ 不得用于「我方代码 bug」——那是 500。
+      ⚠️ 不得用于「业务校验失败」——那是 422。
+
+  - code: UPSTREAM_TIMEOUT
+    role: "依赖调用超时"
+    keyPoints: |
+      ⚠️ 超时不等于失败，更不等于可以安全重试。
+      写操作超时后须核验副作用（CONTRACT-005 §13.4），不得直接重试。
+    clientAction: "涉及副作用时须核验（reconcile），不得盲目重试"
+
+constraints:
+  - rule: "retryable 不得由 httpStatus 推导"
+    detail: |
+      503 既可能是可重试的依赖不可用，也可能是不可重试的 UNKNOWN 副作用。
+      一律按错误码判定，不按状态码判定。
+    source: "CONTRACT-001 §4.3"
+
+# 常与本模块一并讨论、但**不属于** COMMON 的错误码
+relatedCodes:
+  - code: CONFIG_VALIDATION_FAILED
+    note: "配置校验失败（422）。属 CONFIG 模块。"
+  - code: CONFIG_VALIDATION_INDETERMINATE
+    note: "配置校验无法判定（503）。属 CONFIG 模块。"
+  - code: TOOL_RESULT_UNKNOWN
+    note: "Tool 结果未知（202）。属 RUN 模块（见 run.yaml）。"

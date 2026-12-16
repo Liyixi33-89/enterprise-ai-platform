@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enterprise-ai-platform/contracts/events/commands/process-document.schema.json",
+  "title": "ProcessDocumentPayload",
+  "description": "MQ 命令 ProcessDocument 的 payload。真源：CONTRACT-001 §4.2（EV-006）；方向 Java → Python。\n\n⚠️ 文档处理结果由 DocumentReady 事件报告；本命令只表达「请处理」。\n⚠️ 不得携带文件正文（用受控引用）。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["commandId", "documentId", "documentVersionId", "knowledgeBaseId", "generationId", "contentRef"],
+  "properties": {
+    "commandId": { "type": "string", "format": "uuid" },
+    "documentId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "documentVersionId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "knowledgeBaseId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "generationId": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20,
+      "description": "目标 Generation。⚠️ 必须固定，不得用 latest。"
+    },
+    "contentRef": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "文件内容受控引用（对象存储 key），不是正文。"
+    },
+    "chunkConfigRef": {
+      "type": ["string", "null"],
+      "maxLength": 512,
+      "description": "分块配置版本引用。"
+    },
+    "embeddingConfigVersionId": {
+      "type": ["string", "null"],
+      "pattern": "^[1-9][0-9]*$",
+      "maxLength": 20
+    },
+    "deadlineAt": {
+      "type": ["string", "null"],
+      "format": "date-time"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
+    }
+  },
+  "examples": [
+    {
+      "commandId": "4d5e6f7a-8b9c-0d1e-2f3a-4b5c6d7e8f90",
+      "documentId": "70001",
+      "documentVersionId": "71001",
+      "knowledgeBaseId": "100001",
+      "generationId": "100201",
+      "contentRef": "obj://documents/70001/v1.pdf",
+      "chunkConfigRef": "cfg://chunk/v1",
+      "embeddingConfigVersionId": "100301",
+      "deadlineAt": "2026-12-16T10:00:00Z",
+      "schemaVersion": "1.0"
+    }
+  ]
+}

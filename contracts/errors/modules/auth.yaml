@@ -1,0 +1,111 @@
+# 模块错误码 —— auth（认证与授权）
+#
+# 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
+# 本文件是**视图**：只引用 catalog 已有常量，不重复定义 httpStatus/retryable。
+# 相关：CONTRACT-003（Delegation）、ADR-206
+
+version: "1.0"
+lastModified: "2026-12-16"
+
+module: AUTH
+description: "认证（你是谁）与授权（你能做什么）错误码"
+
+# 这三个概念最易混淆
+concepts:
+  authentication:
+    question: "你是谁"
+    codes: ["UNAUTHORIZED", "SERVICE_IDENTITY_REJECTED"]
+    note: |
+      401 = 没证明身份；403 = 证明了但身份不合法（如服务证书不在白名单）。
+  delegation:
+    question: "这张委托凭证可信吗"
+    codes: ["DELEGATION_INVALID", "DELEGATION_EXPIRED", "DELEGATION_SCOPE_EXCEEDED"]
+    note: |
+      Delegation 是 Java 签发给 Python 的短期委托凭证（CONTRACT-003 §4）。
+      它证明「代表哪个用户、针对哪个 Run、被允许做什么」，
+      不等于用户当前仍有权限。
+  authorization:
+    question: "此刻你允许做这件事吗"
+    codes: ["ACCESS_DENIED", "ACCESS_REVOKED"]
+    note: |
+      ACCESS_DENIED：当前权限不足（事前）
+      ACCESS_REVOKED：执行过程中权限被撤销（事中）
+      后者要求客户端**停止后续输出**，不只是拒绝本次请求。
+
+codes:
+  - code: UNAUTHORIZED
+    role: "缺少有效凭证或用户身份校验失败"
+    clientAction: "重新登录"
+    notes: |
+      通用码，无模块前缀（DEC-API-001 §2.2 例外）。
+      legacyCode 记录为 AUTH_UNAUTHORIZED（备选命名，暂不采用）。
+      ⚠️ 不得用于「已认证但无权限」——那是 ACCESS_DENIED（403）。
+
+  - code: SERVICE_IDENTITY_REJECTED
+    role: "mTLS 服务身份不在白名单或证书无效"
+    clientAction: "不可重试，须运维排障"
+    notes: |
+      ⚠️ 这是**服务身份**校验失败，与用户身份（UNAUTHORIZED）不同。
+      Service Identity 证明「谁在调用」，Delegation 证明「代表谁」——
+      两者必须同时验证（CONTRACT-003 §10）。
+
+  - code: DELEGATION_INVALID
+    role: "Delegation 签名 / issuer / audience / scope 校验失败"
+    clientAction: "不可重试，须排查签发方"
+    notes: |
+      ⚠️ 不得接受 alg:none，不得从 Token 自带 URL 加载公钥
+      （CONTRACT-003 §4.2）。
+
+  - code: DELEGATION_EXPIRED
+    role: "Delegation 已过 exp（含时钟偏差）"
+    clientAction: "重新申请授权"
+    notes: |
+      ⚠️ **不得当作可重试**——过期凭证重试没有意义，必须重新签发。
+      ⚠️ 但也不代表用户授权失效——只是这张凭证不能用了。
+
+  - code: DELEGATION_SCOPE_EXCEEDED
+    role: "请求操作超出 Delegation 允许范围"
+    clientAction: "不可重试"
+    notes: |
+      CONTRACT-003 §6.4：
+      Requested Resource ∈ Delegation Resource Scopes
+      AND Requested Action ∈ Matched Scope Actions
+      ⚠️ 空资源列表**不解释为全部资源**。
+
+  - code: ACCESS_DENIED
+    role: "用户当前权限不足"
+    clientAction: "不可重试；须申请权限"
+
+  - code: ACCESS_REVOKED
+    role: "执行期间权限被撤销"
+    clientAction: "**停止后续输出**"
+    notes: |
+      ⚠️ 与 ACCESS_DENIED 的关键区别：ACCESS_REVOKED 发生在**执行中途**。
+      客户端不仅要拒绝本次请求，还必须停止正在进行的流式输出——
+      否则会把已撤权的内容继续推给用户。
+
+constraints:
+  - rule: "401 vs 403 的边界"
+    detail: |
+      401 = 没证明身份；403 = 证明了但没权限。
+      ⚠️ 不得用 403 掩盖 401（会让客户端以为是权限问题而不去重新登录）。
+      ⚠️ 也不得用 401 掩盖 403（会让客户端反复登录）。
+
+  - rule: "Delegation 过期不得重试"
+    detail: |
+      DELEGATION_EXPIRED 的 retryable 固定为 false。
+      过期凭证重试 100 次仍是过期，必须走重新签发流程。
+
+  - rule: "ACCESS_REVOKED 必须中断输出流"
+    detail: |
+      这是安全要求，不是建议。
+      服务端发出该错误后，必须终止对应的 SSE/流式响应。
+    source: "API契约.md §9"
+
+related:
+  - contract: "contracts/security/delegation.schema.json"
+    note: "Delegation 结构；DELEGATION_* 是其校验失败时的错误码"
+  - contract: "contracts/security/service-identity.schema.json"
+    note: "SERVICE_IDENTITY_REJECTED 的触发源"
+  - contract: "contracts/security/authorization-check-response.schema.json"
+    note: "决策为 DENY/REVOKED 时映射为 ACCESS_DENIED / ACCESS_REVOKED"
