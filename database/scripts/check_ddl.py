@@ -381,6 +381,7 @@ else:
         ('contact_email', 'VARCHAR(320)'),
         ('tenant_type', 'VARCHAR(32)'),
         ('default_timezone', 'VARCHAR(64)'),
+        ('created_by', 'BIGINT'),
     ):
         if not re.search(r'^\s*%s\s+%s\s+NOT NULL' % (_col, re.escape(_typ)), _tt, re.M):
             errors.append('[tenant-fields] sys_tenant 缺 NOT NULL 列 %s %s（DEC-DB-004）'
@@ -394,7 +395,7 @@ else:
             errors.append('[tenant-fields] sys_tenant.tenant_type 缺枚举值: %s' % _tv)
     if not re.search(r"default_timezone\s+VARCHAR\(64\)\s+NOT NULL\s+DEFAULT\s+'UTC'", _tt):
         errors.append("[tenant-fields] sys_tenant.default_timezone 默认值应为 'UTC'")
-    print('tenant fields: contact_name/contact_email/tenant_type/default_timezone 存在')
+    print('tenant fields: contact_name/contact_email/tenant_type/default_timezone/created_by 存在')
 
 # ---------- 4. C3 文档一致 ----------
 if os.path.isdir(DOCS):

@@ -14,11 +14,11 @@ BEGIN;
 -- 平台内置动作共享给全租户，必须以某个 tenant 行承载，约定 id = 0。
 INSERT INTO sys_tenant (
     id, code, name, contact_name, contact_email,
-    tenant_type, default_timezone, status, policy_json
+    tenant_type, default_timezone, created_by, status, policy_json
 )
 VALUES (
     0, '__SYSTEM__', 'Platform Builtin', 'Platform', 'platform@internal.local',
-    'ENTERPRISE', 'UTC', 'ACTIVE', '{}'::jsonb
+    'ENTERPRISE', 'UTC', 0, 'ACTIVE', '{}'::jsonb
 )
 ON CONFLICT (id) DO NOTHING;
 

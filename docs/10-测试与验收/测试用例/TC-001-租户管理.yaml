@@ -75,13 +75,14 @@ gaps:
     impact: "用例只断言 HTTP 状态 + 统一错误结构 {error,traceId}，不硬编码未注册的错误码"
 
   - id: GAP-TC001-005
+    resolution: RESOLVED
+    resolvedBy: "DEC-DB-005（2026-12-16）"
     title: "租户创建者审计落库位置未定"
     detail: >
-      PRD01-004 规则 2「必须记录创建者和创建时间」。sys_tenant 有 created_at
-      但没有 created_by；DB-001 注释称审计由 DB-008 负责，ai_audit_log 有
-      actor_type/actor_id/resource_type/action_code 但 PRD 未明确租户创建是否必须落该表。
+      PRD01-004 规则 2「必须记录创建者和创建时间」。原 sys_tenant 有 created_at
+      但没有 created_by；租户创建是否必须落 ai_audit_log 未定。
     affects: [TC-001-004, TC-001-022]
-    impact: "用例断言「审计记录可查到操作者与目标租户」；落表位置按 ai_audit_log 假定，未确认前记 NOT_RUN"
+    impact: "已收敛：sys_tenant 新增 created_by BIGINT NOT NULL；租户创建/启停/删除必须落 ai_audit_log（DEC-DB-005）"
 
 # ------------------------------------------------------------------------------
 # 测试数据（fixtures）
@@ -280,7 +281,7 @@ cases:
     types: [api, audit]
     requirements: [PRD01-004, PRD01-024]
     designRefs: ["PRD-01 §5.1 规则2", "PRD-01 §12.1", "DB-008 ai_audit_log"]
-    gaps: [GAP-TC001-005]
+    gaps: []
     preconditions:
       - "平台管理员已认证"
       - "审计表 ai_audit_log 可用"
@@ -310,7 +311,7 @@ cases:
       framework: "JUnit5 + Testcontainers"
       suggestedPath: "backend/src/test/java/**/tenant/TenantAuditIT.java"
       executableNow: false
-      note: "审计落表位置以 ai_audit_log 为假定（GAP-TC001-005）"
+      note: "审计落表已定：ai_audit_log（DEC-DB-005）"
     status: NOT_RUN
 
   - id: TC-001-005
@@ -936,7 +937,7 @@ cases:
     types: [audit, security]
     requirements: [PRD01-024]
     designRefs: ["PRD-01 §12.1", "PRD-01 §12 审计规则1-5"]
-    gaps: [GAP-TC001-005]
+    gaps: []
     preconditions:
       - "已执行租户创建、停用、删除操作各一次"
       - "存在普通企业管理员账号"

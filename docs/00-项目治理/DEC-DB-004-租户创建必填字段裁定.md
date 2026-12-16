@@ -170,8 +170,8 @@ PRD-01 把这 4 个字段列为「创建信息至少包括」，属于**租户�
 
 | 编号 | 内容 | 建议 |
 |---|---|---|
-| `TENANT-TYPE-DEFINE-001` | `tenant_type` 枚举未在产品文档定义（本次最小集 `ENTERPRISE/TEAM/TRIAL`） | 产品评审确认后回写 PRD-01 / 本裁定 |
-| `GAP-TC001-005` | 租户创建者（`created_by`）在 `sys_tenant` 无列，审计落库位置未定 | 下一轮裁定（DEC-DB-005） |
+| `TENANT-TYPE-DEFINE-001` | ✅ 已关闭（`DEC-DB-005` §2.1 回写 PRD-01 枚举） | `RESOLVED` |
+| `GAP-TC001-005` | ✅ 已关闭（`DEC-DB-005` §2.2/§2.3 `created_by` + `ai_audit_log`） | `RESOLVED` |
 | `DB001-DEC-002`（既有待确认） | 用户名规范化规则（`LOWER(username)`）仍待确认 | 沿用既有登记 |
 
 ---
