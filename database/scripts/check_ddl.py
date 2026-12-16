@@ -251,6 +251,50 @@ for db in ('platform_db', 'ai_engine_db'):
 
     print('%-14s rollback %d 文件 / 覆盖 %d 表' % (db, len(rb_files), len(dropped)))
 
+# ---------- 3.5 hash 列格式 CHECK（DEC-API-004） ----------
+# 64-hex 摘要列应带格式 CHECK。区分三档：
+#   A. 有 hex 格式 CHECK（~ '^[0-9a-f]{64}$'）—— 合规
+#   B. 只有长度 CHECK（length(col) = 64）—— 部分满足，无法阻止非法字符
+#   C. 无任何约束 —— 缺失
+# 不强制 password_hash / secret_hash / upload_token_hash 等非摘要列。
+HASH_EXEMPT = ('password_hash', 'secret_hash', 'upload_token_hash')
+_MARK = "'^[0-9a-f]{64}$'"
+hex_checked = hash_len_only = hash_no_check = 0
+for _db in ('platform_db', 'ai_engine_db'):
+    _ddl_dir = os.path.join(ROOT, _db, 'ddl')
+    if not os.path.isdir(_ddl_dir):
+        continue
+    for _f in sorted(os.listdir(_ddl_dir)):
+        if not _f.endswith('.sql'):
+            continue
+        _body_all = io.open(os.path.join(_ddl_dir, _f), encoding='utf-8').read()
+        for _m in re.finditer(r'CREATE TABLE(?:\s+IF NOT EXISTS)?\s+(\w+)\s*\((.*?)\n\);',
+                              _body_all, re.S):
+            _tbl, _body = _m.group(1), _m.group(2)
+            for _cm in re.finditer(r'^\s*(\w*_?hash\w*)\s+(?:VARCHAR|CHAR)\((\d+)\)',
+                                   _body, re.M | re.I):
+                _col, _n = _cm.group(1), int(_cm.group(2))
+                if _col in HASH_EXEMPT or _n != 64:
+                    continue
+                _has_hex = False
+                _has_len = False
+                for _ln in _body.splitlines():
+                    if _col in _ln and _MARK in _ln and '~' in _ln:
+                        _has_hex = True
+                    if _col in _ln and 'length(' in _ln and '= 64' in _ln:
+                        _has_len = True
+                if _has_hex:
+                    hex_checked += 1
+                elif _has_len:
+                    hash_len_only += 1
+                else:
+                    hash_no_check += 1
+if hash_len_only or hash_no_check:
+    warns.append('[hash] 64-hex 摘要列格式 CHECK 覆盖不全 (DEC-API-004): '
+                 'hex=%d len-only=%d none=%d' % (hex_checked, hash_len_only, hash_no_check))
+print('hash 列: hex=%d len-only=%d none=%d'
+      % (hex_checked, hash_len_only, hash_no_check))
+
 # ---------- 4. C3 文档一致 ----------
 if os.path.isdir(DOCS):
     doc_stmts = {}

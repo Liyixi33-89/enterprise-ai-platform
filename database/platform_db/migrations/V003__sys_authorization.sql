@@ -338,7 +338,7 @@ CREATE TABLE auth_delegation_issuance (
     audience VARCHAR(128) NOT NULL,
 
     run_id VARCHAR(128) NOT NULL,
-    manifest_hash VARCHAR(128) NOT NULL,
+    manifest_hash CHAR(64) NOT NULL,
 
     actions_json JSONB NOT NULL,
     resources_json JSONB NOT NULL,
@@ -376,6 +376,9 @@ CREATE TABLE auth_delegation_issuance (
 
     CONSTRAINT ck_auth_delegation_jti_hash_length
         CHECK (octet_length(jti_hash) = 32),
+
+    CONSTRAINT ck_auth_delegation_manifest_hash
+        CHECK (manifest_hash ~ '^[0-9a-f]{64}$'),
 
     CONSTRAINT ck_auth_delegation_actions
         CHECK (jsonb_typeof(actions_json) = 'array'),

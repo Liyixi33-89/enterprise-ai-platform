@@ -64,7 +64,10 @@
 ## 1.5 一处真实缺口（不是分歧，是遗漏）
 
 `platform_db.auth_delegation_issuance.manifest_hash` 是 **`VARCHAR(128)`，且没有格式 CHECK**
-（其余 25 个 hash 列都是 `CHAR(64)` + 约束）。属 DDL 不一致，单独立项，不混入本裁定。
+（其余 25 个 hash 列都是 `CHAR(64)` + 约束）。属 DDL 不一致。
+
+> ✅ **已在 V1.1 修复**（2026-12-16）：改为 `CHAR(64)` 并加
+> `CONSTRAINT ck_auth_delegation_manifest_hash CHECK (manifest_hash ~ '^[0-9a-f]{64}$')))`，同步 `V003__sys_authorization.sql` 与 `DB-002` 文档。详见 §7。
 
 ---
 
@@ -149,7 +152,7 @@
 
 - 不引入新的 Hash 字段类型（如 `$defs.Hash256`）——各 schema 已有 `pattern`，改动面过大。
 - 不改 DDL，不动已通过等价性验证的迁移。
-- 不解决 `auth_delegation_issuance.manifest_hash VARCHAR(128)` 的遗漏（单独立项）。
+- ~~不解决 `auth_delegation_issuance.manifest_hash VARCHAR(128)` 的遗漏~~ → **V1.1 已修复**（见 §7）。
 
 ---
 
@@ -165,8 +168,38 @@
 
 ---
 
+
+# 7. 后续发现（V1.1）
+
+修复 `auth_delegation_issuance.manifest_hash` 时发现该缺口**不是孤例**。
+在 `database/scripts/check_ddl.py` 新增三档统计后测得：
+
+| 档 | 数量 | 说明 |
+|---|---|---|
+| **A. 有 hex 格式 CHECK**（`~ '^[0-9a-f]{64}$'`） | **23** | 合规 |
+| **B. 只有长度 CHECK**（`length(col) = 64`） | **4** | 部分满足——能挡长度，挡不住非法字符 |
+| **C. 无任何约束** | **18** | 完全缺失 |
+
+即：**64-hex 摘要列中有 22 列仍未带 hex 格式 CHECK**。
+
+本次只修 `auth_delegation_issuance` 一处，其余登记为后续待办：
+
+| 项 | 状态 |
+|---|---|
+| B 档 4 列补 hex 格式 CHECK | ⏳ 待办 |
+| C 档 18 列补 hex 格式 CHECK | ⏳ 待办 |
+| C 档需先判断哪些列是「摘要」而非「普通字符串」 | ⏳ 需人工裁定 |
+
+> ⚠️ C 档里 `ai_evaluation_dataset.hash` 等字段名不含 `_hash` 语义前缀，
+> 需逐个确认是否真是摘要列——不能一刀切补 CHECK。
+
+`check_ddl.py` 现在会持续报告这一统计（warn 级，不阻断）。
+
+---
+
 # 6. 修订历史
 
 | 版本 | 日期 | 内容 | 状态 |
 |---|---|---|---|
 | V1.0 | 2026-12-16 | 统一为裸 64 位小写十六进制（与 DDL 26 个列 + 既有事件信封一致）；`sha256:` 前缀由本轮新写安全契约引入，予以移除；算法标识改由 `hashAlgorithm` 字段承担；CI 门禁拦截 `^sha256:` pattern | `CONFIRMED` |
+| V1.1 | 2026-12-16 | 修复 `auth_delegation_issuance.manifest_hash`：`VARCHAR(128)` → `CHAR(64)` + `ck_auth_delegation_manifest_hash` CHECK；同步 V003 迁移与 DB-002 文档；`check_ddl.py` 新增 hash 列 CHECK 三档统计，暴露另有 22 列未带格式 CHECK（见 §7） | `CONFIRMED` |
