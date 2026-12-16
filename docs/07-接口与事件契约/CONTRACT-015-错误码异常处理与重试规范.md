@@ -86,7 +86,7 @@
 | 层级 | 负责内容 | 示例 |
 |---|---|---|
 | Transport Error | HTTP、MQ、SSE、网络协议错误 | HTTP 503、连接断开 |
-| Application Error | 统一业务错误码和异常分类 | AUTH_PERMISSION_DENIED |
+| Application Error | 统一业务错误码和异常分类 | ACCESS_DENIED |
 | Execution Outcome | 业务执行最终结果 | FAILED、UNKNOWN、SUCCEEDED |
 
 三层不能混为一谈。
@@ -427,8 +427,8 @@ Trace ID 不作为授权凭证，也不能代替业务幂等键。
 | HTTP | 使用场景 | 典型错误码 |
 |---|---|---|
 | 400 | 请求格式或参数错误 | COMMON_INVALID_ARGUMENT |
-| 401 | 未认证、认证凭据无效 | AUTH_TOKEN_INVALID |
-| 403 | 已认证但无权执行 | AUTH_PERMISSION_DENIED |
+| 401 | 未认证、认证凭据无效 | UNAUTHORIZED（令牌过期用 AUTH_TOKEN_EXPIRED） |
+| 403 | 已认证但无权执行 | ACCESS_DENIED |
 | 404 | 资源不存在或按策略隐藏 | COMMON_RESOURCE_NOT_FOUND |
 | 405 | HTTP Method 不支持 | COMMON_METHOD_NOT_ALLOWED |
 | 409 | 业务状态或幂等冲突 | RUN_STATE_CONFLICT |
@@ -763,7 +763,9 @@ Retry Budget 耗尽后停止自动重试，并返回可识别的错误或进入�
 > **注册状态（`DEC-API-006`）**：本表 `SEC_*` 中 `SEC_INVALID_DELEGATION` / `SEC_DELEGATION_EXPIRED` /
 > `SEC_RESOURCE_SCOPE_DENIED` 映射到已冻结码（`DELEGATION_INVALID` / `DELEGATION_EXPIRED` /
 > `DELEGATION_SCOPE_EXCEEDED`）；`SEC_DELEGATION_REVOKED` / `SEC_AUTHORIZATION_UNAVAILABLE` 已注册为 `SEC_*`。
-> `AUTH_TOKEN_INVALID` / `AUTH_TOKEN_EXPIRED` / `AUTH_PERMISSION_DENIED` 尚未注册（遗留 `AUTH-ERROR-CODES-001`）。
+>
+> **注册状态（`DEC-API-007`）**：本表 `AUTH_*` 中 `AUTH_TOKEN_EXPIRED` 已注册（401，retryable=false）；
+> `AUTH_TOKEN_INVALID` 映射 `UNAUTHORIZED`、`AUTH_PERMISSION_DENIED` 映射 `ACCESS_DENIED`（不新建同义码）。
 
 ### 9.3 Provider 错误
 

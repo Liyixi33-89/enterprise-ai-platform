@@ -6,7 +6,7 @@
 
 | 文件 | 内容 | 状态 |
 |---|---|---|
-| `contracts/errors/error-catalog.yaml` | **44 个错误码注册表**（唯一真源） | ✅ 已建 |
+| `contracts/errors/error-catalog.yaml` | **45 个错误码注册表**（唯一真源） | ✅ 已建 |
 | `contracts/errors/error-response.schema.json` | 统一错误响应结构 | ✅ 已建 |
 | `contracts/errors/modules/` | 按模块拆分的错误码（12 个模块视图） | ✅ 已建 |
 
@@ -15,7 +15,7 @@
 | 模块 | 前缀 | 现有数量 |
 |---|---|---|
 | 公共基础 | `COMMON_` | 11 |
-| 身份授权 | `AUTH_` | 7（**当前无前缀**，见 §未决） |
+| 身份授权 | `AUTH_` | 8（1 个 `AUTH_` 前缀 + 7 个存量无前缀，见 §未决） |
 | 模型配置 | `MODEL_` | 0 |
 | 知识库 | `KB_` | 0 |
 | Agent | `AGENT_` | 1 |

@@ -162,12 +162,15 @@ Java Springdoc与Python FastAPI各产OpenAPI，共享Error/SSE/manifest Schema�
 | code | HTTP | 含义 | 客户端处置 |
 |---|---|---|---|
 | `UNAUTHORIZED` | 401 | 缺少有效凭证或用户身份校验失败 | 重新登录 |
+| `AUTH_TOKEN_EXPIRED` | 401 | 访问令牌已过期（`exp` 已过） | 走 Refresh Token 轮换（不必重新登录） |
 | `SERVICE_IDENTITY_REJECTED` | 403 | mTLS 服务身份不在白名单/证书无效 | 不可重试，运维排障 |
 | `DELEGATION_INVALID` | 403 | 签名/issuer/audience/scope 校验失败 | 不可重试 |
 | `DELEGATION_EXPIRED` | 403 | 已过 `exp`（含时钟偏差）；不得当作可重试 | 重新申请授权 |
 | `DELEGATION_SCOPE_EXCEEDED` | 403 | 请求操作超出 delegation 允许范围 | 不可重试 |
 | `ACCESS_DENIED` | 403 | 用户当前权限不足 | 不可重试 |
 | `ACCESS_REVOKED` | 403 | 执行期间权限被撤销 | 停止后续输出 |
+
+> `CONTRACT-015` §9.2 的 `AUTH_TOKEN_INVALID` / `AUTH_PERMISSION_DENIED` 为建议码，已映射 `UNAUTHORIZED` / `ACCESS_DENIED`、不单独注册（`DEC-API-007`）.
 
 ### 审批（ADR-207）
 

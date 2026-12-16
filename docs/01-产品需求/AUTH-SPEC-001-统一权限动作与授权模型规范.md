@@ -818,6 +818,13 @@ Audit ID / Tenant ID / Subject ID / Action Code / Resource Type / Resource ID / 
 | `DELEGATION_SCOPE_MISMATCH` | Delegation 范围不匹配 |
 | `AUTHORIZATION_UNAVAILABLE` | 授权服务不可用 |
 
+> ⚠️ **本表是授权判定 `reasonCode` / 审计 `reason_code` 词汇表，不是 HTTP 错误码**
+> （`DEC-API-007` §2.2）。`authorization-check-response.schema.json` 的 `reasonCode` 字段
+> 即取此词汇（示例 `RESOURCE_ACCESS_REVOKED`）。按 `error-catalog.yaml` 登记边界
+> （只登记跨进程传输的 HTTP 错误码），本表 16 个**不**登记 `contracts/errors/error-catalog.yaml`。
+> `DELEGATION_INVALID` / `DELEGATION_EXPIRED` / `APPROVAL_EXPIRED` 3 个与冻结 HTTP 码**同名**
+> ——两套命名空间不同（本表值用于 `reasonCode` 字段，不是 `error.code`）。
+
 **错误响应不得泄露其他租户资源是否存在。**
 
 ---
@@ -904,4 +911,5 @@ Audit ID / Tenant ID / Subject ID / Action Code / Resource Type / Resource ID / 
 | 版本 | 日期 | 变更 |
 |---|---|---|
 | V1.0 | 2026-12-14 | 建立；统一 `resource_type:operation` 命名、Action Registry 注册机制、Permission/Policy/Approval 三分离、Delegation 契约、Permission Epoch、初始动作基线（平台 18 / 模型 11 / Prompt 13 / 知识库 22） |
-| V1.1 | 2026-12-14 | 补齐三类规范缺口：§14.5 `run:*`(6) + `task:*`(6)；§14.6 `evaluation:*`(8)；§14.7 运营域 14 动作 + 6 个新资源类型（`alert`/`incident`/`slo`/`retention`/`notification`/`monitor`）。关键风险定级：`evaluation:gate`/`retention:manage` = CRITICAL，`alert:silence`/`audit:export` = HIGH |
+| V1.1 | 2026-12-14 | 补齐三类规范缺口：§14.5 `run:*`(6) + `task:*`(6)；§14.6 `evaluation:*`(8)；§14.7 运营域 14 动作 + 6 个新资源类型（`alert`/`incident`/`slo`/`retention`/`notification`/`monitor`）。关键风险定级：`evaluation:gate`/`retention:manage` = CRITICAL，`alert:silence`/`audit:export` = HIGH 
+| V1.2 | 2026-12-16 | §17 加注：本表为授权判定 `reasonCode` / 审计 `reason_code` 词汇，**非 HTTP 错误码**、不登记 `error-catalog.yaml`；3 个与冻结码同名已标注（`DEC-API-007` §2.2） ||

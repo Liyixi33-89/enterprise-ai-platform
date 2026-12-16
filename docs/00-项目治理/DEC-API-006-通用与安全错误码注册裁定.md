@@ -208,7 +208,7 @@ module=`COMMON`，owner=`API-015`，`exposure: internal`，`sinceVersion: "1.0"`
 
 | 编号 | 内容 | 建议 |
 |---|---|---|
-| `AUTH-ERROR-CODES-001` | `CONTRACT-015` §9.2 的 `AUTH_TOKEN_INVALID` / `AUTH_TOKEN_EXPIRED` / `AUTH_PERMISSION_DENIED` 建议码未注册；`AUTH-SPEC-001` §17 的 16 个错误分类（`AUTHENTICATION_REQUIRED` / `TENANT_MISMATCH` / ...）亦未注册，且与冻结码存在重叠 | 单独裁定 |
+| `AUTH-ERROR-CODES-001` | ✅ 已关闭（`DEC-API-007`：注册 `AUTH_TOKEN_EXPIRED`；`AUTH_TOKEN_INVALID`/`AUTH_PERMISSION_DENIED` 映射冻结码；§17 的 16 个归位为 reasonCode 词汇） | `RESOLVED` |
 
 ---
 

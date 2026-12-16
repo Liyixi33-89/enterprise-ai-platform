@@ -153,6 +153,24 @@ errors:
     retryCondition: null
     sinceVersion: "1.0"
 
+  # ===== 认证补位（1 个，CONTRACT-015 §9.2 建议码；DEC-API-007 注册）=====
+  # ⚠️ CONTRACT-015 §9.2 另两个建议码不注册、映射冻结码：
+  #    AUTH_TOKEN_INVALID -> UNAUTHORIZED；AUTH_PERMISSION_DENIED -> ACCESS_DENIED
+  AUTH_TOKEN_EXPIRED:
+    module: AUTH
+    httpStatus: 401
+    retryable: false
+    message: "Access token expired."
+    description: >-
+      访问令牌已过期（exp 已过，含允许的时钟偏差）。
+      与 UNAUTHORIZED 的边界：UNAUTHORIZED = 凭证缺失/无效（重新登录）；
+      本码 = 凭证曾有效，走 Refresh Token 轮换（不必重新登录）。
+      责任方：客户端。原请求不可自动重试——刷新凭据后是新请求。
+    owner: API-003
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
   # ===== 公共基础（8 个，CONTRACT-015 §9.1 建议码；DEC-API-006 注册）=====
   COMMON_INVALID_ARGUMENT:
     module: COMMON

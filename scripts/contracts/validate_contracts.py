@@ -213,6 +213,40 @@ def check_error_catalog() -> None:
     check_error_prefix_policy(errors_def, modules)
     check_tenant_error_codes(errors_def, modules)
     check_common_sec_error_codes(errors_def, modules)
+    check_auth_error_codes(errors_def)
+
+
+# DEC-API-007：AUTH_TOKEN_EXPIRED 注册 + 映射码/reasonCode 守卫
+AUTH_MAPPED_ONLY = frozenset({"AUTH_TOKEN_INVALID", "AUTH_PERMISSION_DENIED"})
+
+# AUTH-SPEC-001 §17 的 13 个非冻结 reasonCode（授权判定词汇，非 HTTP 错误码）
+AUTH_REASON_CODE_VOCAB = frozenset({
+    "AUTHENTICATION_REQUIRED", "TENANT_MISMATCH", "ACTION_NOT_REGISTERED",
+    "ACTION_DISABLED", "PERMISSION_DENIED", "RESOURCE_SCOPE_DENIED",
+    "RESOURCE_ACCESS_REVOKED", "POLICY_DENIED", "APPROVAL_REQUIRED",
+    "APPROVAL_INVALID", "APPROVAL_REPLAYED", "DELEGATION_SCOPE_MISMATCH",
+    "AUTHORIZATION_UNAVAILABLE",
+})
+
+
+def check_auth_error_codes(errors_def: dict) -> None:
+    """DEC-API-007：AUTH_TOKEN_EXPIRED 已注册；映射码与 reasonCode 词汇不得进 catalog。"""
+    spec = errors_def.get("AUTH_TOKEN_EXPIRED")
+    if not spec:
+        fail("[L3/errors] DEC-API-007：认证错误码缺失: AUTH_TOKEN_EXPIRED")
+    else:
+        if spec.get("module") != "AUTH":
+            fail(f"[L3/errors] AUTH_TOKEN_EXPIRED.module 应为 AUTH，实际={spec.get('module')}")
+        if spec.get("httpStatus") != 401:
+            fail(f"[L3/errors] AUTH_TOKEN_EXPIRED.httpStatus 应为 401，实际={spec.get('httpStatus')}")
+        if spec.get("retryable") is not False:
+            fail("[L3/errors] AUTH_TOKEN_EXPIRED.retryable 应为 false")
+    leaked_map = sorted(AUTH_MAPPED_ONLY & set(errors_def))
+    if leaked_map:
+        fail(f"[L3/errors] DEC-API-007 §2.1：以下 AUTH 建议码应映射冻结码、不得注册同义码: {leaked_map}")
+    leaked_reason = sorted(AUTH_REASON_CODE_VOCAB & set(errors_def))
+    if leaked_reason:
+        fail(f"[L3/errors] DEC-API-007 §2.2：reasonCode 词汇不得登记为 HTTP 错误码: {leaked_reason}")
 
 
 # DEC-API-005 裁定的租户管理错误码（含 422 通用校验码）——固化断言，删/改即 FAIL

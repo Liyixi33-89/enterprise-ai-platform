@@ -33,6 +33,14 @@ concepts:
       后者要求客户端**停止后续输出**，不只是拒绝本次请求。
 
 codes:
+  - code: AUTH_TOKEN_EXPIRED
+    role: "访问令牌已过期（exp 已过）"
+    clientAction: "走 Refresh Token 轮换（不必重新登录）"
+    notes: |
+      ⚠️ 与 UNAUTHORIZED 的边界：UNAUTHORIZED = 凭证缺失/无效（重新登录）；
+      本码 = 凭证曾有效，只需刷新。
+      retryable=false：原请求不可自动重试——刷新凭据后重发是新请求。
+
   - code: UNAUTHORIZED
     role: "缺少有效凭证或用户身份校验失败"
     clientAction: "重新登录"
@@ -109,3 +117,32 @@ related:
     note: "SERVICE_IDENTITY_REJECTED 的触发源"
   - contract: "contracts/security/authorization-check-response.schema.json"
     note: "决策为 DENY/REVOKED 时映射为 ACCESS_DENIED / ACCESS_REVOKED"
+
+# CONTRACT-015 §9.2 的建议码映射到已冻结码（不新建同义码，见 DEC-API-007 §2.1）
+mappedToFrozen:
+  - suggestion: AUTH_TOKEN_INVALID
+    frozen: UNAUTHORIZED
+  - suggestion: AUTH_PERMISSION_DENIED
+    frozen: ACCESS_DENIED
+
+# AUTH-SPEC-001 §17 的 16 个分类是**授权判定 reasonCode / 审计 reason_code 词汇**，
+# 不是 HTTP 错误码，**不**在 error-catalog 登记（DEC-API-007 §2.2）。
+# 其中 DELEGATION_INVALID / DELEGATION_EXPIRED / APPROVAL_EXPIRED 与冻结 HTTP 码同名——
+# 命名空间不同（reasonCode 是字符串枚举字段值，不是 error.code）。
+reasonCodeVocabulary:
+  - AUTHENTICATION_REQUIRED
+  - TENANT_MISMATCH
+  - ACTION_NOT_REGISTERED
+  - ACTION_DISABLED
+  - PERMISSION_DENIED
+  - RESOURCE_SCOPE_DENIED
+  - RESOURCE_ACCESS_REVOKED
+  - POLICY_DENIED
+  - APPROVAL_REQUIRED
+  - APPROVAL_INVALID
+  - APPROVAL_EXPIRED
+  - APPROVAL_REPLAYED
+  - DELEGATION_INVALID
+  - DELEGATION_EXPIRED
+  - DELEGATION_SCOPE_MISMATCH
+  - AUTHORIZATION_UNAVAILABLE
