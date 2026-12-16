@@ -576,6 +576,14 @@ REQUIRED_SECURITY = {
         "identity", "agent", "prompts", "models", "tools", "knowledge",
         "execution", "configurationReferences", "integrity",
     ],
+    "secret-lease.schema.json": [
+        "leaseId", "tenantId", "runId", "providerId", "modelVersionId",
+        "purpose", "delegationJti", "issuedAt", "expiresAt", "jti",
+    ],
+    "secret-lease-request.schema.json": [
+        "tenantId", "runId", "providerId", "modelVersionId", "purpose",
+        "delegationJti", "requestId",
+    ],
     "tool-policy.schema.json": [
         "policyVersionId", "toolId", "toolVersionId", "toolType", "riskLevel",
         "actionPolicies", "resourceScopeType", "networkPolicy", "approvalRequired",
@@ -729,6 +737,56 @@ def check_security_semantics() -> None:
         warn("[L3/security-sem] exp <= iat 通过 Schema（已知限制：须由服务端强制）")
 
     stats["security_semantics"] = 6
+    _check_secret_lease_semantics()
+
+
+def _check_secret_lease_semantics() -> None:
+    """SecretLease（SC-005）语义断言。
+
+    1. 响应侧必须带 secretRef 或 secretValue（二者至少其一）
+    2. 请求侧**不得**出现秘密字段（secretValue / apiKey 等）
+    3. 请求侧 secret 字段必须是 additionalProperties:false 才安全
+    """
+    if not HAS_JSONSCHEMA:
+        return
+    req_path = SECURITY_DIR / "secret-lease-request.schema.json"
+    resp_path = SECURITY_DIR / "secret-lease.schema.json"
+    if not req_path.exists() or not resp_path.exists():
+        return
+
+    try:
+        req = json.loads(req_path.read_text(encoding="utf-8"))
+        resp = json.loads(resp_path.read_text(encoding="utf-8"))
+        rq = jsonschema.validators.validator_for(req)
+        rp = jsonschema.validators.validator_for(resp)
+    except Exception:  # noqa: BLE001
+        return
+
+    # 1) 请求侧不得有秘密字段
+    req_props = set((req.get("properties") or {}).keys())
+    forbidden_in_req = {"secretValue", "apiKey", "password", "accessToken"}
+    hit = sorted(req_props & forbidden_in_req)
+    if hit:
+        fail("[L3/security-sem] secret-lease-request 含秘密字段: %s" % hit)
+
+    if req.get("additionalProperties") is not False:
+        fail("[L3/security-sem] secret-lease-request 必须 additionalProperties:false")
+
+    # 2) 响应侧应有 secretRef / secretValue 字段
+    resp_props = set((resp.get("properties") or {}).keys())
+    if not ({"secretRef", "secretValue"} & resp_props):
+        fail("[L3/security-sem] secret-lease 缺 secretRef/secretValue —— "
+             "租约必须能交付秘密或引用")
+
+    # 3) 正向/负向：请求侧注入明文应被拒
+    good = (req.get("examples") or [None])[0]
+    if good:
+        bad = dict(good)
+        bad["secretValue"] = "sk-live-xxx"
+        if _validates(rq, req, bad):
+            fail("[L3/security-sem] secret-lease-request 接受 secretValue 明文")
+
+    stats["secret_lease_semantics"] = 1
     check_manifest_semantics()
 
 

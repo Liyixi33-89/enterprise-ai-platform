@@ -1,0 +1,202 @@
+openapi: 3.1.0
+
+info:
+  title: Python AI Engine Internal API
+  version: 1.0.0
+  description: >
+    Python AI Engine 内部 API（供 Java Platform 调用）。真源：API契约.md §3；
+    CONTRACT-001 §4.1（OA-003）。
+
+    ## ⚠️ 只接受 Java 内部调用
+    必须 mTLS 服务身份 + Delegation 上下文；**不对外开放**（浏览器不得直连）。
+
+    ## ⚠️ 幂等与去重
+    长任务可经 MQ 提交命令；**内部 HTTP 与 MQ 消费必须共用 command 去重语义**
+    （API契约 §3），不能形成两条互相独立的重复执行路径。
+
+    ## ⚠️ 校验回执三态
+    validationStatus 为三态真源（PASS / FAIL / INDETERMINATE）；
+    valid 仅为向后兼容的派生布尔。
+servers:
+  - url: /internal/v1
+    description: Python 内部 API 根
+
+tags:
+  - name: definition
+  - name: execution
+  - name: retrieval
+  - name: provider
+  - name: reconciliation
+
+paths:
+  /definitions/validate:
+    post:
+      tags: [definition]
+      operationId: validateDefinition
+      summary: 配置定义校验
+      description: >
+        无模型/工具副作用。
+        返回三态 validationStatus + 派生 valid + contentHash + errors/warnings + 回执字段。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [manifest, schemaVersion, hash]
+              properties:
+                manifest: { type: object }
+                schemaVersion: { type: string }
+                hash: { type: string }
+      responses:
+        '200':
+          description: 校验回执
+          content:
+            application/json:
+              schema:
+                $ref: '../../security/validation-receipt.schema.json'
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+
+  /executions:
+    post:
+      tags: [execution]
+      operationId: createExecution
+      summary: 创建执行（幂等）
+      description: "commandId/runId/manifest/delegation；幂等创建或返回既有 execution。"
+      responses:
+        '202':
+          description: 已接受
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /executions/{runId}:
+    get:
+      tags: [execution]
+      operationId: getExecution
+      summary: 查询执行
+      description: "实际 status / checkpoint 摘要 / lastEventSeq / resultRef。"
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 执行状态
+          content:
+            application/json:
+              schema:
+                $ref: '../../state/execution-state.schema.json'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /executions/{runId}/events:
+    get:
+      tags: [execution]
+      operationId: getExecutionEvents
+      summary: 持久化事件续传（SSE）
+      description: "Java 代理不改 eventId/type/payload 语义。"
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/last-event-id.yaml#/components/parameters/LastEventId'
+      responses:
+        '200':
+          description: 事件流
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  /executions/{runId}/cancel:
+    post:
+      tags: [execution]
+      operationId: cancelExecution
+      summary: 取消执行
+      description: "重复不重复恢复；结果不确定时 WAITING。"
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string } }
+      responses:
+        '202':
+          description: 已接受
+  /executions/{runId}/resume:
+    post:
+      tags: [execution]
+      operationId: resumeExecution
+      summary: 恢复执行
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string } }
+      responses:
+        '202':
+          description: 已接受
+
+  /retrievals:
+    post:
+      tags: [retrieval]
+      operationId: retrieve
+      summary: RAG 检索
+      description: >
+        query / KB / profile / generation / filter / 授权上下文；
+        返回真正证据 / Context / 阶段 timings。
+        ⚠️ 独立检索 executionId 为 NULL。
+      responses:
+        '200':
+          description: 检索结果
+        '403':
+          $ref: '#/components/responses/Error'
+
+  /retrievals/{retrievalRunId}:
+    get:
+      tags: [retrieval]
+      operationId: getRetrieval
+      summary: 查询检索（内部执行状态 + Trace 合并）
+      parameters:
+        - { name: retrievalRunId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 检索详情
+
+  /retrievals/{retrievalRunId}/verify:
+    post:
+      tags: [retrieval]
+      operationId: verifyCitations
+      summary: 引用补充核验（仅限本次 Evidence Map）
+      parameters:
+        - { name: retrievalRunId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 核验结果
+
+  /providers/test:
+    post:
+      tags: [provider]
+      operationId: testProvider
+      summary: Provider 连接测试
+      description: "modelVersion / secretLeaseRef / 限额；⚠️ 不接受任意 BaseURL。"
+      responses:
+        '200':
+          description: 测试结果
+        '403':
+          $ref: '#/components/responses/Error'
+
+  /reconciliation:
+    get:
+      tags: [reconciliation]
+      operationId: reconcile
+      summary: 跨服务对账
+      description: "有界 cursor / type / runId 列表；返回 event/usage/删除 ACK 等事实以补投影。"
+      parameters:
+        - { name: cursor, in: query, required: false, schema: { type: string } }
+        - { name: type, in: query, required: false, schema: { type: string } }
+        - { name: runId, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: 事实集合
+
+components:
+  responses:
+    Error:
+      description: 统一错误响应
+      content:
+        application/json:
+          schema:
+            $ref: '../common/schemas/error.yaml#/components/schemas/ErrorResponse'

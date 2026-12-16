@@ -178,7 +178,10 @@ CREATE TABLE engine_outbox (
         CHECK (
             aggregate_sequence IS NULL
             OR aggregate_sequence > 0
-        )
+        ),
+
+    CONSTRAINT ck_engine_outbox_payload_hash
+        CHECK (payload_hash ~ '^[0-9a-f]{64}$')
 );
 
 CREATE TABLE engine_inbox (
@@ -238,5 +241,8 @@ CREATE TABLE engine_inbox (
         ),
 
     CONSTRAINT ck_engine_inbox_retry
-        CHECK (retry_count >= 0)
+        CHECK (retry_count >= 0),
+
+    CONSTRAINT ck_engine_inbox_payload_hash
+        CHECK (payload_hash ~ '^[0-9a-f]{64}$')
 );

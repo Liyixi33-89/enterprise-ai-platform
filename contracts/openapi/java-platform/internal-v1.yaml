@@ -1,0 +1,179 @@
+openapi: 3.1.0
+
+info:
+  title: Java Platform Internal API
+  version: 1.0.0
+  description: >
+    Java Platform 内部 API（供 Python AI Engine 调用）。真源：API契约.md §4；
+    CONTRACT-001 §4.1（OA-002）。
+
+    ## ⚠️ 必须 mTLS 服务身份
+    调用方必须是已登记的受信任服务（audience 匹配）。Service Identity 不等于用户授权。
+
+    ## ⚠️ 服务身份 ≠ 用户授权
+    本组端点必须校验 Delegation（绑定 runId / manifestHash / allowedActions / resourceScopes）。
+    不接受裸 role / 裸 userId Header。
+
+    ## ⚠️ 响应 no-store
+    secret-leases 与 approvals/consume 的响应禁止缓存。
+servers:
+  - url: /internal/v1
+    description: Java 内部 API 根
+
+tags:
+  - name: authorization
+  - name: secret
+  - name: approval
+  - name: runtime
+
+paths:
+  /authorizations/check:
+    post:
+      tags: [authorization]
+      operationId: checkAuthorization
+      summary: 动态授权检查
+      description: >
+        请求：run/tenant/user/action/resource/version/argsHash。
+        响应：allow/epoch/短期 capability。
+        ⚠️ 不接受裸 role。超时须 fail-closed（拒绝）。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../../security/authorization-check-request.schema.json'
+      responses:
+        '200':
+          description: 授权检查结果
+          content:
+            application/json:
+              schema:
+                $ref: '../../security/authorization-check-response.schema.json'
+        '403':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+
+  /secret-leases:
+    post:
+      tags: [secret]
+      operationId: issueSecretLease
+      summary: 申请短期秘密租约
+      description: >
+        请求 provider / modelVersion / run / purpose。
+        响应**必须 no-store**；返回最小范围短期秘密或安全引用。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '../../security/secret-lease-request.schema.json'
+      responses:
+        '200':
+          description: 租约（no-store）
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: 'no-store'
+          content:
+            application/json:
+              schema:
+                $ref: '../../security/secret-lease.schema.json'
+        '403':
+          $ref: '#/components/responses/Error'
+
+  /approvals/{approvalId}/consume:
+    post:
+      tags: [approval]
+      operationId: consumeApproval
+      summary: 一次性 CAS 消费审批票据
+      description: >
+        ⚠️ 相同 Idempotency-Key 重复请求返回**原消费结果**（不返回 ALREADY_CONSUMED）；
+        仅不同幂等键的二次消费才返回该错误码。
+      parameters:
+        - { name: approvalId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [runId, toolVersionId, userId, action, argsHash, nonce]
+              properties:
+                runId: { type: string }
+                toolVersionId: { type: string }
+                userId: { type: string }
+                action: { type: string }
+                argsHash:
+                  type: string
+                  pattern: '^[0-9a-f]{64}$'
+                nonce: { type: string }
+      responses:
+        '200':
+          description: 消费回执
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /runtime-events:
+    post:
+      tags: [runtime]
+      operationId: reportRuntimeEvent
+      summary: 登记运行期事件（投影/审计/usage）
+      description: "幂等登记；MQ 不可用时可作为受控补报。"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventId, schemaVersion, payload]
+              properties:
+                eventId: { type: string }
+                schemaVersion: { type: string }
+                payload: { type: object }
+      responses:
+        '202':
+          description: 已接受
+
+  /runs/{runId}/manifest:
+    get:
+      tags: [authorization]
+      operationId: getRunManifest
+      summary: 获取固定版本 Manifest（含 hash / 资源 / deadline 预算）
+      description: "⚠️ 不能获取「最新」替换——返回创建时冻结的那一份。"
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Manifest
+          content:
+            application/json:
+              schema:
+                $ref: '../../security/manifest.schema.json'
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /tools/{toolVersionId}/business-call:
+    post:
+      tags: [runtime]
+      operationId: businessCall
+      summary: 平台管理动作（仅 Java 拥有的平台动作）
+      description: "其他企业业务调用经审核 Adapter，不是任意代理。"
+      parameters:
+        - { name: toolVersionId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 调用结果
+        '403':
+          $ref: '#/components/responses/Error'
+
+components:
+  responses:
+    Error:
+      description: 统一错误响应
+      content:
+        application/json:
+          schema:
+            $ref: '../common/schemas/error.yaml#/components/schemas/ErrorResponse'

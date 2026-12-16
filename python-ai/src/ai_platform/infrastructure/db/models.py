@@ -289,7 +289,8 @@ class EngineAttempt(Base, TenantScopedMixin):
         CheckConstraint(
             "duration_ms IS NULL OR duration_ms >= 0", name="ck_engine_attempt_duration"
         ),
-    )
+        CheckConstraint("request_hash ~ '^[0-9a-f]{64}$'", name="ck_engine_attempt_request_hash"),
+)
 
 
 class EngineCheckpoint(Base, TenantScopedMixin):
@@ -727,7 +728,8 @@ class RagIndexProfile(Base, TenantScopedMixin):
         ),
         CheckConstraint("normalization IN ('NONE','L2')", name="ck_rag_profile_normalization"),
         CheckConstraint("status IN ('ACTIVE','INACTIVE','RETIRED')", name="ck_rag_profile_status"),
-    )
+        CheckConstraint("config_hash ~ '^[0-9a-f]{64}$'", name="ck_rag_index_profile_config_hash"),
+)
 
 
 class RagGeneration(Base, TenantScopedMixin):
@@ -796,7 +798,8 @@ class RagGeneration(Base, TenantScopedMixin):
             "document_count >= 0 AND chunk_count >= 0 AND embedding_count >= 0",
             name="ck_rag_generation_counts",
         ),
-    )
+        CheckConstraint("manifest_hash ~ '^[0-9a-f]{64}$'", name="ck_rag_generation_manifest_hash"),
+)
 
 
 class RagGenerationDocument(Base, TenantScopedMixin):
@@ -856,7 +859,9 @@ class RagGenerationDocument(Base, TenantScopedMixin):
             name="ck_rag_generation_document_status",
         ),
         CheckConstraint("chunk_count >= 0", name="ck_rag_generation_document_count"),
-    )
+        CheckConstraint("source_content_hash ~ '^[0-9a-f]{64}$'", name="ck_rag_generation_doc_source_hash"),
+        CheckConstraint("parsed_content_hash ~ '^[0-9a-f]{64}$'", name="ck_rag_generation_doc_parsed_hash"),
+)
 
 
 class DocumentChunk(Base, TenantScopedMixin):
@@ -913,7 +918,8 @@ class DocumentChunk(Base, TenantScopedMixin):
             "char_start IS NULL OR char_end IS NULL OR char_end >= char_start",
             name="ck_document_chunk_range",
         ),
-    )
+        CheckConstraint("content_hash ~ '^[0-9a-f]{64}$'", name="ck_document_chunk_content_hash"),
+)
 
 
 class EmbeddingRecord(Base, TenantScopedMixin):
@@ -967,7 +973,8 @@ class EmbeddingRecord(Base, TenantScopedMixin):
         CheckConstraint(
             "embedding_status IN ('PENDING','READY','FAILED')", name="ck_embedding_record_status"
         ),
-    )
+        CheckConstraint("embedding_input_hash ~ '^[0-9a-f]{64}$'", name="ck_embedding_record_input_hash"),
+)
 
 
 class RagIndexBuild(Base, TenantScopedMixin):
@@ -1109,7 +1116,8 @@ class RetrievalRecord(Base, TenantScopedMixin):
             text("created_at DESC"),
         ),
         Index("ix_retrieval_record_exec", "tenant_id", "execution_id"),
-    )# ============================================================================
+        CheckConstraint("query_hash ~ '^[0-9a-f]{64}$'", name="ck_retrieval_record_query_hash"),
+)# ============================================================================
 # 04_engine_memory.sql —— 会话与记忆（3 表）
 # ============================================================================
 
@@ -1404,7 +1412,8 @@ class EngineOutbox(Base):
             "aggregate_sequence IS NULL OR aggregate_sequence > 0",
             name="ck_engine_outbox_sequence",
         ),
-    )
+        CheckConstraint("payload_hash ~ '^[0-9a-f]{64}$'", name="ck_engine_outbox_payload_hash"),
+)
 
 
 class EngineInbox(Base):
@@ -1459,7 +1468,8 @@ class EngineInbox(Base):
             name="ck_engine_inbox_status",
         ),
         CheckConstraint("retry_count >= 0", name="ck_engine_inbox_retry"),
-    )
+        CheckConstraint("payload_hash ~ '^[0-9a-f]{64}$'", name="ck_engine_inbox_payload_hash"),
+)
 
 
 # ============================================================================

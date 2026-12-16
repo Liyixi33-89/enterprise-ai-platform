@@ -222,7 +222,16 @@ CREATE TABLE IF NOT EXISTS ai_manifest (
     CONSTRAINT ck_ai_manifest_dep_hash   CHECK (length(dependency_hash) = 64),
     CONSTRAINT ck_ai_manifest_dep_count  CHECK (dependency_count >= 0),
     CONSTRAINT ck_ai_manifest_invalid    CHECK (
-        invalidated_at IS NULL OR invalidated_reason IS NOT NULL)
+        invalidated_at IS NULL OR invalidated_reason IS NOT NULL),
+
+    CONSTRAINT ck_ai_manifest_manifest_hex
+        CHECK (manifest_hash ~ '^[0-9a-f]{64}$'),
+
+    CONSTRAINT ck_ai_manifest_dependency_hex
+        CHECK (dependency_hash ~ '^[0-9a-f]{64}$'),
+
+    CONSTRAINT ck_ai_manifest_resource_hex
+        CHECK (resource_hash ~ '^[0-9a-f]{64}$')
 );
 
 -- 按 Hash 反查（对账/排障）
@@ -264,7 +273,16 @@ CREATE TABLE IF NOT EXISTS ai_validation_receipt (
     CONSTRAINT ck_ai_validation_receipt_rhash_len CHECK (length(receipt_hash) = 64),
     CONSTRAINT ck_ai_validation_receipt_expiry    CHECK (expires_at > issued_at),
     CONSTRAINT ck_ai_validation_receipt_consumed  CHECK (
-        consumed_at IS NULL OR consumed_by IS NOT NULL)
+        consumed_at IS NULL OR consumed_by IS NOT NULL),
+
+    CONSTRAINT ck_ai_validation_receipt_content_hex
+        CHECK (content_hash ~ '^[0-9a-f]{64}$'),
+
+    CONSTRAINT ck_ai_validation_receipt_receipt_hex
+        CHECK (receipt_hash ~ '^[0-9a-f]{64}$'),
+
+    CONSTRAINT ck_ai_validation_receipt_dependency_hex
+        CHECK (dependency_hash ~ '^[0-9a-f]{64}$')
 );
 
 -- 发布时查最新有效回执（ADR-205 决策 3 的 6 条件校验入口）

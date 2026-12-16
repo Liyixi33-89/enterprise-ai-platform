@@ -149,7 +149,8 @@ def upgrade() -> None:
     sa.CheckConstraint("status IN ('RECEIVED','PROCESSING','PROCESSED','RETRY_WAIT','DEAD','IGNORED')", name='ck_engine_inbox_status'),
     sa.CheckConstraint('retry_count >= 0', name='ck_engine_inbox_retry'),
     sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('message_id', name='uk_engine_inbox')
+    sa.UniqueConstraint('message_id', name='uk_engine_inbox'),
+    sa.CheckConstraint("payload_hash ~ '^[0-9a-f]{64}$'", name='ck_engine_inbox_payload_hash'),
     )
     op.create_table('engine_outbox',
     sa.Column('id', sa.BigInteger(), autoincrement=True, nullable=False),
@@ -191,7 +192,8 @@ def upgrade() -> None:
     sa.CheckConstraint('attempt_count >= 0 AND max_attempts > 0', name='ck_engine_outbox_attempt'),
     sa.CheckConstraint('priority BETWEEN 0 AND 9', name='ck_engine_outbox_priority'),
     sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('message_id', name='uk_engine_outbox_message')
+    sa.UniqueConstraint('message_id', name='uk_engine_outbox_message'),
+    sa.CheckConstraint("payload_hash ~ '^[0-9a-f]{64}$'", name='ck_engine_outbox_payload_hash'),
     )
     op.create_table('rag_index_profile',
     sa.Column('id', sa.BigInteger(), autoincrement=True, nullable=False),
@@ -217,7 +219,8 @@ def upgrade() -> None:
     sa.CheckConstraint('embedding_dimension > 0', name='ck_rag_profile_dimension'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('tenant_id', 'id', name='uk_rag_profile_tenant_id'),
-    sa.UniqueConstraint('tenant_id', 'profile_code', name='uk_rag_profile_code')
+    sa.UniqueConstraint('tenant_id', 'profile_code', name='uk_rag_profile_code'),
+    sa.CheckConstraint("config_hash ~ '^[0-9a-f]{64}$'", name='ck_rag_index_profile_config_hash'),
     )
     op.create_table('agent_execution',
     sa.Column('id', sa.BigInteger(), autoincrement=False, nullable=False),
@@ -427,7 +430,8 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['tenant_id', 'parent_generation_id'], ['rag_generation.tenant_id', 'rag_generation.id'], name='fk_rag_generation_parent', ondelete='RESTRICT'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('tenant_id', 'id', name='uk_rag_generation_tenant_id'),
-    sa.UniqueConstraint('tenant_id', 'platform_kb_id', 'generation_code', name='uk_rag_generation_code')
+    sa.UniqueConstraint('tenant_id', 'platform_kb_id', 'generation_code', name='uk_rag_generation_code'),
+    sa.CheckConstraint("manifest_hash ~ '^[0-9a-f]{64}$'", name='ck_rag_generation_manifest_hash'),
     )
     op.create_table('retrieval_record',
     sa.Column('id', sa.BigInteger(), autoincrement=True, nullable=False),
@@ -447,7 +451,8 @@ def upgrade() -> None:
     sa.CheckConstraint('length(generation) > 0', name='ck_retrieval_record_generation'),
     sa.ForeignKeyConstraint(['tenant_id', 'execution_id'], ['engine_execution.tenant_id', 'engine_execution.id'], name='fk_retrieval_record_exec'),
     sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('tenant_id', 'id', name='uk_retrieval_record_tenant_id')
+    sa.UniqueConstraint('tenant_id', 'id', name='uk_retrieval_record_tenant_id'),
+    sa.CheckConstraint("query_hash ~ '^[0-9a-f]{64}$'", name='ck_retrieval_record_query_hash'),
     )
     op.create_index('ix_retrieval_record_exec', 'retrieval_record', ['tenant_id', 'execution_id'], unique=False)
     op.create_index('ix_retrieval_record_kb', 'retrieval_record', ['tenant_id', 'platform_kb_id', sa.literal_column('created_at DESC')], unique=False)
@@ -494,7 +499,8 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['tenant_id', 'execution_id', 'step_id'], ['engine_step.tenant_id', 'engine_step.execution_id', 'engine_step.id'], name='fk_engine_attempt_step', ondelete='RESTRICT'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('tenant_id', 'id', name='uk_engine_attempt_tenant_id'),
-    sa.UniqueConstraint('tenant_id', 'step_id', 'attempt_no', name='uk_engine_attempt_step_no')
+    sa.UniqueConstraint('tenant_id', 'step_id', 'attempt_no', name='uk_engine_attempt_step_no'),
+    sa.CheckConstraint("request_hash ~ '^[0-9a-f]{64}$'", name='ck_engine_attempt_request_hash'),
     )
     op.create_table('rag_generation_document',
     sa.Column('id', sa.BigInteger(), autoincrement=True, nullable=False),
@@ -520,7 +526,9 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['tenant_id', 'generation_id'], ['rag_generation.tenant_id', 'rag_generation.id'], name='fk_rag_generation_document_generation', ondelete='RESTRICT'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('tenant_id', 'generation_id', 'platform_document_id', 'platform_document_version_id', name='uk_rag_generation_document_version'),
-    sa.UniqueConstraint('tenant_id', 'id', name='uk_rag_generation_document_tenant_id')
+    sa.UniqueConstraint('tenant_id', 'id', name='uk_rag_generation_document_tenant_id'),
+    sa.CheckConstraint("source_content_hash ~ '^[0-9a-f]{64}$'", name='ck_rag_generation_doc_source_hash'),
+    sa.CheckConstraint("parsed_content_hash ~ '^[0-9a-f]{64}$'", name='ck_rag_generation_doc_parsed_hash'),
     )
     op.create_table('rag_index_build',
     sa.Column('id', sa.BigInteger(), autoincrement=True, nullable=False),
@@ -645,7 +653,8 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('tenant_id', 'generation_document_id', 'chunk_index', name='uk_document_chunk_index'),
     sa.UniqueConstraint('tenant_id', 'generation_document_id', 'chunk_uid', name='uk_document_chunk_uid'),
-    sa.UniqueConstraint('tenant_id', 'id', name='uk_document_chunk_tenant_id')
+    sa.UniqueConstraint('tenant_id', 'id', name='uk_document_chunk_tenant_id'),
+    sa.CheckConstraint("content_hash ~ '^[0-9a-f]{64}$'", name='ck_document_chunk_content_hash'),
     )
     op.create_table('engine_usage_event',
     sa.Column('id', sa.BigInteger(), autoincrement=False, nullable=False),
@@ -693,7 +702,8 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['tenant_id', 'index_profile_id'], ['rag_index_profile.tenant_id', 'rag_index_profile.id'], name='fk_embedding_record_profile', ondelete='RESTRICT'),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('tenant_id', 'chunk_id', 'index_profile_id', name='uk_embedding_record_chunk_profile'),
-    sa.UniqueConstraint('tenant_id', 'id', name='uk_embedding_record_tenant_id')
+    sa.UniqueConstraint('tenant_id', 'id', name='uk_embedding_record_tenant_id'),
+    sa.CheckConstraint("embedding_input_hash ~ '^[0-9a-f]{64}$'", name='ck_embedding_record_input_hash'),
     )
     # ### end Alembic commands ###
 

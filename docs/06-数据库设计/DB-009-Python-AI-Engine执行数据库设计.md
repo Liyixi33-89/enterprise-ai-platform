@@ -819,7 +819,10 @@ CREATE TABLE engine_attempt (
         CHECK (
             duration_ms IS NULL
             OR duration_ms >= 0
-        )
+        ),
+
+    CONSTRAINT ck_engine_attempt_request_hash
+        CHECK (request_hash ~ '^[0-9a-f]{64}$')
 );
 ```
 

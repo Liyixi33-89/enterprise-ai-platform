@@ -1171,7 +1171,10 @@ CREATE TABLE rag_index_profile (
                 'INACTIVE',
                 'RETIRED'
             )
-        )
+        ),
+
+    CONSTRAINT ck_rag_index_profile_config_hash
+        CHECK (config_hash ~ '^[0-9a-f]{64}$')
 );
 ```
 
@@ -1261,7 +1264,10 @@ CREATE TABLE rag_generation (
             document_count >= 0
             AND chunk_count >= 0
             AND embedding_count >= 0
-        )
+        ),
+
+    CONSTRAINT ck_rag_generation_manifest_hash
+        CHECK (manifest_hash ~ '^[0-9a-f]{64}$')
 );
 ```
 
@@ -1341,7 +1347,13 @@ CREATE TABLE rag_generation_document (
         ),
 
     CONSTRAINT ck_rag_generation_document_count
-        CHECK (chunk_count >= 0)
+        CHECK (chunk_count >= 0),
+
+    CONSTRAINT ck_rag_generation_doc_source_hash
+        CHECK (source_content_hash ~ '^[0-9a-f]{64}$'),
+
+    CONSTRAINT ck_rag_generation_doc_parsed_hash
+        CHECK (parsed_content_hash ~ '^[0-9a-f]{64}$')
 );
 ```
 
@@ -1413,7 +1425,10 @@ CREATE TABLE document_chunk (
             char_start IS NULL
             OR char_end IS NULL
             OR char_end >= char_start
-        )
+        ),
+
+    CONSTRAINT ck_document_chunk_content_hash
+        CHECK (content_hash ~ '^[0-9a-f]{64}$')
 );
 ```
 
@@ -1468,7 +1483,10 @@ CREATE TABLE embedding_record (
                 'READY',
                 'FAILED'
             )
-        )
+        ),
+
+    CONSTRAINT ck_embedding_record_input_hash
+        CHECK (embedding_input_hash ~ '^[0-9a-f]{64}$')
 );
 ```
 
@@ -2094,7 +2112,10 @@ CREATE TABLE retrieval_record (
     CONSTRAINT uk_retrieval_record_tenant_id UNIQUE (tenant_id, id),
     CONSTRAINT fk_retrieval_record_exec FOREIGN KEY (tenant_id, execution_id)
         REFERENCES engine_execution (tenant_id, id),
-    CONSTRAINT ck_retrieval_record_generation CHECK (length(generation) > 0)
+    CONSTRAINT ck_retrieval_record_generation CHECK (length(generation) > 0),
+
+    CONSTRAINT ck_retrieval_record_query_hash
+        CHECK (query_hash ~ '^[0-9a-f]{64}$')
 );
 
 CREATE INDEX ix_retrieval_record_kb ON retrieval_record (tenant_id, platform_kb_id, created_at DESC);

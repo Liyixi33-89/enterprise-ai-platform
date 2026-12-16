@@ -218,9 +218,9 @@ docs/
 
 | 编号 | 目标文件 | 契约范围 | 主要来源 | 当前状态 |
 |---|---|---|---|---|
-| OA-001 | `contracts/openapi/java-platform/public-v1.yaml` | Java 公网 API | SRC-001 §2 | 待创建 |
-| OA-002 | `contracts/openapi/java-platform/internal-v1.yaml` | Java 内部 API | SRC-001 §4 | 待创建 |
-| OA-003 | `contracts/openapi/python-ai-engine/internal-v1.yaml` | Python 内部 API | SRC-001 §3 | 待创建 |
+| OA-001 | `contracts/openapi/java-platform/public-v1.yaml` | Java 公网 API | SRC-001 §2 | VALIDATED |
+| OA-002 | `contracts/openapi/java-platform/internal-v1.yaml` | Java 内部 API | SRC-001 §4 | VALIDATED |
+| OA-003 | `contracts/openapi/python-ai-engine/internal-v1.yaml` | Python 内部 API | SRC-001 §3 | VALIDATED |
 | OA-004 | `contracts/openapi/common/schemas/common.yaml` | 公共 Schema | SRC-001 §1 | 待创建 |
 | OA-005 | `contracts/openapi/common/schemas/error.yaml` | API 错误响应 Schema | SRC-001 §1 | 待创建 |
 | OA-006 | `contracts/openapi/common/schemas/pagination.yaml` | 分页结构 | SRC-001 §1 | 待创建 |
@@ -495,7 +495,7 @@ docs/
 | SC-002 | `contracts/security/manifest.schema.json` | 执行 Manifest | SRC-001 §3、§5、SRC-004 | 待创建 |
 | SC-003 | `contracts/security/authorization-context.schema.json` | 授权上下文 | SRC-001 §4、§5、SRC-007 | 待创建 |
 | SC-004 | `contracts/security/validation-receipt.schema.json` | 定义校验回执 | SRC-001 §3 | 待创建 |
-| SC-005 | `contracts/security/secret-lease.schema.json` | 短期秘密租约 | SRC-001 §4、§5 | 待创建 |
+| SC-005 | `contracts/security/secret-lease.schema.json` | 短期秘密租约 | SRC-001 §4、§5 | VALIDATED |
 | SC-006 | `contracts/security/approval-ticket.schema.json` | 审批票据 | SRC-001 §4、§5 | 待创建 |
 
 ### Delegation 票据
@@ -968,6 +968,11 @@ contracts/
 | CP-001~005 | `contracts/compatibility/*.yaml` | `VALIDATED` | 5 |
 | CP-006/007 | `contracts/compatibility/fixtures/{positive,negative}/` | `VALIDATED` | 26 用例 |
 | ST-001 | `contracts/state/state-projection.yaml` | `VALIDATED` | 1 |
+| OA-001 | `contracts/openapi/java-platform/public-v1.yaml` | `VALIDATED` | 1 |
+| OA-002 | `contracts/openapi/java-platform/internal-v1.yaml` | `VALIDATED` | 1 |
+| OA-003 | `contracts/openapi/python-ai-engine/internal-v1.yaml` | `VALIDATED` | 1 |
+| SC-005 | `contracts/security/secret-lease.schema.json` | `VALIDATED` | 1 |
+| SC-005b | `contracts/security/secret-lease-request.schema.json` | `VALIDATED` | 1 |
 | EV-002 | `contracts/events/envelope/metadata.schema.json` | `VALIDATED` | 1 |
 | EV-003 | `contracts/events/commands/execute-run.schema.json` | `VALIDATED` | 1 |
 | EV-004 | `contracts/events/commands/cancel-run.schema.json` | `VALIDATED` | 1 |

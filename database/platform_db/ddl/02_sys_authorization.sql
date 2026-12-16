@@ -336,7 +336,7 @@ CREATE TABLE auth_delegation_issuance (
 
     audience VARCHAR(128) NOT NULL,
 
-    run_id VARCHAR(128) NOT NULL,
+    run_id BIGINT NOT NULL,
     manifest_hash CHAR(64) NOT NULL,
 
     actions_json JSONB NOT NULL,

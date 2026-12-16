@@ -150,7 +150,10 @@ CREATE TABLE integration_connection_version (
     CONSTRAINT ck_integration_conn_ver_protocol  CHECK (protocol IN ('HTTPS')),
     CONSTRAINT ck_integration_conn_ver_auth      CHECK (auth_type IN ('NONE','API_KEY','OAUTH2','MTLS')),
     CONSTRAINT ck_integration_conn_ver_timeout   CHECK (timeout_ms > 0 AND timeout_ms <= 300000),
-    CONSTRAINT ck_integration_conn_ver_retries   CHECK (max_retries >= 0 AND max_retries <= 5)
+    CONSTRAINT ck_integration_conn_ver_retries   CHECK (max_retries >= 0 AND max_retries <= 5),
+
+    CONSTRAINT ck_integration_conn_ver_def_hex
+        CHECK (definition_hash ~ '^[0-9a-f]{64}$')
 );
 
 -- 4.6 MCP 连接
@@ -212,7 +215,10 @@ CREATE TABLE mcp_discovered_tool (
         ('PENDING','APPROVED','REJECTED')),
     CONSTRAINT ck_mcp_discovered_tool_promote   CHECK (
         review_status <> 'APPROVED' OR promoted_tool_version_id IS NOT NULL
-        OR reviewed_at IS NOT NULL)
+        OR reviewed_at IS NOT NULL),
+
+    CONSTRAINT ck_mcp_discovered_tool_schema_hex
+        CHECK (schema_hash ~ '^[0-9a-f]{64}$')
 );
 
 CREATE INDEX ix_mcp_discovered_tool_review ON mcp_discovered_tool (tenant_id, review_status);
@@ -246,7 +252,10 @@ CREATE TABLE external_call_record (
     CONSTRAINT ck_external_call_record_type      CHECK (call_type IN ('HTTP','MCP','PROVIDER')),
     CONSTRAINT ck_external_call_record_result    CHECK (result_status IN
         ('SUCCESS','FAILED','UNKNOWN','DENIED')),
-    CONSTRAINT ck_external_call_record_duration  CHECK (duration_ms IS NULL OR duration_ms >= 0)
+    CONSTRAINT ck_external_call_record_duration  CHECK (duration_ms IS NULL OR duration_ms >= 0),
+
+    CONSTRAINT ck_external_call_record_request_hex
+        CHECK (request_hash ~ '^[0-9a-f]{64}$')
 );
 
 CREATE INDEX ix_external_call_record_time    ON external_call_record (tenant_id, occurred_at DESC);

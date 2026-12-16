@@ -1,0 +1,422 @@
+openapi: 3.1.0
+
+info:
+  title: Java Platform Public API
+  version: 1.0.0
+  description: >
+    Java Platform 公网 API（浏览器唯一入口）。真源：API契约.md §2；CONTRACT-001 §4.1（OA-001）。
+
+    ## ⚠️ 三条硬边界
+    1. **浏览器只访问 Java 公网 API**，不得直连 Python `/internal/v1/**`。
+    2. **错误响应统一结构**（$ref ErrorResponse）；错误码必须来自 error-catalog.yaml。
+    3. **ID 为十进制字符串**（JS 安全整数）；时间 UTC ISO 8601；金额 Decimal 字符串 + currency。
+
+    ## ⚠️ 授权
+    - 所有端点必须校验用户身份与资源权限。
+    - 越权资源返回 404（隐藏存在性策略），不返回 403 细节。
+    - 写操作需 If-Match（rowVersion）或 Idempotency-Key（见各端点）。
+
+    ## ⚠️ 本文是结构骨架
+    端点集合取自 API契约.md §2 的实测盘点（23 组）；不声称覆盖全部字段细节。
+    完整请求/响应 Schema 由实现期迭代补全，任何改动走 schemaVersion 升级。
+servers:
+  - url: /api/v1
+    description: Java 公网 API 根
+
+tags:
+  - name: auth
+    description: 认证
+  - name: identity
+    description: 租户/用户/角色/ACL
+  - name: config
+    description: 配置与版本（Prompt/Agent/Tool/Workflow/Model）
+  - name: knowledge
+    description: 知识库与文档
+  - name: run
+    description: AI Run 与 SSE
+  - name: approval
+    description: 审批
+  - name: governance
+    description: 用量、审计
+
+paths:
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: 用户登录
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, traceId]
+                properties:
+                  data:
+                    type: object
+                    required: [accessToken, refreshToken, user]
+                    properties:
+                      accessToken: { type: string }
+                      refreshToken: { type: string }
+                      user:
+                        type: object
+                        properties:
+                          userId: { type: string }
+                          tenantId: { type: string }
+                          roles: { type: array, items: { type: string } }
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /auth/me:
+    get:
+      tags: [auth]
+      operationId: getCurrentUser
+      summary: 当前用户信息（含授权版本）
+      responses:
+        '200':
+          description: 当前用户
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, traceId]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      userId: { type: string }
+                      tenantId: { type: string }
+                      roles: { type: array, items: { type: string } }
+                      permissions: { type: array, items: { type: string } }
+                      authEpoch: { type: integer }
+                      authorizationEpoch: { type: integer }
+        '401':
+          $ref: '#/components/responses/Error'
+
+  /tenants:
+    post:
+      tags: [identity]
+      operationId: createTenant
+      summary: 创建租户
+      responses:
+        '201':
+          description: 已创建
+        '403':
+          $ref: '#/components/responses/Error'
+  /users:
+    post:
+      tags: [identity]
+      operationId: createUser
+      summary: 创建用户
+      responses:
+        '201':
+          description: 已创建
+        '403':
+          $ref: '#/components/responses/Error'
+  /roles:
+    post:
+      tags: [identity]
+      operationId: createRole
+      summary: 创建角色
+      responses:
+        '201':
+          description: 已创建
+        '403':
+          $ref: '#/components/responses/Error'
+
+  /resources/{type}/{id}/acl:
+    get:
+      tags: [identity]
+      operationId: getResourceAcl
+      summary: 查询资源 ACL
+      parameters:
+        - { name: type, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: ACL
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [identity]
+      operationId: putResourceAcl
+      summary: 设置资源 ACL
+      parameters:
+        - { name: type, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已更新
+        '412':
+          $ref: '#/components/responses/Error'
+        '428':
+          $ref: '#/components/responses/Error'
+
+  /providers:
+    post:
+      tags: [config]
+      operationId: createProvider
+      summary: 创建 Provider
+      responses:
+        '201':
+          description: 已创建
+        '403':
+          $ref: '#/components/responses/Error'
+    get:
+      tags: [config]
+      operationId: listProviders
+      summary: 查询 Provider 列表
+      responses:
+        '200':
+          description: 列表
+  /models:
+    post:
+      tags: [config]
+      operationId: createModel
+      summary: 创建模型
+      responses:
+        '201':
+          description: 已创建
+
+  /prompts:
+    post:
+      tags: [config]
+      operationId: createPrompt
+      summary: 创建 Prompt
+      responses:
+        '201':
+          description: 已创建
+  /agents:
+    post:
+      tags: [config]
+      operationId: createAgent
+      summary: 创建 Agent
+      responses:
+        '201':
+          description: 已创建
+  /tools:
+    post:
+      tags: [config]
+      operationId: createTool
+      summary: 创建 Tool
+      responses:
+        '201':
+          description: 已创建
+  /workflows:
+    post:
+      tags: [config]
+      operationId: createWorkflow
+      summary: 创建 Workflow
+      responses:
+        '201':
+          description: 已创建
+
+  /{resource}/{id}/versions:
+    post:
+      tags: [config]
+      operationId: createVersion
+      summary: 创建不可变版本
+      description: >
+        不可变草稿版本；带 If-Match 父对象 rowVersion。
+        resource 白名单：prompts / agents / tools / workflows / models。
+      parameters:
+        - { name: resource, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '201':
+          description: 已创建
+        '428':
+          $ref: '#/components/responses/Error'
+
+  /{resource}/{id}/publish:
+    post:
+      tags: [config]
+      operationId: publishVersion
+      summary: 发布版本
+      description: >
+        Agent / Workflow 先经 Python validate（同 hash 回执），再 CAS 发布。
+        ⚠️ 只有 validationStatus == PASS 才允许发布（ADR-205 决策 3）。
+      parameters:
+        - { name: resource, in: path, required: true, schema: { type: string } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 已发布
+        '422':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+
+  /ai/runs:
+    post:
+      tags: [run]
+      operationId: createRun
+      summary: 创建 Run
+      description: >
+        agentVersionId / workflowVersionId 二选一。
+        ⚠️ 必须带 Idempotency-Key（绑定 tenant/user/action/key + 规范化请求 hash）。
+        返回 202 + runId / taskId / eventsUrl。
+      parameters:
+        - $ref: '../common/parameters/idempotency-key.yaml#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: 已接受
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, traceId]
+                properties:
+                  data:
+                    type: object
+                    required: [runId, taskId, eventsUrl]
+                    properties:
+                      runId: { type: string }
+                      taskId: { type: string }
+                      eventsUrl: { type: string }
+                  traceId: { type: string }
+        '409':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+
+  /ai/runs/{runId}:
+    get:
+      tags: [run]
+      operationId: getRun
+      summary: 查询 Run（含状态投影）
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Run 详情
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /ai/runs/{runId}/events:
+    get:
+      tags: [run]
+      operationId: streamRunEvents
+      summary: SSE 观察 Run（断线续传）
+      description: >
+        ⚠️ 不创建、不取消运行。断线 ≠ 取消。
+        `Last-Event-ID` 为 eventSeq 游标；过期 410、未来游标 422、撤权 404 并关闭。
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/last-event-id.yaml#/components/parameters/LastEventId'
+      responses:
+        '200':
+          description: SSE 流（text/event-stream）
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '410':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /ai/runs/{runId}/cancel:
+    post:
+      tags: [run]
+      operationId: cancelRun
+      summary: 请求取消 Run
+      description: "⚠️ UNKNOWN 必须先裁决；取消意图不是终态。"
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string } }
+      responses:
+        '202':
+          description: 已接受取消请求（CANCEL_REQUESTED）
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /ai/runs/{runId}/resume:
+    post:
+      tags: [run]
+      operationId: resumeRun
+      summary: 恢复 Run
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string } }
+      responses:
+        '202':
+          description: 已接受恢复请求
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /tasks:
+    get:
+      tags: [run]
+      operationId: listTasks
+      summary: 查询任务列表（含投影延迟说明）
+      responses:
+        '200':
+          description: 任务列表
+
+  /approvals/{approvalId}/decision:
+    post:
+      tags: [approval]
+      operationId: decideApproval
+      summary: 审批决策（APPROVE / REJECT）
+      description: >
+        ⚠️ 不接受模型自行批准；校验审批人权限；禁止重复决策。
+      parameters:
+        - { name: approvalId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 决策已记录
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /usage/summary:
+    get:
+      tags: [governance]
+      operationId: getUsageSummary
+      summary: 用量汇总（唯一账本，按币种分组）
+      responses:
+        '200':
+          description: 用量汇总
+  /audit-logs:
+    get:
+      tags: [governance]
+      operationId: listAuditLogs
+      summary: 审计日志（脱敏）
+      responses:
+        '200':
+          description: 审计日志
+
+components:
+  responses:
+    Error:
+      description: 统一错误响应（结构见 ErrorResponse）
+      content:
+        application/json:
+          schema:
+            $ref: '../common/schemas/error.yaml#/components/schemas/ErrorResponse'
+  schemas:
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [error, traceId]
+      properties:
+        error:
+          $ref: '../common/schemas/error.yaml#/components/schemas/ErrorBody'
+        traceId:
+          type: string
+          minLength: 1
+          maxLength: 128
+
+# ==============================================================================
+# 说明
+# ==============================================================================
+# ⚠️ 本文只冻结**端点集合与边界**（API契约.md §2 的 23 组）。
+#    完整请求/响应 Schema 由实现期迭代补全。
+#    任何破坏性变更走 schemaVersion（DEC/兼容性政策）。
+# ⚠️ 所有错误响应为统一结构：
+#    {error:{code,message,details?}, traceId}
+#    错误码取自 contracts/errors/error-catalog.yaml。

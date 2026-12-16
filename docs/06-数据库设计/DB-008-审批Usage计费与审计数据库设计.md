@@ -2405,7 +2405,10 @@ CREATE TABLE ai_evaluation_dataset (
     CONSTRAINT fk_ai_evaluation_dataset_tenant FOREIGN KEY (tenant_id)
         REFERENCES sys_tenant (id),
     CONSTRAINT ck_ai_evaluation_dataset_status
-        CHECK (status IN ('DRAFT','ACTIVE','ARCHIVED','DELETING','DELETED'))
+        CHECK (status IN ('DRAFT','ACTIVE','ARCHIVED','DELETING','DELETED')),
+
+    CONSTRAINT ck_ai_evaluation_dataset_hash_hex
+        CHECK (hash ~ '^[0-9a-f]{64}$')
 );
 ```
 
