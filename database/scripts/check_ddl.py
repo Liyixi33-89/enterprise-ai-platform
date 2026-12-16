@@ -369,6 +369,33 @@ if _ref_count != 8:
 print('tenant member: sys_user 无 tenant_id=%s, 成员表FK=%d 个'
       % (not bool(re.search(r'^\s*tenant_id\b', _su.group(1), re.M)) if _su else False, _ref_count))
 
+# ---------- 3.8 租户创建必填字段（DEC-DB-004 / GAP-TC001-003） ----------
+# PRD01-004 的 4 个必填字段必须在 sys_tenant 有一等列 + 非空约束。
+_tenant_body_m = re.search(r'CREATE TABLE sys_tenant\s*\((.*?)\n\);', _all_platform, re.S)
+_tt = _tenant_body_m.group(1) if _tenant_body_m else ''
+if not _tt:
+    errors.append('[tenant-fields] 未找到 sys_tenant 定义')
+else:
+    for _col, _typ in (
+        ('contact_name', 'VARCHAR(128)'),
+        ('contact_email', 'VARCHAR(320)'),
+        ('tenant_type', 'VARCHAR(32)'),
+        ('default_timezone', 'VARCHAR(64)'),
+    ):
+        if not re.search(r'^\s*%s\s+%s\s+NOT NULL' % (_col, re.escape(_typ)), _tt, re.M):
+            errors.append('[tenant-fields] sys_tenant 缺 NOT NULL 列 %s %s（DEC-DB-004）'
+                          % (_col, _typ))
+    for _ck in ('ck_sys_tenant_contact_name', 'ck_sys_tenant_contact_email',
+                'ck_sys_tenant_type', 'ck_sys_tenant_timezone'):
+        if _ck not in _tt:
+            errors.append('[tenant-fields] sys_tenant 缺 CHECK: %s' % _ck)
+    for _tv in ('ENTERPRISE', 'TEAM', 'TRIAL'):
+        if "'%s'" % _tv not in _tt:
+            errors.append('[tenant-fields] sys_tenant.tenant_type 缺枚举值: %s' % _tv)
+    if not re.search(r"default_timezone\s+VARCHAR\(64\)\s+NOT NULL\s+DEFAULT\s+'UTC'", _tt):
+        errors.append("[tenant-fields] sys_tenant.default_timezone 默认值应为 'UTC'")
+    print('tenant fields: contact_name/contact_email/tenant_type/default_timezone 存在')
+
 # ---------- 4. C3 文档一致 ----------
 if os.path.isdir(DOCS):
     doc_stmts = {}

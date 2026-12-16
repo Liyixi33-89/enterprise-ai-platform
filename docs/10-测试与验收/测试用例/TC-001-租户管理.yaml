@@ -56,14 +56,14 @@ gaps:
     impact: "已收敛：新增 sys_tenant_member；sys_user 去 tenant_id（全局身份）；8 个 FK 改指成员表（见 DEC-DB-003）"
 
   - id: GAP-TC001-003
+    resolution: RESOLVED
+    resolvedBy: "DEC-DB-004（2026-12-16）"
     title: "PRD01-004 创建租户必填字段在 sys_tenant 无列"
     detail: >
       PRD-01 §5.1 创建信息至少包括：租户名称、租户标识、联系人、联系邮箱、
-      租户类型、默认时区（另有系统控制的状态、可选的配额策略）。
-      sys_tenant 只有 code/name/status/policy_json/authorization_epoch。
-      联系人与默认时区等可能落在 policy_json 或尚未建模，文档未说明。
+      租户类型、默认时区。原 sys_tenant 只有 code/name/status/policy_json/authorization_epoch。
     affects: [TC-001-001, TC-001-003, TC-001-021]
-    impact: "缺失字段的落库位置与校验责任未定；用例只断言「拒绝缺少必填字段」，不断言具体列"
+    impact: "已收敛：sys_tenant 新增 contact_name/contact_email/tenant_type/default_timezone 四列及 CHECK（见 DEC-DB-004）"
 
   - id: GAP-TC001-004
     title: "租户管理错误码未在 error-catalog 注册"
@@ -162,7 +162,7 @@ cases:
     types: [api, integration]
     requirements: [PRD01-004, PRD01-005]
     designRefs: ["PRD-01 §5.1", "DB-001 §6.1 sys_tenant", "API契约 §2 /api/v1/tenants"]
-    gaps: [GAP-TC001-003]
+    gaps: []
     preconditions:
       - "平台管理员已认证并具备 tenant:create"
       - "code=acme-new-001 在 sys_tenant 中不存在"
@@ -244,7 +244,7 @@ cases:
     types: [api, negative]
     requirements: [PRD01-004]
     designRefs: ["PRD-01 §5.1 字段表", "API契约 §1（422 Schema 校验）"]
-    gaps: [GAP-TC001-003, GAP-TC001-004]
+    gaps: [GAP-TC001-004]
     preconditions:
       - "平台管理员已认证"
     fixtures: [platformAdmin]
@@ -901,7 +901,7 @@ cases:
     types: [api, audit, integration]
     requirements: [PRD01-006, PRD01-024]
     designRefs: ["PRD-01 §5.3 规则3/4 / 验收标准"]
-    gaps: [GAP-TC001-003]
+    gaps: []
     preconditions:
       - "tenantA 已有一个进行中的 Run，绑定某 Manifest 版本"
       - "tenantAAdmin 具备 tenant:update"

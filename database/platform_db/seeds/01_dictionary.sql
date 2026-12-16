@@ -18,8 +18,14 @@ BEGIN;
 -- ---------- 系统租户（id=0，承载平台内置动作模板） ----------
 -- 为什么需要：sys_permission.tenant_id NOT NULL 且 FK -> sys_tenant(id)。
 -- 平台内置动作共享给全租户，必须以某个 tenant 行承载，约定 id = 0。
-INSERT INTO sys_tenant (id, code, name, status, policy_json)
-VALUES (0, '__SYSTEM__', 'Platform Builtin', 'ACTIVE', '{}'::jsonb)
+INSERT INTO sys_tenant (
+    id, code, name, contact_name, contact_email,
+    tenant_type, default_timezone, status, policy_json
+)
+VALUES (
+    0, '__SYSTEM__', 'Platform Builtin', 'Platform', 'platform@internal.local',
+    'ENTERPRISE', 'UTC', 'ACTIVE', '{}'::jsonb
+)
 ON CONFLICT (id) DO NOTHING;
 
 -- 对齐 IDENTITY 序列，避免后续正常租户插入撞 0 之后的主键
