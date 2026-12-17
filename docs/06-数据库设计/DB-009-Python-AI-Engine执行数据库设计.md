@@ -100,6 +100,13 @@ Java Platform 可以读取经过授权的执行状态和结果投影，但不能
 | `engine_migration` | ai_engine_db | Python 数据库迁移权限 |
 | `engine_readonly` | ai_engine_db | 受控运维只读权限 |
 
+> ⚠️ **命名差异（登记 `DEP-DB-021`，以 `ADR-203 §5.1` 为准）**：本表为早期拟名；
+> 权威角色名为 `platform_owner_role` / `platform_app_role` / `platform_readonly_role` /
+> `engine_owner_role` / `ai_engine_app_role` / `engine_readonly_role`（`ADR-203 §5.1`、`DB-013 §5.2`）。
+> 对应关系：`platform_app` → `platform_app_role`；`platform_migration` → `platform_owner_role`；
+> `engine_app` → `ai_engine_app_role`；`engine_migration` → `engine_owner_role`；
+> `engine_readonly` → `engine_readonly_role`。落地以 `ADR-203` 为准（`database/platform_db/migrations/V016__create_roles_and_grants.sql`）。
+
 Python 不得获得 `platform_db` 的数据库凭证。
 
 Java 不得获得 Python 执行表的直接读写权限。

@@ -14,9 +14,22 @@ from __future__ import annotations
 
 import os
 import shutil
+import socket
 import subprocess
 import sys
 from pathlib import Path
+
+
+def _tcp_open(host: str, port: int, timeout: float = 1.5) -> bool:
+    """探测 host:port 是否可连（决定 IT 步骤是执行还是 BLOCKED）。"""
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(timeout)
+    try:
+        return s.connect_ex((host, port)) == 0
+    except OSError:
+        return False
+    finally:
+        s.close()
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
@@ -85,6 +98,22 @@ def main() -> int:
         if not run(
             "backend-java build+test",
             [mvn, "-o", "-B", "-q", "test", "-DforkedProcessTimeoutInSeconds=180"],
+            JAVA,
+        ):
+            return summarize()
+
+        # M1.1 真实 PostgreSQL IT（空库 Flyway 迁移 + 双账号跨库拒绝）
+        # 需要可连的 IT 库（PLATFORM_IT_DB_URL 或默认 127.0.0.1:15437/platform_it_db）；不可用 → BLOCKED。
+        it_enabled = os.environ.get("PLATFORM_IT_DB_URL") or _tcp_open("127.0.0.1", 15437)
+        if not it_enabled:
+            blocked("backend-java IT (Flyway/RoleIsolation)",
+                    "无可连的 IT PostgreSQL（设 PLATFORM_IT_DB_URL 或启动 15437 的 PG 后重跑）")
+        elif not run(
+            "backend-java IT (Flyway/RoleIsolation)",
+            [mvn, "-o", "-B", "-q", "test",
+             "-Dtest=FlywayMigrationIT,RoleIsolationIT",
+             "-Dsurefire.failIfNoSpecifiedTests=false",
+             "-pl", "platform-bootstrap", "-am"],
             JAVA,
         ):
             return summarize()

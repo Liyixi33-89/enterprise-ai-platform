@@ -77,11 +77,30 @@
 3. `ErrorResponse` 原为普通类（仅 `error()`/`traceId()` 访问器）→ Jackson 无法序列化导致 `HttpMediaTypeNotAcceptableException`（406）被兜底处理器捕获；改为 record（+ `traceId` 字符串化），`ErrorResponseTest` 同步。
 4. `SecurityConfig` 未配 `authenticationEntryPoint` → Spring Security 默认 403，契约要求未认证 401；补 `exceptionHandling` 显式 401/403。
 
+## 3C. 第三轮：CI 真实运行 + M1.1 真实 PostgreSQL IT（2026-12-17 下午实测）
+
+| 项 | 结果 |
+|---|---|
+| GitHub Actions CI（run `50007362544`，push `f1d8988`） | ✅ 4/4 job 成功：Java 30s / Python 40s / 契约+文档+.ai 14s / React 35s |
+| CI 警告（非失败） | actions/checkout@v4 / setup-java@v4 等 target Node 20 deprecated（仅 annotate，不影响结果） |
+| WSL PostgreSQL 16.16 新实例（15437, trust, `~/pgtest_it`） | ✅ 启动成功（旧 55436 实例是 16.15 旧进程，加载 16.16 的 `plpgsql.so` 报 `heap_datum_update_type` 未定义） |
+| 空库 `platform_it_db`（0 表）→ Flyway 迁移 | ✅ `FlywayMigrationIT` PASS：82 业务表 + 7 内置角色 + 101 权限；另 1 张 `flyway_schema_history` |
+| `V016__create_roles_and_grants.sql`（DEC 未立，依 `ADR-203 §5.1` + `DB-013 §5.2`） | ✅ 在真实 PG 上执行通过：3 角色 + `REVOKE CREATE FROM PUBLIC` + `REVOKE CONNECT FROM PUBLIC` + DML/只读授权 + `ALTER DEFAULT PRIVILEGES`；`R016` 回滚配对（`check_ddl.py` PASS） |
+| `RoleIsolationIT`（双账号跨库拒绝） | ✅ 4 项断言全过：`platform_app_role` 连 engine 库被拒（permission denied）；无 DDL（CREATE TABLE 被拒）；`platform_readonly_role` 只读（INSERT 被拒）；`platform_app_role` 连 platform 库正常 |
+| `scripts/verify.py`（11 步） | ✅ PASS（新增 `backend-java IT (Flyway/RoleIsolation)` 步骤；无可用 IT 库时 `BLOCKED`） |
+
+**本轮发现的真实缺陷/漂移**：
+
+1. 旧的 55436 PG 实例（16.15 进程）与磁盘 16.16 的 `plpgsql.so` 版本不一致 → 新建 16.16 实例（15437）解决；旧实例未动。
+2. `V016` 初版写死库名 `platform_db` → IT 库叫 `platform_it_db` 时失败 → 改为 `current_database()` 动态取库名。
+3. `PlatformApplicationTest` 的 `ErrorResponse` 序列化曾抛 `HttpMediaTypeNotAcceptableException`（已在上轮修）。
+4. `DB-009 §2.2` 角色命名（`engine_app`/`platform_app`/`platform_migration`）与真源 `ADR-203 §5.1`（`*_role`）不一致 → 登记 `DEP-ADR203-004`（以 ADR-203 为准，DB-009 加差异说明）。
+
 ## 4. 尚未验证（如实）
 
-- 运行期测试：真实 PostgreSQL / MQ / Provider / E2E（环境与实现均未建立）→ `NOT_RUN`
+- 运行期测试：真实 PostgreSQL（已部分验证：Flyway 空库迁移 + 账号隔离）；MQ / Provider / E2E → `NOT_RUN`
 - ArchUnit 业务模块实现期检查（当前业务模块仅有分层空包 + common 基础类型）→ 部分（骨架门禁已 PASS）
-- CI：`.github/workflows/ci.yml` 已建（4 job）但**未在 GitHub Actions 真实运行** → `NOT_RUN`（首次运行待确认）
+- CI：`f1d8988` 首次真实运行通过；后续提交的 CI 结果待确认
 - Secret Scanner 完整引擎（本仓库仅有正则静态扫描 `verify_security.py`）→ 部分
 
 > 按 `AI-GOV-001` §2.3：`APPROVED` ≠ `VERIFIED`；以上 PASS 仅覆盖静态门禁，不得宣称整个治理体系已验收。

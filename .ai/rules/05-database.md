@@ -34,7 +34,7 @@
 
 **检查方法**：DB 权限测试（运行期账号授权）+ DDL 静态检查（`check_ddl.py` 的跨库红线 C4：platform 侧不得出现 engine 前缀表）。
 
-**当前检查状态**：`PARTIAL`（`check_ddl.py` C4 + `verify_database.py` 表前缀隔离 + 反例 DV-001；运行期 DB 账号权限测试未建立）。
+**当前检查状态**：`PARTIAL`（`check_ddl.py` C4 + `verify_database.py` 表前缀隔离 + 反例 DV-001；**运行期 DB 账号权限测试已建**：`backend-java` `RoleIsolationIT`（`platform_app_role` 不能连 engine 库、无 DDL）；`FlywayMigrationIT`（空库 82 表））。
 
 ---
 
@@ -74,7 +74,7 @@
 
 **检查方法**：DB 权限检查（运行期账号角色、连接串配置）。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`PARTIAL`（`RoleIsolationIT` 真实 PostgreSQL 负向测试：`platform_app_role` 连 engine 库被拒、`platform_readonly_role` 只读；`V016__create_roles_and_grants.sql` 落地 ADR-203 §5.1 三角色；engine 侧角色（`engine_owner_role`/`ai_engine_app_role`）尚未建脚本）。
 
 ---
 
@@ -154,9 +154,11 @@
 |---|---|
 | DB-004 | `IMPLEMENTED`（`check_ddl.py` C4 跨库红线 + `verify_database.py` 跨库限定名 + 反例 DV-003） |
 | DB-008 | `IMPLEMENTED`（`check_ddl.py` migrations/rollback 门禁） |
-| DB-001、DB-002、DB-003、DB-006、DB-007、DB-010 | `PARTIAL`（`check_ddl.py` + `verify_database.py` 静态覆盖 + 反例 DV-001 / DV-002 / DV-003 / DV-004；运行期权限测试未建） |
-| DB-005、DB-009、DB-011、DB-012 | `MANUAL` |
+| DB-001、DB-002、DB-003、DB-006、DB-007、DB-010 | `PARTIAL`（`check_ddl.py` + `verify_database.py` 静态覆盖 + 反例 DV-001 / DV-002 / DV-003 / DV-004；`RoleIsolationIT` 真实 PG 权限测试） |
+| DB-005 | `PARTIAL`（`RoleIsolationIT`：`platform_app_role` 连 engine 库被拒 / 无 DDL；`V016` 三角色；engine 侧角色未建脚本） |
+| DB-009、DB-011、DB-012 | `MANUAL` |
 
 **可复跑命令**：`python database/scripts/check_ddl.py`（当前 platform 82 表 / docs 108 表，C3/C4/M6 全过）。
+**真实 PG IT**：`cd backend-java && mvn -o test -Dtest=FlywayMigrationIT,RoleIsolationIT -Dsurefire.failIfNoSpecifiedTests=false -pl platform-bootstrap -am`（需 127.0.0.1:15437 的 PG 16.16 空库 `platform_it_db`）。
 
 > ⚠️ 即便某条规则 `IMPLEMENTED`，也**尚未**用「正例 PASS + 违规反例 FAIL」的配对记录归档到 `.ai/reports/`——按 `AI-GOV-001` §2.3 不得标 `VERIFIED`。
