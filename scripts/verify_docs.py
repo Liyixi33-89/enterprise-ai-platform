@@ -99,7 +99,7 @@ def task_reference_errors(texts):
     return sorted(set(errors))
 
 
-DOC_DIRS = ("docs", "backend", "frontend", "deploy", "scripts")
+DOC_DIRS = ("docs", "backend", "frontend", "deploy", "scripts", ".ai")
 SKIP_DIRS = {"node_modules", "target", "dist", "coverage", "playwright-report",
              "test-results", ".session_tmps", ".git"}
 

@@ -46,3 +46,9 @@ Mock/内存正例不等于模型兼容/ACL前置/审批安全/持久恢复。缺
 ## 7. 回写真源
 
 产品PRD；模块/职责/现状文档；双库数据字典/ER；公网内部API与SSE/事件；核心Python设计；安全、测试、部署、任务卡。禁止在README重复定义业务状态真源；README只索引和实施状态。
+
+## 8. AI 工程治理目录（`.ai/`）
+
+- AI Agent 的工程约束规则统一归口 `.ai/`（AI Engineering Governance）：规则注册表为 `.ai/governance/AI-GOV-001-开发约束规则清单.md`，领域规则在 `.ai/rules/`。
+- 根 `AGENTS.md` 及各 Agent 原生规则文件只作加载入口；共享规则以 `.ai/` 为唯一管理中心（见 `.ai/README.md`）。
+- 当前已落地：`AI-GOV-001`（V1.0-DRAFT，168 条规则注册表）、`.ai/rules/00-core.md`、`.ai/rules/01-architecture.md`；自动化门禁与违规反例尚未建立，不得宣称约束体系已验收通过。

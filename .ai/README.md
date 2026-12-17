@@ -1,0 +1,90 @@
+# `.ai/` — AI Engineering Governance（AI 工程治理目录）
+
+| 属性 | 内容 |
+|---|---|
+| 目录定位 | 项目 **AI Engineering Governance** 目录：AI Coding Agent（Claude Code / Cursor / Codex 等）与人工开发共用的规则管理中心 |
+| 规则注册表 | `governance/AI-GOV-001-开发约束规则清单.md`（规则编号与状态的唯一索引） |
+| 版本 | V1.0-DRAFT |
+| 建立日期 | 2026-12-17 |
+| 加载入口 | 根 `AGENTS.md`（工具原生入口保留）→ 本目录 |
+
+> ⚠️ **状态声明（必读）**：本目录目前只有**规则文档**。自动化门禁脚本（`.ai/scripts/`）、违规反例（`.ai/fixtures/`）、CI 接入均**尚未建立**。
+> 「规则已写明」≠「检查已生效」≠「生产实现已验收」——三者分开记录。
+
+---
+
+## 1. 这个目录是什么
+
+- **规则**：AI Agent 与人工开发必须遵守的工程约束（编号 `AI-RULE-{DOMAIN}-{NNN}`）。
+- **规则注册表**：`governance/AI-GOV-001-开发约束规则清单.md`——所有规则编号、等级、检查等级的**唯一索引**。
+- **领域规则**：`rules/*.md`——Agent 实际读取的规则文件，包含每条规则的**设计依据 → 检查方法 → 当前检查状态**。
+- **入口**：根 `AGENTS.md`、`CLAUDE.md` 及各 Agent 原生规则文件只做加载入口，不重复定义规则。
+
+## 2. 当前已创建文件（与目标结构对照）
+
+```text
+.ai/
+├── README.md                                ← 本文件（已建）
+├── governance/
+│   └── AI-GOV-001-开发约束规则清单.md        ← 规则注册表（已建，V1.0-DRAFT）
+└── rules/
+    ├── 00-core.md                           ← CORE 域规则（已建）
+    └── 01-architecture.md                   ← ARCH 域规则（已建）
+```
+
+目标结构中的其余部分**尚未创建**（属计划，不是现状）：
+
+| 目标路径 | 现状 |
+|---|---|
+| `governance/rule-lifecycle.md` / `exception-policy.md` / `change-policy.md` | ⏳ 未建（生命周期/例外/变更口径暂以 `AI-GOV-001` §2 与 `docs/00-项目治理/文档状态与变更规范.md` 为准） |
+| `rules/02-java.md` ~ `rules/11-operations.md` | ⏳ 未建 |
+| `workflows/`（feature-development / bug-fix / refactoring / contract-change / database-migration / release） | ⏳ 未建 |
+| `tasks/`（README + task-template） | ⏳ 未建 |
+| `scripts/verify_*.py` | ⏳ 未建（现有门禁仍在 `scripts/` 与 `database/scripts/`） |
+| `fixtures/`（architecture-violations / security-negative-cases / contract-breaking-changes） | ⏳ 未建 |
+| `checklists/`（development / testing / delivery） | ⏳ 未建 |
+| `reports/README.md` | ⏳ 未建 |
+
+## 3. 规则文件索引
+
+| 文件 | 领域 | 规则 | 状态 |
+|---|---|---|---|
+| `governance/AI-GOV-001-开发约束规则清单.md` | 全部（168 条） | 规则注册表 | `DRAFT` V1.0-DRAFT |
+| `rules/00-core.md` | CORE 核心开发流程 | CORE-001 ~ CORE-010（10 条） | 已建 |
+| `rules/01-architecture.md` | ARCH 架构边界 | ARCH-001 ~ ARCH-015（15 条） | 已建 |
+| `rules/02-java.md` | JAVA | JAVA-001 ~ JAVA-010（10 条） | ⏳ 待建 |
+| `rules/03-python.md` | PY | PY-001 ~ PY-012（12 条） | ⏳ 待建 |
+| `rules/04-frontend.md` | FE | FE-001 ~ FE-010（10 条） | ⏳ 待建 |
+| `rules/05-database.md` | DB | DB-001 ~ DB-012（12 条） | ⏳ 待建 |
+| `rules/06-api-contracts.md` | API | API-001 ~ API-012（12 条） | ⏳ 待建 |
+| `rules/07-security.md` | SEC | SEC-001 ~ SEC-023（23 条） | ⏳ 待建 |
+| `rules/08-agent-execution.md` | AI | AI-001 ~ AI-014（14 条） | ⏳ 待建 |
+| `rules/09-rag-data.md` | DATA | DATA-001 ~ DATA-022（22 条） | ⏳ 待建 |
+| `rules/10-testing.md` | TEST | TEST-001 ~ TEST-012（12 条） | ⏳ 待建 |
+| `rules/11-operations.md` | OPS | OPS-001 ~ OPS-008（8 条） | ⏳ 待建 |
+
+## 4. 规则怎么写（新增/修改规则时的约定）
+
+1. **编号**：`AI-RULE-{DOMAIN}-{NNN}`，在 `AI-GOV-001` 注册表登记后才能被引用。
+2. **必填字段**：规则编号、强制等级（MUST / MUST NOT / SHOULD / MAY）、检查等级（BLOCKER / ERROR / WARNING / INFO）、规则内容、**设计依据**（文档编号 + 章节）、**检查方法**、**当前检查状态**。
+3. **设计依据**必须可定位到项目现有真源（PRD / ARCH / ADR / DB / CONTRACT / AUTH-SPEC / 治理规范），不得凭空新造第二套架构。
+4. **状态语义**（`AI-GOV-001` §2.3）：`APPROVED` ≠ `VERIFIED`。没有真实执行通过的正例与反例验证，不得标 `VERIFIED`。
+5. **例外**：走 `AI-GOV-001` §15 `AI-RULE-GOV-007/008`——AI Agent 不得自行批准自己的例外。
+
+## 5. 当前检查状态（如实）
+
+| 层 | 现状 |
+|---|---|
+| 规则文档 | ✅ 已建（`AI-GOV-001` + `00-core.md` + `01-architecture.md`） |
+| 领域规则拆分 | ⏳ 进行中（2 / 12 完成） |
+| 自动化门禁 | ⏳ 未建（`.ai/scripts/` 未创建；现有脚本仅覆盖部分文档/契约/DDL 检查，见 `AI-GOV-001` §19.1） |
+| 违规反例 | ⏳ 未建（`.ai/fixtures/` 未创建） |
+| CI 强制门禁 | ⏳ 未接入 |
+| 生产实现验收 | ⏳ 未开始（Java 工程尚不存在；Python/前端仍是原型） |
+
+## 6. 相关入口
+
+- 根 `AGENTS.md`——所有 Coding Agent 的加载入口（指向本目录）
+- `docs/12-AI-Agent开发规范/AI-Agent开发规范.md`——AI Agent 开发规范（V2.0-DUAL 基线）
+- `docs/00-项目治理/文档状态与变更规范.md`——文档状态、变更控制、AI Agent 文档执行协议（§9）
+- `docs/00-项目治理/DOC-001-文档注册与真源清单.md`——文档编号与真源分配
