@@ -107,6 +107,4 @@ jobs:
       - name: Import Linter（分层/禁止 SDK/双向依赖契约）
         env:
           PYTHONPATH: src:.
-        run: |
-          uv run --frozen --extra dev python -m pip install import-linter
-          uv run --frozen --extra dev lint-imports
+        run: uv run --frozen --extra dev lint-imports
