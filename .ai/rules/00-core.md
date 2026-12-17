@@ -27,7 +27,7 @@
 
 ---
 
-## AI-RULE-CORE-001（MUST / BLOCKER）— 开发前必须读取根目录 AGENTS.md 和相关模块规则
+### AI-RULE-CORE-001（MUST / BLOCKER）— 开发前必须读取根目录 AGENTS.md 和相关模块规则
 
 **规则内容**：任何代码或文档修改前，必须先读取根目录 `AGENTS.md` 与本次任务涉及的 `.ai/rules/*.md`。
 
@@ -45,7 +45,7 @@
 
 ---
 
-## AI-RULE-CORE-002（MUST / ERROR）— 开发前必须读取任务涉及的 PRD、ARCH、DB、CONTRACT
+### AI-RULE-CORE-002（MUST / ERROR）— 开发前必须读取任务涉及的 PRD、ARCH、DB、CONTRACT
 
 **规则内容**：修改前必须定位并读取该任务涉及的唯一权威真源，不得凭记忆或猜测实现。
 
@@ -63,7 +63,7 @@
 
 ---
 
-## AI-RULE-CORE-003（MUST / ERROR）— 每个任务必须明确目标、修改范围和验收条件
+### AI-RULE-CORE-003（MUST / ERROR）— 每个任务必须明确目标、修改范围和验收条件
 
 **规则内容**：任务开始前必须有可核对的目标、修改范围与验收条件；不允许「顺手多做」。
 
@@ -80,7 +80,7 @@
 
 ---
 
-## AI-RULE-CORE-004（MUST NOT / ERROR）— 不得一次性擅自实现未授权的多个模块
+### AI-RULE-CORE-004（MUST NOT / ERROR）— 不得一次性擅自实现未授权的多个模块
 
 **规则内容**：一次执行只能覆盖任务明确授权的模块；跨模块批量实现属违规。
 
@@ -97,7 +97,7 @@
 
 ---
 
-## AI-RULE-CORE-005（MUST NOT / ERROR）— 不得擅自修改无关文件或删除已有功能
+### AI-RULE-CORE-005（MUST NOT / ERROR）— 不得擅自修改无关文件或删除已有功能
 
 **规则内容**：不得触碰与任务无关的文件；不得以「重构」为名删除既有功能。
 
@@ -114,7 +114,7 @@
 
 ---
 
-## AI-RULE-CORE-006（MUST / BLOCKER）— 修改冻结设计前必须先提交变更建议并取得批准
+### AI-RULE-CORE-006（MUST / BLOCKER）— 修改冻结设计前必须先提交变更建议并取得批准
 
 **规则内容**：已冻结的设计基线（ADR、契约、DDL、Schema）不能由 Agent 自行修改；必须先提出变更建议并取得批准。
 
@@ -132,7 +132,7 @@
 
 ---
 
-## AI-RULE-CORE-007（MUST / BLOCKER）— 必须如实记录测试执行结果
+### AI-RULE-CORE-007（MUST / BLOCKER）— 必须如实记录测试执行结果
 
 **规则内容**：完成报告必须写明实际执行的命令、退出码与结果；未运行的不得声称通过。
 
@@ -150,7 +150,7 @@
 
 ---
 
-## AI-RULE-CORE-008（MUST NOT / BLOCKER）— 不得将未运行的测试报告为 PASS
+### AI-RULE-CORE-008（MUST NOT / BLOCKER）— 不得将未运行的测试报告为 PASS
 
 **规则内容**：`SKIP` / `NOT_RUN` / `BLOCKED` 不得转换成 `PASS`。
 
@@ -168,7 +168,7 @@
 
 ---
 
-## AI-RULE-CORE-009（MUST NOT / BLOCKER）— 不得通过删除测试、降低断言、忽略失败掩盖问题
+### AI-RULE-CORE-009（MUST NOT / BLOCKER）— 不得通过删除测试、降低断言、忽略失败掩盖问题
 
 **规则内容**：不允许删除测试、弱化断言、`skip` 失败用例或关闭 linter 来「让检查通过」。
 
@@ -185,7 +185,7 @@
 
 ---
 
-## AI-RULE-CORE-010（MUST / ERROR）— 任务完成时必须提供修改范围、验证结果和未解决问题
+### AI-RULE-CORE-010（MUST / ERROR）— 任务完成时必须提供修改范围、验证结果和未解决问题
 
 **规则内容**：交付时必须给出：修改文件清单、实现范围、实际验证结果（命令/退出码）、未解决与阻塞项。
 

@@ -558,7 +558,8 @@ Python 工程质量门禁：
 │   ├── 08-agent-execution.md
 │   ├── 09-rag-data.md
 │   ├── 10-testing.md
-│   └── 11-operations.md
+│   ├── 11-operations.md
+│   └── 12-governance.md              ← GOV 域（§15 的 8 条；原稿目录未含，DEC 后补）
 │
 ├── workflows/
 │   ├── feature-development.md
@@ -668,7 +669,7 @@ ArchUnit（Java 工程尚不存在）、Import Linter（Python 工程尚未加�
 | `.ai/governance/AI-GOV-001-开发约束规则清单.md` | ✅ 已创建（本文件，V1.0-DRAFT） |
 | `.ai/rules/00-core.md` | ✅ 已创建 |
 | `.ai/rules/01-architecture.md` | ✅ 已创建 |
-| 其余 `.ai/rules/*.md` | ⏳ 待生成（按领域拆分） |
+| `.ai/rules/02-java.md` ~ `12-governance.md` | ✅ 已创建（2026-12-17，全部 12 个领域文件） |
 | `.ai/workflows/`、`.ai/tasks/`、`.ai/scripts/`、`.ai/fixtures/`、`.ai/checklists/`、`.ai/reports/` | ⏳ 未创建（目标结构） |
 | 根目录 `AGENTS.md` 加载入口指向 `.ai/` | ✅ 已更新（2026-12-17） |
 

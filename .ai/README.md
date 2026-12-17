@@ -52,16 +52,17 @@
 | `governance/AI-GOV-001-开发约束规则清单.md` | 全部（168 条） | 规则注册表 | `DRAFT` V1.0-DRAFT |
 | `rules/00-core.md` | CORE 核心开发流程 | CORE-001 ~ CORE-010（10 条） | 已建 |
 | `rules/01-architecture.md` | ARCH 架构边界 | ARCH-001 ~ ARCH-015（15 条） | 已建 |
-| `rules/02-java.md` | JAVA | JAVA-001 ~ JAVA-010（10 条） | ⏳ 待建 |
-| `rules/03-python.md` | PY | PY-001 ~ PY-012（12 条） | ⏳ 待建 |
-| `rules/04-frontend.md` | FE | FE-001 ~ FE-010（10 条） | ⏳ 待建 |
-| `rules/05-database.md` | DB | DB-001 ~ DB-012（12 条） | ⏳ 待建 |
-| `rules/06-api-contracts.md` | API | API-001 ~ API-012（12 条） | ⏳ 待建 |
-| `rules/07-security.md` | SEC | SEC-001 ~ SEC-023（23 条） | ⏳ 待建 |
-| `rules/08-agent-execution.md` | AI | AI-001 ~ AI-014（14 条） | ⏳ 待建 |
-| `rules/09-rag-data.md` | DATA | DATA-001 ~ DATA-022（22 条） | ⏳ 待建 |
-| `rules/10-testing.md` | TEST | TEST-001 ~ TEST-012（12 条） | ⏳ 待建 |
-| `rules/11-operations.md` | OPS | OPS-001 ~ OPS-008（8 条） | ⏳ 待建 |
+| `rules/02-java.md` | JAVA | JAVA-001 ~ JAVA-010（10 条） | ✅ 已建（2026-12-17） |
+| `rules/03-python.md` | PY | PY-001 ~ PY-012（12 条） | ✅ 已建（2026-12-17） |
+| `rules/04-frontend.md` | FE | FE-001 ~ FE-010（10 条） | ✅ 已建（2026-12-17） |
+| `rules/05-database.md` | DB | DB-001 ~ DB-012（12 条） | ✅ 已建（2026-12-17） |
+| `rules/06-api-contracts.md` | API | API-001 ~ API-012（12 条） | ✅ 已建（2026-12-17） |
+| `rules/07-security.md` | SEC | SEC-001 ~ SEC-023（23 条） | ✅ 已建（2026-12-17） |
+| `rules/08-agent-execution.md` | AI | AI-001 ~ AI-014（14 条） | ✅ 已建（2026-12-17） |
+| `rules/09-rag-data.md` | DATA | DATA-001 ~ DATA-022（22 条） | ✅ 已建（2026-12-17） |
+| `rules/10-testing.md` | TEST | TEST-001 ~ TEST-012（12 条） | ✅ 已建（2026-12-17） |
+| `rules/11-operations.md` | OPS | OPS-001 ~ OPS-008（8 条） | ✅ 已建（2026-12-17） |
+| `rules/12-governance.md` | GOV | GOV-001 ~ GOV-008（8 条） | ✅ 已建（2026-12-17，GOV 域新增文件） |
 
 ## 4. 规则怎么写（新增/修改规则时的约定）
 
@@ -76,7 +77,7 @@
 | 层 | 现状 |
 |---|---|
 | 规则文档 | ✅ 已建（`AI-GOV-001` + `00-core.md` + `01-architecture.md`） |
-| 领域规则拆分 | ⏳ 进行中（2 / 12 完成） |
+| 领域规则拆分 | ✅ 完成（12 个领域文件，覆盖 168 条规则；2026-12-17） |
 | 自动化门禁 | ⏳ 未建（`.ai/scripts/` 未创建；现有脚本仅覆盖部分文档/契约/DDL 检查，见 `AI-GOV-001` §19.1） |
 | 违规反例 | ⏳ 未建（`.ai/fixtures/` 未创建） |
 | CI 强制门禁 | ⏳ 未接入 |
