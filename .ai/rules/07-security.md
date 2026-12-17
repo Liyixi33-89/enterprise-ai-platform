@@ -37,7 +37,7 @@
 
 **检查方法**：安全集成测试 + 代码审查（Python 不得签发 delegation / 不得自建身份体系）。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`PARTIAL`（Java `platform-security` 领域层已实现授权判定：`AuthorizationPolicy` + `SecurityPrincipal` / `AclEntry` / `AuthorizationResult` / `ReasonCode`（SC-016 17 词表）→ 10 个 domain 测试；Python 侧仍为 HMAC 断言原型，尚未接入 Java 授权；M1.2 才接 Delegation）。
 
 ---
 
@@ -271,6 +271,7 @@
 |---|---|
 | SEC-003、SEC-011、SEC-017 | `PARTIAL`（契约/Schema 已建；运行期测试未建） |
 | SEC-004、SEC-005、SEC-018、SEC-022 | `PARTIAL`（`.ai/scripts/verify_security.py` + 反例 SV-003 / SV-004 / SV-001·SV-002 / SV-005；`frontend/eslint.config.js` 覆盖 SEC-022） |
-| SEC-001、SEC-002、SEC-006 ~ SEC-010、SEC-012 ~ SEC-016、SEC-019 ~ SEC-021、SEC-023 | `MANUAL` |
+| SEC-001 | `PARTIAL`（`platform-security` 授权判定领域层：`AuthorizationPolicy` + `AclEntry` + `ReasonCode`（SC-016 17 词表）→ 10 个 domain 测试；Python 仍 HMAC 原型） |
+| SEC-002、SEC-006 ~ SEC-010、SEC-012 ~ SEC-016、SEC-019 ~ SEC-021、SEC-023 | `MANUAL` |
 
 **现有脚本的间接覆盖**：`scripts/contracts/validate_contracts.py` 的 `check_security_semantics`（6 项 Delegation 语义断言）与 `authorization-check-response` 的 `reasonCode` 门禁——属**契约层**，不等同于运行期安全测试。

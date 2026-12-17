@@ -691,7 +691,7 @@ Secret Scanner 完整引擎（本仓库仅有正则静态扫描 `verify_security
 | `.ai/fixtures/` | ✅ 已创建（2026-12-17：architecture-violations 8 + database-violations 5 + contract-violations 4 + security-negative-cases 6 + `run_fixtures.py`） |
 | `.ai/reports/` | ✅ 已创建（2026-12-17：`README.md` + `2026-12-17-ai-gov-gate-evidence.md`） |
 | `frontend/eslint.config.js` | ✅ 已创建（2026-12-17：ESLint 扁平配置 + 4 条安全自定义规则） |
-| `backend-java/` | ✅ 已创建（2026-12-17：17 模块多模块骨架 + 父 POM + ArchUnit 门禁；`mvn -o test` 8 tests PASS） |
+| `backend-java/` | ✅ 已创建（2026-12-17：17 模块多模块骨架 + 父 POM + ArchUnit 门禁；`mvn -o test` 26 tests PASS；`platform-security` 授权判定领域层 + `platform-tenant` 状态枚举） |
 | 根目录 `AGENTS.md` 加载入口指向 `.ai/` | ✅ 已更新（2026-12-17） |
 
 当前项目不是一个已经全部通过这些规则的生产系统。

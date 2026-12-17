@@ -137,9 +137,21 @@
 
 **实现要点**：PostgreSQL 中一条 SQL 失败会使当前事务进入 aborted 状态 → 每个负向断言用 `SAVEPOINT` 包裹、捕获 `SQLException` 后回滚到 savepoint 再继续（否则后续语句全部报 `current transaction is aborted`）。
 
+## 3G. 第七轮：platform-security 授权判定领域层（2026-12-17 下午实测）
+
+| 项 | 结果 |
+|---|---|
+| 新增 `platform-security` domain 类 | `AuthorizationDecision` / `AuthorizationStatus` / `ReasonCode`（SC-016 17 词表）/ `ActionCode` / `SecurityPrincipal` / `ResourceRef` / `AuthorizationResult`（SC-004 跨字段约束）/ `AclEntry` / `AuthorizationPolicy` |
+| `AuthorizationPolicyTest`（10 tests） | ✅ PASS：全部通过→ALLOW/AUTHORIZATION_VALID；跨租户→TENANT_MISMATCH；无权限→PERMISSION_DENIED；permissionEpoch 不一致→STALE；ACL 显式 DENY 优先；ACL ALLOW 单独授权；DISABLED/过期 ACL 不生效；ROLE 主体按 roleIds 匹配；跨租户 ACL 不生效；结果类型强制 SC-004 约束 |
+| `mvn -o test`（全 reactor） | ✅ BUILD SUCCESS，26 tests PASS（common 4 / tenant 1 / security 10 / bootstrap 11） |
+| `python scripts/verify.py` | ✅ PASS 13/13 |
+
+**设计对应**：`AUTH-SPEC-001 §8.4`（默认拒绝）/ `§9.3`（判定流程）/ `§9.4`（ALLOW/DENY/INDETERMINATE 不默认转 ALLOW）；`ARCH-002 §11.1`（principal 含 userId/tenantId/authEpoch/permissionEpoch）。**范围**：仅领域层（无持久化/API/认证）；Action Registry 状态、审批、Delegation 属 M1.2。
+
 ## 4. 尚未验证（如实）
 
 - 运行期测试：真实 PostgreSQL（已部分验证：Flyway 空库迁移 + 双库角色隔离 + engine Alembic 链 + 复合 tenant FK/私有会话/撤权约束）；pgvector 真实扩展未验；MQ / Provider / E2E → `NOT_RUN`
+- 授权判定领域层**只是领域逻辑**：无 JDBC 持久化、无 HTTP API、无 JWT 认证、无 Spring Security 接入 → `NOT_RUN`（M1.2+）
 - ArchUnit 业务模块实现期检查（当前业务模块仅有分层空包 + common 基础类型）→ 部分（骨架门禁已 PASS）
 - CI：`f1d8988` 首次真实运行通过；后续提交的 CI 结果待确认
 - Secret Scanner 完整引擎（本仓库仅有正则静态扫描 `verify_security.py`）→ 部分

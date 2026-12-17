@@ -10,7 +10,7 @@ Java 是用户、租户、RBAC/ACL、配置版本、任务控制、计费账本�
 | 工程 | ✅ 17 模块多模块 Maven（父 POM `platform-parent`，Spring Boot 3.5.5 / Java 21 / ArchUnit 1.5.1） |
 | 业务代码 | ⏳ 仅分层空包与 `platform-common` 基础类型；**尚未实现任何业务功能** |
 | 架构门禁 | ✅ `ModuleArchTest`（15 业务模块依赖集合 + domain 无框架 + api 不依赖 infrastructure）+ `ArchRulesNegativeTest`（3 违规反例必须 FAIL） |
-| 测试 | ✅ `mvn -o test` → 16 tests PASS（common 4 / tenant 1 / bootstrap 11） |
+| 测试 | ✅ `mvn -o test` → 26 tests PASS（common 4 / tenant 1 / security 10 / bootstrap 11） |
 
 ## 模块结构
 
