@@ -208,6 +208,7 @@ React Error Presentation
 | AUTH | 身份认证 |
 | SEC | 安全与授权上下文 |
 | TENANT | 租户与组织 |
+| MEMBER | 成员与邀请 |
 | USER | 用户与角色 |
 | MODEL | Provider 与 Model |
 | PROMPT | Prompt |

@@ -73,6 +73,24 @@ INSERT INTO sys_permission
 VALUES (0, 'user:disable', '停用用户', 'disable', 'user', 'HIGH', '停用用户', 'ACTIVE')
 ON CONFLICT (tenant_id, code) DO NOTHING;
 
+-- ---------- member（4 个） ----------
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'member:view', '查看租户成员', 'view', 'member', 'LOW', '查看租户成员', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'member:invite', '邀请租户成员', 'invite', 'member', 'HIGH', '邀请租户成员', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'member:disable', '停用租户成员', 'disable', 'member', 'HIGH', '停用租户成员', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'member:remove', '移除租户成员', 'remove', 'member', 'HIGH', '移除租户成员', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+
 -- ---------- role（5 个） ----------
 INSERT INTO sys_permission
     (tenant_id, code, name, action, resource_type, risk_level, description, status)
@@ -463,4 +481,4 @@ ON CONFLICT (tenant_id, code) DO NOTHING;
 
 COMMIT;
 
--- 校验：SELECT count(*) FROM sys_permission WHERE tenant_id = 0;  -- 期望 97
+-- 校验：SELECT count(*) FROM sys_permission WHERE tenant_id = 0;  -- 期望 101

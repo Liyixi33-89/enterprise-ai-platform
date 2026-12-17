@@ -1,0 +1,57 @@
+# 模块错误码 —— member（成员与邀请）
+#
+# 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
+# 本文件是**视图**：只引用 catalog 已有常量，不重复定义 httpStatus/retryable。
+# 相关：DEC-DB-006、PRD-01 §6.2 PRD01-008 / §6.3 PRD01-009、API契约.md §9
+
+version: "1.0"
+lastModified: "2026-12-17"
+
+module: MEMBER
+description: "成员邀请与成员管理错误码（PRD01-008 / PRD01-009）"
+
+codes:
+  - code: MEMBER_INVITATION_NOT_FOUND
+    role: "邀请不存在或调用方无权查看；跨租户使用邀请亦归此码"
+    clientAction: "确认邀请 ID 与租户上下文"
+    notes: |
+      PRD01-008 验收「邀请不能跨租户使用」——跨租户使用邀请返回 404 而非 403，
+      避免通过 404 vs 403 差异探测邀请是否存在。
+
+  - code: MEMBER_INVITATION_ALREADY_EXISTS
+    role: "同租户同邮箱已存在 PENDING 邀请"
+    clientAction: "先撤销旧邀请，或复用既有邀请"
+    notes: |
+      PRD01-008 规则8：同一租户对同一用户的重复邀请应有明确处理规则。
+      库层部分唯一索引：UNIQUE (tenant_id, LOWER(invitee_email)) WHERE status='PENDING'。
+
+  - code: MEMBER_INVITATION_STATE_CONFLICT
+    role: "邀请当前状态不允许该操作（过期/已撤销/已接受/已拒绝）"
+    clientAction: "查询邀请状态后再操作"
+    notes: |
+      邀请状态机（DEC-DB-006）：PENDING → ACCEPTED / REVOKED / EXPIRED / REJECTED。
+      四者终态不可再接受；过期邀请接受即 409。
+
+  - code: MEMBER_INVITATION_TOKEN_INVALID
+    role: "邀请令牌无效 / 摘要不符 / 不属于当前租户上下文"
+    clientAction: "重新获取合法邀请或正常登录"
+    notes: |
+      ⚠️ 用 403 而非 401：身份有效但邀请绑定校验失败（CONTRACT-015 §5.2）。
+      邀请令牌不能直接当登录凭证——当 Access Token 使用时由认证层返回 401 UNAUTHORIZED。
+
+reusedCodes:
+  - code: ACCESS_DENIED
+    role: "邀请角色超出邀请人授权范围（PRD01-008 规则7）"
+    note: "语义即无动作权限，复用既有冻结码，不新建同义码"
+  - code: UNAUTHORIZED
+    role: "接受邀请前未完成用户身份验证（PRD01-008 规则4）"
+    note: "认证层未登录即 401"
+  - code: TENANT_CONTEXT_MISMATCH
+    role: "请求身份与租户上下文不匹配"
+    note: "DEC-API-005 既有码"
+
+constraints:
+  - rule: "MEMBER 错误码必须先注册后使用"
+    detail: |
+      按 DEC-API-001 §2.3，新增码须先改 catalog，再回写文档。
+    severity: MEDIUM

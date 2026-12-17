@@ -40,6 +40,7 @@ modules:
   EVAL: 评估
   TENANT: 租户与组织
   SEC: 安全与授权上下文（Delegation 与授权上下文校验）
+  MEMBER: 成员与邀请
 
 # ------------------------------------------------------------------------------
 # 错误码定义
@@ -652,6 +653,61 @@ errors:
     description: >-
       审批票据无效（签名/格式/非平台签发）。责任方：调用方。
       不得重试，须重新走合法审批流程。
+    owner: API-003
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  # ===== 成员与邀请（4 个，DEC-DB-006 / GAP-TC002-001 / GAP-TC002-004）=====
+  MEMBER_INVITATION_NOT_FOUND:
+    module: MEMBER
+    httpStatus: 404
+    retryable: false
+    message: "Member invitation not found."
+    description: >-
+      邀请不存在，或调用方无权查看（故意不区分）；跨租户使用邀请亦归此码（PRD01-008 验收「邀请不能跨租户使用」）。
+      责任方：调用方。确认邀请 ID 与租户上下文。
+    owner: API-003
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  MEMBER_INVITATION_ALREADY_EXISTS:
+    module: MEMBER
+    httpStatus: 409
+    retryable: false
+    message: "Member invitation already exists."
+    description: >-
+      同租户同邮箱已存在 PENDING 邀请（PRD01-008 规则8「重复邀请应有明确处理规则」；
+      库层对应部分唯一索引 uk_sys_member_invitation_pending_email）。
+      责任方：调用方。先撤销旧邀请，或复用既有邀请。
+    owner: API-003
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  MEMBER_INVITATION_STATE_CONFLICT:
+    module: MEMBER
+    httpStatus: 409
+    retryable: false
+    message: "Member invitation state does not allow this operation."
+    description: >-
+      邀请当前状态不允许该操作：已过期 / 已撤销 / 已接受 / 已拒绝后再接受或撤销（PRD01-008 规则5/6）。
+      责任方：调用方。查询邀请状态后再操作。
+    owner: API-003
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  MEMBER_INVITATION_TOKEN_INVALID:
+    module: MEMBER
+    httpStatus: 403
+    retryable: false
+    message: "Member invitation token invalid."
+    description: >-
+      邀请令牌无效 / 摘要不符 / 不属于当前租户上下文。
+      用 403 而非 401：身份有效但邀请绑定校验失败；401 是认证缺失（UNAUTHORIZED / AUTH_TOKEN_EXPIRED）。
+      责任方：调用方。重新获取合法邀请或正常登录。
     owner: API-003
     exposure: internal
     retryCondition: null

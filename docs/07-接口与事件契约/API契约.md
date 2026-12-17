@@ -18,6 +18,7 @@ V2.0目标契约，未实现接口不得宣称可用。现有Python `/api/v1/ai/
 |---|---|---|
 | POST / GET | /api/v1/auth/login / /api/v1/auth/me | Java认证；me含tenant/user/roles/permissions/authEpoch/authorizationEpoch，不接收自报role |
 | POST / GET / PUT | /api/v1/tenants、/users、/roles | 平台/企业权限分别校验，禁用提升授权epoch |
+| POST | /api/v1/tenants/{tenantId}/invitations、/api/v1/invitations/{invitationId}/accept、/revoke、/api/v1/tenants/{tenantId}/members/{userId}/remove | 成员邀请/接受/撤销、成员移除；邀请绑定唯一租户 + 5 态状态机 + 令牌仅存 SHA-256 摘要（`DEC-DB-006`） |
 | GET / PUT | /api/v1/resources/{type}/{id}/acl | 管理者可操作，同tenant，不能自授越权 |
 | POST / GET / PUT | /api/v1/providers、/models | 管理配置/能力，返回maskedKey/hasKey，Key另受控提交/轮换 |
 | POST | /api/v1/providers/{id}/test | Java授权→Python连接测试，按attempt计量 |
@@ -156,6 +157,20 @@ Java Springdoc与Python FastAPI各产OpenAPI，共享Error/SSE/manifest Schema�
 > ⚠️ `TENANT_CONTEXT_MISMATCH` 用 403 而非 401：401 是认证缺失（`UNAUTHORIZED`）。
 >
 > 通用 422 校验失败码：`COMMON_SCHEMA_INVALID`（`details.errors[].path` 为 JSON Pointer）。
+
+### 成员与邀请（`DEC-DB-006`）
+
+| code | HTTP | 含义 | 客户端处置 |
+|---|---|---|---|
+| `MEMBER_INVITATION_NOT_FOUND` | 404 | 邀请不存在或调用方无权查看；跨租户使用邀请亦归此码 | 确认邀请 ID 与租户上下文 |
+| `MEMBER_INVITATION_ALREADY_EXISTS` | 409 | 同租户同邮箱已存在 PENDING 邀请 | 先撤销旧邀请或复用既有邀请 |
+| `MEMBER_INVITATION_STATE_CONFLICT` | 409 | 邀请当前状态不允许该操作（过期/已撤销/已接受/已拒绝） | 查询邀请状态后再操作 |
+| `MEMBER_INVITATION_TOKEN_INVALID` | 403 | 邀请令牌无效/摘要不符/不属于当前租户上下文 | 重新获取合法邀请或正常登录 |
+
+> ⚠️ `MEMBER_INVITATION_TOKEN_INVALID` 用 403 而非 401：身份有效但邀请绑定校验失败。
+> 邀请令牌不能当登录凭证（当 Access Token 用由认证层返回 401 `UNAUTHORIZED`）。
+>
+> 复用既有码：邀请角色超授权范围 → 403 `ACCESS_DENIED`；接受前未认证 → 401 `UNAUTHORIZED`。
 
 ### 身份与授权（ADR-206）
 

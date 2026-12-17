@@ -34,18 +34,15 @@ sources:
 # ------------------------------------------------------------------------------
 gaps:
   - id: GAP-TC002-001
+    resolution: RESOLVED
+    resolvedBy: "DEC-DB-006（2026-12-17）"
     title: "成员邀请无表、无端点、无错误码（PRD01-008 全链路缺口）"
     detail: >
-      PRD-01 §6.2 PRD01-008 要求邀请信息含「被邀请用户邮箱/登录标识、目标租户、
-      初始角色、邀请有效期、邀请发起人、邀请状态（PENDING/ACCEPTED/EXPIRED/
-      REVOKED/REJECTED）」，且邀请令牌有时效、防重放、不能当登录凭证、
-      接受前须完成身份验证。现状：
-      - 全库 DDL 无邀请表（01_sys_identity.sql 9 表 / 02_sys_authorization.sql 5 表均无 invitation）
-      - DB-001 无邀请表设计章节
-      - contracts/openapi/java-platform/public-v1.yaml 无 /members 或 /invitations 端点
-      - error-catalog.yaml 无邀请类错误码
+      PRD-01 §6.2 PRD01-008 要求邀请信息含「被邀请用户邮箱、目标租户、初始角色、
+      邀请有效期、邀请发起人、邀请状态（PENDING/ACCEPTED/EXPIRED/REVOKED/REJECTED）」，
+      且邀请令牌有时效、防重放、不能当登录凭证、接受前须完成身份验证。
     affects: [TC-002-006, TC-002-007, TC-002-008, TC-002-009, TC-002-010, TC-002-011, TC-002-012]
-    impact: "7 条邀请用例只能断言「按 PRD 应有行为」，落表/端点/错误码待裁定；执行前须先补设计"
+    impact: "已收敛：新增 sys_member_invitation 表（5 态 + token_hash 64-hex + 部分唯一 PENDING 邮箱 + 同租户复合 FK）；新增 4 个邀请/移除端点；新增 MEMBER 模块 4 错误码；AUTH-SPEC §14.1 补 4 个 member:* 动作（DEC-DB-006）"
 
   - id: GAP-TC002-002
     title: "用户全局停用状态与成员状态枚举命名不一致（PRD-01 vs DDL）"
@@ -71,15 +68,14 @@ gaps:
     impact: "2 条资源移交用例只能断言「不级联删除 + 有记录」的 PRD 底线，移交接口与落表待补设计"
 
   - id: GAP-TC002-004
+    resolution: RESOLVED
+    resolvedBy: "DEC-DB-006（2026-12-17）"
     title: "成员相关错误码未注册（无 MEMBER_*/INVITATION_* 前缀码）"
     detail: >
-      contracts/errors/error-catalog.yaml 现有 45 码（DEC-API-007 后），
-      没有任何 MEMBER_* / INVITATION_* 类错误码。
-      成员/邀请场景目前只能复用 COMMON_*/TENANT_* 码（如
-      COMMON_STATE_CONFLICT / TENANT_CONTEXT_MISMATCH / COMMON_SCHEMA_INVALID），
-      或断言 HTTP 状态而非具名码。
+      contracts/errors/error-catalog.yaml 原 45 码（DEC-API-007 后），
+      没有 MEMBER_* 类错误码。
     affects: [TC-002-006, TC-002-007, TC-002-009, TC-002-010, TC-002-012, TC-002-019]
-    impact: "用例只断言 HTTP 状态（409/403/404/422）+ 统一错误结构，不硬编码未注册的错误码；裁定后再收紧"
+    impact: "已收敛：新增 MEMBER 模块 4 码（MEMBER_INVITATION_NOT_FOUND 404 / ALREADY_EXISTS 409 / STATE_CONFLICT 409 / TOKEN_INVALID 403）（DEC-DB-006）"
 
   - id: GAP-TC002-005
     title: "组织管理（PRD01-011/012）为 P1，未纳入本轮用例范围"
@@ -375,7 +371,7 @@ cases:
     types: [api, audit]
     requirements: [PRD01-008]
     designRefs: ["PRD-01 §6.2 邀请信息/状态", "PRD01-024 审计"]
-    gaps: [GAP-TC002-001, GAP-TC002-004]
+    gaps: []
     preconditions:
       - "tenantAAdmin 已认证并具备 member:invite"
       - "被邀请邮箱 invitee@example.com 尚未加入 tenantA"
@@ -397,7 +393,7 @@ cases:
       - "产生审计记录（PRD01-024 成员邀请必须审计）"
     verification:
       - layer: api
-        target: "POST 邀请端点（无 /members 或 /invitations 端点，见 GAP-TC002-001）"
+        target: "POST /api/v1/tenants/{tenantId}/invitations"
         assert: "2xx 且返回邀请标识；status=PENDING"
       - layer: audit
         target: "ai_audit_log"
@@ -408,7 +404,7 @@ cases:
       framework: "JUnit5 + Testcontainers"
       suggestedPath: "backend/src/test/java/**/member/MemberInviteIT.java"
       executableNow: false
-      note: "邀请表/端点/错误码未建（GAP-TC002-001 / GAP-TC002-004）；执行前须先补设计"
+      note: "邀请表/端点/错误码已建（DEC-DB-006）"
     status: NOT_RUN
 
   - id: TC-002-007
@@ -417,7 +413,7 @@ cases:
     types: [api, integration, state-machine]
     requirements: [PRD01-008]
     designRefs: ["PRD-01 §6.2 规则4", "PRD-01 §15 场景 B"]
-    gaps: [GAP-TC002-001, GAP-TC002-004]
+    gaps: []
     preconditions:
       - "存在 invitee@example.com 的 PENDING 邀请（TC-002-006 创建）"
       - "被邀请人已完成用户身份验证"
@@ -435,7 +431,7 @@ cases:
       - "初始角色按邀请分配（不超出邀请人权限范围）"
     verification:
       - layer: api
-        target: "接受邀请端点（见 GAP-TC002-001）"
+        target: "POST /api/v1/invitations/{invitationId}/accept"
         assert: "2xx；邀请状态变为 ACCEPTED"
       - layer: db
         target: "sys_tenant_member"
@@ -454,7 +450,7 @@ cases:
     types: [api, negative, integration]
     requirements: [PRD01-008]
     designRefs: ["PRD-01 §6.2 规则5 / PRD-01 §13 异常表"]
-    gaps: [GAP-TC002-001, GAP-TC002-004]
+    gaps: []
     preconditions:
       - "存在已超过有效期的邀请（PENDING→EXPIRED）"
     fixtures: [invitationPending]
@@ -468,7 +464,7 @@ cases:
       - "邀请状态为 EXPIRED；sys_tenant_member 不新增该成员"
     verification:
       - layer: api
-        target: "接受邀请端点（过期邀请）"
+        target: "POST /api/v1/invitations/{invitationId}/accept（过期邀请）"
         assert: "返回 4xx；不建立成员关系"
       - layer: db
         target: "sys_tenant_member"
@@ -487,7 +483,7 @@ cases:
     types: [api, negative]
     requirements: [PRD01-008]
     designRefs: ["PRD-01 §6.2 规则6 / 验收标准（撤销邀请后原邀请链接失效）", "PRD-01 §13"]
-    gaps: [GAP-TC002-001, GAP-TC002-004]
+    gaps: []
     preconditions:
       - "存在已被撤销的邀请（REVOKED）"
     fixtures: [invitationPending]
@@ -502,7 +498,7 @@ cases:
       - "不建立成员关系"
     verification:
       - layer: api
-        target: "接受邀请端点（已撤销）"
+        target: "POST /api/v1/invitations/{invitationId}/accept（已撤销）"
         assert: "返回 4xx；不产生成员关系"
     passCriteria: "撤销后令牌不可用"
     automation:
@@ -518,7 +514,7 @@ cases:
     types: [api, security, negative]
     requirements: [PRD01-008]
     designRefs: ["PRD-01 §6.2 规则1/3 / 验收标准（邀请不能跨租户使用）"]
-    gaps: [GAP-TC002-001, GAP-TC002-004]
+    gaps: []
     preconditions:
       - "存在 tenantA(1001) 的 PENDING 邀请令牌"
     fixtures: [tenantA, tenantB, invitationPending]
@@ -549,7 +545,7 @@ cases:
     types: [api, security, negative]
     requirements: [PRD01-008]
     designRefs: ["PRD-01 §6.2 规则4 / 验收标准（未完成身份验证不能加入租户）"]
-    gaps: [GAP-TC002-001, GAP-TC002-004]
+    gaps: []
     preconditions:
       - "存在 PENDING 邀请；邀请人尚未完成身份验证"
     fixtures: [invitationPending]
@@ -578,7 +574,7 @@ cases:
     types: [api, security, negative]
     requirements: [PRD01-008]
     designRefs: ["PRD-01 §6.2 规则7 / 验收标准"]
-    gaps: [GAP-TC002-001, GAP-TC002-004]
+    gaps: []
     preconditions:
       - "tenantAAdmin 仅可授予 EMPLOYEE 等有限角色，不能授平台级角色"
     fixtures: [tenantAAdmin, invitationPending]
@@ -610,7 +606,7 @@ cases:
     types: [api, security, integration]
     requirements: [PRD01-010]
     designRefs: ["PRD-01 §6.4 规则2 / 验收标准（全局账号停用）", "DB-001 §6.2 sys_user.status"]
-    gaps: [GAP-TC002-002, GAP-TC002-004]
+    gaps: [GAP-TC002-002]
     preconditions:
       - "用户 zhangsan 属于 tenantA 且当前可正常访问"
       - "用户处于可停用状态（sys_user.status=ACTIVE）"
@@ -647,7 +643,7 @@ cases:
     types: [api, security, integration]
     requirements: [PRD01-010, PRD01-009]
     designRefs: ["PRD-01 §6.4 规则3 / 验收标准", "DB-001 §6.9 两级撤销语义"]
-    gaps: [GAP-TC002-002, GAP-TC002-004]
+    gaps: [GAP-TC002-002]
     preconditions:
       - "用户 Lisi 同时属于 tenantA 与 tenantB"
       - "在 tenantA 中可正常访问，在 tenantB 中可正常访问"
@@ -684,7 +680,7 @@ cases:
     types: [api, security, negative]
     requirements: [PRD01-010]
     designRefs: ["PRD-01 §6.4", "PRD-01 §4.2 PRD01-002 规则3", "DB-001 §6.9 status"]
-    gaps: [GAP-TC002-002, GAP-TC002-004]
+    gaps: [GAP-TC002-002]
     preconditions:
       - "tenantA 中某成员关系 status=SUSPENDED"
     fixtures: [tenantAAdmin, memberSuspended]
@@ -714,7 +710,7 @@ cases:
     types: [api, security, negative]
     requirements: [PRD01-010, PRD01-009]
     designRefs: ["PRD-01 §6.3 业务规则1/3", "PRD-01 §13 异常表（成员已被移除）"]
-    gaps: [GAP-TC002-002, GAP-TC002-004]
+    gaps: [GAP-TC002-002]
     preconditions:
       - "(1001,2006) 成员关系 status=REMOVED"
     fixtures: [memberRemoved]
@@ -818,7 +814,7 @@ cases:
     types: [api, security, negative]
     requirements: [PRD01-009]
     designRefs: ["PRD-01 §6.3 业务规则4/5", "PRD01-023 授权变更实时生效"]
-    gaps: [GAP-TC002-004]
+    gaps: []
     preconditions:
       - "成员在被移除前持有一个仍有效的会话/令牌"
       - "该成员随后被移除出 tenantA"
@@ -913,7 +909,7 @@ cases:
     types: [audit, security]
     requirements: [PRD01-024, PRD01-008, PRD01-009, PRD01-010]
     designRefs: ["PRD-01 §12.1 PRD01-024（成员邀请、接受、撤销和移除；用户账号启停）"]
-    gaps: [GAP-TC002-001, GAP-TC002-004]
+    gaps: []
     preconditions:
       - "审计表 ai_audit_log 可用"
     fixtures: [tenantAAdmin, invitationPending, newUser]

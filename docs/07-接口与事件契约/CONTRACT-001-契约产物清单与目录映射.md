@@ -929,13 +929,13 @@ contracts/
 
 | 类别 | 实测数量 | 明细 |
 |---|---|---|
-| Java 公网端点 | **23 组** | 含多路径合并行（如 `/api/v1/providers、/models`） |
+| Java 公网端点 | **27 组** | 含多路径合并行（如 `/api/v1/providers、/models`）；`DEC-DB-006` +4 成员邀请/移除端点 |
 | Java→Python 内部端点 | **10** | `/internal/v1/**` |
 | Python→Java 内部端点 | **6** | `/internal/v1/**` |
 | SSE 事件类型 | **8 基础 + 3 Workflow** | `message_start`/`text_delta`/`tool_call`/`tool_result`/`citation`/`usage`/`message_end`/`error`；Workflow 专属 `node_start`/`node_end`/`run_status` |
 | MQ 命令 | **7** | ExecuteRun/CancelRun/ResumeRun/ProcessDocument/DeleteDocument/ActivateGeneration/Evaluate |
 | MQ 事实事件 | **5** | RunStatusChanged/UsageMeasured/DocumentReady/DocumentDeleted/EvaluationFinished |
-| 错误码 | **45** | 见 `contracts/errors/error-catalog.yaml`（22 冻结 + AGENT 1 + `DEC-API-005` 5 + `DEC-API-006` 16 + `DEC-API-007` 1） |
+| 错误码 | **49** | 见 `contracts/errors/error-catalog.yaml`（22 冻结 + AGENT 1 + `DEC-API-005` 5 + `DEC-API-006` 16 + `DEC-API-007` 1 + `DEC-DB-006` 4） |
 | 安全结构 | **6** | Delegation/Manifest/ValidationReceipt/SecretLease(请求+响应)/ApprovalTicket |
 | 公共 Schema | **4 类** | 响应/错误/分页/TraceContext |
 
@@ -952,7 +952,7 @@ contracts/
 | OA-010 | `contracts/openapi/common/parameters/if-match.yaml` | `VALIDATED` | 2 |
 | OA-011 | `contracts/openapi/common/parameters/last-event-id.yaml` | `VALIDATED` | 1 |
 | ER-001 | `contracts/errors/error-response.schema.json` | `VALIDATED` | 1 |
-| ER-002 | `contracts/errors/error-catalog.yaml` | `VALIDATED` | 45 错误码（`DEC-API-005` +5；`DEC-API-006` +16；`DEC-API-007` +1） |
+| ER-002 | `contracts/errors/error-catalog.yaml` | `VALIDATED` | 49 错误码（`DEC-API-005` +5；`DEC-API-006` +16；`DEC-API-007` +1；`DEC-DB-006` +4） |
 | EV-001 | `contracts/events/envelope/event-envelope.schema.json` | `VALIDATED` | 1 |
 | SC-001 | `contracts/security/delegation.schema.json` | `VALIDATED` | 1 |
 | SC-002 | `contracts/security/authorization-context.schema.json` | `VALIDATED` | 1 |
@@ -994,9 +994,9 @@ contracts/
 | EV-015 | `contracts/events/sse/event-envelope.schema.json` | `VALIDATED` | 1 |
 | EV-016 | `contracts/events/sse/run-events.schema.json` | `VALIDATED` | 1 |
 | EV-017 | `contracts/events/sse/event-types.yaml` | `VALIDATED` | 1 |
-| ER-003~014 | `contracts/errors/modules/*.yaml` | `VALIDATED` | 12 模块视图（`DEC-API-005` +TENANT；`DEC-API-006` +SEC；清单补齐 config/eval） |
+| ER-003~015 | `contracts/errors/modules/*.yaml` | `VALIDATED` | 13 模块视图（`DEC-API-005` +TENANT；`DEC-API-006` +SEC；`DEC-DB-006` +MEMBER） |
 
-**合计 91 个可复用定义**（公共 Schema 26 + 错误双形态 2 + 事件信封 1 + 错误码 45 条目 +
+**合计 95 个可复用定义**（公共 Schema 26 + 错误双形态 2 + 事件信封 1 + 错误码 49 条目 +
 安全契约 10（含 `SC-016` 原因码词表） + 状态契约 3 + Adapter 契约 3 + 投影映射 1）。
 
 ### 关于 `error.yaml` 与 `error-response.schema.json`

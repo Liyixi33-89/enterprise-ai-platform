@@ -360,11 +360,13 @@ else:
 if re.search(r'REFERENCES\s+sys_user\s*\(\s*tenant_id\s*,\s*id\s*\)', _all_platform):
     errors.append('[member] 仍有 FK 指向 sys_user(tenant_id, id)（DEC-DB-003 裁定二：应改指 sys_tenant_member）')
 
-# 成员表必须被 8 个复合外键引用
+# 成员表必须被复合外键引用：
+#   DEC-DB-003 的 8 个 + DEC-DB-006 邀请表 2 个（inviter_user_id / accepted_by）= 10
 _ref_count = len(re.findall(r'REFERENCES\s+sys_tenant_member\s*\(\s*tenant_id\s*,\s*user_id\s*\)',
                             _all_platform))
-if _ref_count != 8:
-    errors.append('[member] 指向 sys_tenant_member(tenant_id,user_id) 的 FK 应为 8 个，实际=%d' % _ref_count)
+if _ref_count != 10:
+    errors.append('[member] 指向 sys_tenant_member(tenant_id,user_id) 的 FK 应为 10 个'
+                  '（DEC-DB-003 8 个 + DEC-DB-006 邀请表 2 个），实际=%d' % _ref_count)
 
 print('tenant member: sys_user 无 tenant_id=%s, 成员表FK=%d 个'
       % (not bool(re.search(r'^\s*tenant_id\b', _su.group(1), re.M)) if _su else False, _ref_count))
@@ -396,6 +398,31 @@ else:
     if not re.search(r"default_timezone\s+VARCHAR\(64\)\s+NOT NULL\s+DEFAULT\s+'UTC'", _tt):
         errors.append("[tenant-fields] sys_tenant.default_timezone 默认值应为 'UTC'")
     print('tenant fields: contact_name/contact_email/tenant_type/default_timezone/created_by 存在')
+
+# ---------- 3.9 成员邀请表（DEC-DB-006 / GAP-TC002-001） ----------
+# PRD01-008 邀请信息 + 5 态 + token 摘要 + 重复邀请规则 + 同租户复合 FK。
+_inv_m = re.search(r'CREATE TABLE sys_member_invitation\s*\((.*?)\n\);', _all_platform, re.S)
+if not _inv_m:
+    errors.append('[invitation] 缺少 sys_member_invitation（DEC-DB-006 裁定一）')
+else:
+    _ib = _inv_m.group(1)
+    for _iv in ('PENDING', 'ACCEPTED', 'EXPIRED', 'REVOKED', 'REJECTED'):
+        if "'%s'" % _iv not in _ib:
+            errors.append('[invitation] sys_member_invitation.status 缺状态: %s' % _iv)
+    if 'ck_sys_member_invitation_token_hex' not in _ib:
+        errors.append('[invitation] 缺 token_hash 格式 CHECK ck_sys_member_invitation_token_hex')
+    for _need in ('uk_sys_member_invitation_pending_email',
+                  'uk_sys_member_invitation_token_hash',
+                  'fk_sys_member_invitation_role',
+                  'fk_sys_member_invitation_inviter',
+                  'fk_sys_member_invitation_accepted_by'):
+        if _need not in _all_platform:
+            errors.append('[invitation] 缺少约束/索引: %s' % _need)
+    if "uk_sys_member_invitation_pending_email" not in _all_platform:
+        pass  # 已在上面循环校验
+    if "WHERE status = 'PENDING'" not in _all_platform:
+        errors.append("[invitation] 缺部分唯一索引 WHERE status = 'PENDING'（重复邀请规则）")
+    print('member invitation: 5 态 + token hex + 部分唯一 PENDING 邮箱 + 同租户复合 FK 存在')
 
 # ---------- 4. C3 文档一致 ----------
 if os.path.isdir(DOCS):

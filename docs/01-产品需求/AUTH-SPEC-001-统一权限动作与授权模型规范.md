@@ -549,6 +549,10 @@ Permission Epoch 用于识别授权状态变化。当用户权限、角色绑定
 | `user:create` | 创建用户 | MEDIUM |
 | `user:update` | 修改用户 | MEDIUM |
 | `user:disable` | 停用用户 | HIGH |
+| `member:view` | 查看租户成员 | LOW |
+| `member:invite` | 邀请租户成员 | HIGH |
+| `member:disable` | 停用租户成员 | HIGH |
+| `member:remove` | 移除租户成员 | HIGH |
 | `role:view` | 查看角色 | LOW |
 | `role:create` | 创建角色 | HIGH |
 | `role:update` | 修改角色 | HIGH |
@@ -912,4 +916,5 @@ Audit ID / Tenant ID / Subject ID / Action Code / Resource Type / Resource ID / 
 |---|---|---|
 | V1.0 | 2026-12-14 | 建立；统一 `resource_type:operation` 命名、Action Registry 注册机制、Permission/Policy/Approval 三分离、Delegation 契约、Permission Epoch、初始动作基线（平台 18 / 模型 11 / Prompt 13 / 知识库 22） |
 | V1.1 | 2026-12-14 | 补齐三类规范缺口：§14.5 `run:*`(6) + `task:*`(6)；§14.6 `evaluation:*`(8)；§14.7 运营域 14 动作 + 6 个新资源类型（`alert`/`incident`/`slo`/`retention`/`notification`/`monitor`）。关键风险定级：`evaluation:gate`/`retention:manage` = CRITICAL，`alert:silence`/`audit:export` = HIGH 
-| V1.2 | 2026-12-16 | §17 加注：本表为授权判定 `reasonCode` / 审计 `reason_code` 词汇，**非 HTTP 错误码**、不登记 `error-catalog.yaml`；3 个与冻结码同名已标注（`DEC-API-007` §2.2） ||
+| V1.2 | 2026-12-16 | §17 加注：本表为授权判定 `reasonCode` / 审计 `reason_code` 词汇，**非 HTTP 错误码**、不登记 `error-catalog.yaml`；3 个与冻结码同名已标注（`DEC-API-007` §2.2） |
+| V1.3 | 2026-12-17 | §14.1 新增 `member:*` 4 动作（`member:view`/`member:invite`/`member:disable`/`member:remove`），补 PRD01-008/009/010 成员管理动作（`DEC-DB-006`） ||

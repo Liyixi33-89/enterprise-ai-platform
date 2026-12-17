@@ -37,6 +37,9 @@ BEGIN;
 -- DROP INDEX IF EXISTS uk_sys_user_email;
 -- DROP INDEX IF EXISTS idx_sys_tenant_member_user;
 -- DROP INDEX IF EXISTS idx_sys_tenant_member_tenant_status;
+-- DROP INDEX IF EXISTS uk_sys_member_invitation_pending_email;
+-- DROP INDEX IF EXISTS idx_sys_member_invitation_tenant_status;
+-- DROP INDEX IF EXISTS idx_sys_member_invitation_expires;
 
 -- 表：按依赖逆序删除
 DROP TABLE IF EXISTS sys_role_permission;
@@ -44,6 +47,7 @@ DROP TABLE IF EXISTS sys_user_role;
 DROP TABLE IF EXISTS sys_permission;
 DROP TABLE IF EXISTS sys_role;
 DROP TABLE IF EXISTS sys_user_organization;
+DROP TABLE IF EXISTS sys_member_invitation;
 DROP TABLE IF EXISTS sys_tenant_member;
 DROP TABLE IF EXISTS sys_organization;
 DROP TABLE IF EXISTS sys_user;

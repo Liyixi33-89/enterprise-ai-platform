@@ -214,6 +214,31 @@ def check_error_catalog() -> None:
     check_tenant_error_codes(errors_def, modules)
     check_common_sec_error_codes(errors_def, modules)
     check_auth_error_codes(errors_def)
+    check_member_error_codes(errors_def, modules)
+
+
+# DEC-DB-006：4 个成员/邀请错误码 —— 固化断言，删/改即 FAIL
+MEMBER_ERROR_EXPECT = {
+    "MEMBER_INVITATION_NOT_FOUND": ("MEMBER", 404),
+    "MEMBER_INVITATION_ALREADY_EXISTS": ("MEMBER", 409),
+    "MEMBER_INVITATION_STATE_CONFLICT": ("MEMBER", 409),
+    "MEMBER_INVITATION_TOKEN_INVALID": ("MEMBER", 403),
+}
+
+
+def check_member_error_codes(errors_def: dict, modules: dict) -> None:
+    """DEC-DB-006：成员邀请错误码已注册且属性正确（GAP-TC002-001 / -004 回归门禁）。"""
+    if "MEMBER" not in modules:
+        fail("[L3/errors] DEC-DB-006：catalog.modules 缺 MEMBER 模块")
+    for code, (mod, status) in MEMBER_ERROR_EXPECT.items():
+        spec = errors_def.get(code)
+        if not spec:
+            fail(f"[L3/errors] DEC-DB-006：成员错误码缺失: {code}")
+            continue
+        if spec.get("module") != mod:
+            fail(f"[L3/errors] {code}.module 应为 {mod}，实际={spec.get('module')}")
+        if spec.get("httpStatus") != status:
+            fail(f"[L3/errors] {code}.httpStatus 应为 {status}，实际={spec.get('httpStatus')}")
 
 
 # DEC-API-007：AUTH_TOKEN_EXPIRED 注册 + 映射码/reasonCode 守卫
@@ -344,7 +369,7 @@ def check_error_prefix_policy(errors_def: dict, modules: dict) -> None:
         "COMMON": "COMMON_", "AUTH": "AUTH_", "MODEL": "MODEL_", "KB": "KB_",
         "AGENT": "AGENT_", "RUN": "RUN_", "APPROVAL": "APPROVAL_",
         "FILE": "FILE_", "CONFIG": "CONFIG_", "EVAL": "EVAL_",
-        "TENANT": "TENANT_", "SEC": "SEC_",
+        "TENANT": "TENANT_", "SEC": "SEC_", "MEMBER": "MEMBER_",
     }
 
     missing_frozen = FROZEN_CODES - set(errors_def)

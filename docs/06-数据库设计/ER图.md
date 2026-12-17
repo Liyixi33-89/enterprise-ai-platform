@@ -8,6 +8,9 @@
 erDiagram
   sys_tenant ||--o{ sys_tenant_member : owns
   sys_user ||--o{ sys_tenant_member : belongs
+  sys_tenant ||--o{ sys_member_invitation : owns
+  sys_role ||--o{ sys_member_invitation : invites_as
+  sys_tenant_member ||--o{ sys_member_invitation : inviter_or_accepter
   sys_tenant ||--o{ sys_role : owns
   sys_tenant ||--o{ sys_permission : owns
   sys_tenant_member ||--o{ sys_user_role : holds

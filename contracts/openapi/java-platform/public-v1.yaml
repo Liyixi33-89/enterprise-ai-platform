@@ -126,6 +126,91 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
 
+  /tenants/{tenantId}/invitations:
+    post:
+      tags: [identity]
+      operationId: createMemberInvitation
+      summary: 创建成员邀请（PENDING）
+      description: >
+        邀请绑定唯一租户；同租户同邮箱已存在 PENDING 邀请返回 409
+        MEMBER_INVITATION_ALREADY_EXISTS；邀请角色超出邀请人授权范围返回 403 ACCESS_DENIED。
+        邀请令牌只在创建响应中一次性返回明文，服务端仅存 SHA-256 摘要。
+      parameters:
+        - { name: tenantId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [inviteeEmail, roleId, expiresAt]
+              properties:
+                inviteeEmail: { type: string, format: email }
+                roleId: { type: string }
+                expiresAt: { type: string, format: date-time }
+      responses:
+        '201':
+          description: 已创建（响应含一次性邀请令牌明文）
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /invitations/{invitationId}/accept:
+    post:
+      tags: [identity]
+      operationId: acceptMemberInvitation
+      summary: 接受成员邀请（PENDING → ACCEPTED）
+      description: >
+        须已完成用户身份验证（否则 401 UNAUTHORIZED）；过期/已撤销/已接受/已拒绝 → 409
+        MEMBER_INVITATION_STATE_CONFLICT；成功则建立 sys_tenant_member（ACTIVE）并分配初始角色。
+      parameters:
+        - { name: invitationId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 已加入租户
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /invitations/{invitationId}/revoke:
+    post:
+      tags: [identity]
+      operationId: revokeMemberInvitation
+      summary: 撤销成员邀请（PENDING → REVOKED；原链接失效）
+      parameters:
+        - { name: invitationId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 已撤销
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
+  /tenants/{tenantId}/members/{userId}/remove:
+    post:
+      tags: [identity]
+      operationId: removeTenantMember
+      summary: 移除租户成员（sys_tenant_member.status=REMOVED + 撤销该租户角色分配）
+      description: >
+        仅影响该租户成员关系与角色分配；不级联删除其创建的业务资源（PRD01-009）；
+        不影响其他租户成员关系。
+      parameters:
+        - { name: tenantId, in: path, required: true, schema: { type: string } }
+        - { name: userId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 已移除
+        '404':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+
   /resources/{type}/{id}/acl:
     get:
       tags: [identity]
