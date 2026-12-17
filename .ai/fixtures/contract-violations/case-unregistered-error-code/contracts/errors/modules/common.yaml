@@ -1,0 +1,8 @@
+module: COMMON
+codes:
+  - code: COMMON_SCHEMA_INVALID
+    role: "校验失败"
+    clientAction: "修正请求"
+  - code: COMMON_NOT_REGISTERED_EVIL
+    role: "未注册码"
+    clientAction: "无"

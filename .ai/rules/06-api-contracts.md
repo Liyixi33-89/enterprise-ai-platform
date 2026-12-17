@@ -33,7 +33,7 @@
 
 **检查方法**：OpenAPI 检查（`contracts/openapi/java-platform/public-v1.yaml` 与 `python-ai-engine/internal-v1.yaml` 路径前缀分离 `/api/v1` vs `/internal/v1`）。
 
-**当前检查状态**：`PARTIAL`（`validate_contracts.py` 校验 OpenAPI 公共 Schema 引用；路径前缀分离规则未单独断言）。
+**当前检查状态**：`PARTIAL`（`verify_contracts.py` 校验 OpenAPI servers 前缀与路径边界 + 反例 CV-001/CV-002；`validate_contracts.py` 校验公共 Schema 引用）。
 
 ---
 
@@ -133,7 +133,7 @@
 
 **检查方法**：Contract Test（错误码必须来自 `error-catalog.yaml`）+ `validate_contracts.py`（错误码注册表校验：前缀策略、模块视图一致性、租户/安全/认证/成员错误码门禁）。
 
-**当前检查状态**：`PARTIAL`（`validate_contracts.py` 已校验错误码注册表与响应 Schema；**运行期 Contract Test** 未建立）。
+**当前检查状态**：`PARTIAL`（`verify_contracts.py` 校验 error-catalog↔模块视图双向覆盖 + 反例 CV-003；`validate_contracts.py` 校验注册表与响应 Schema；运行期 Contract Test 未建）。
 
 ---
 
@@ -164,8 +164,8 @@
 
 | 规则 | 当前检查状态 |
 |---|---|
-| API-003 | `IMPLEMENTED`（Schema + 引用 + 双向 fixture） |
-| API-001、API-005、API-011 | `PARTIAL` |
+| API-003 | `IMPLEMENTED`（Schema + 引用 + 双向 fixture + `verify_contracts.py` CONTRACT-001 引用检查） |
+| API-001、API-005、API-011 | `PARTIAL`（`verify_contracts.py` + 反例 CV-001 / CV-002 / CV-003；`validate_contracts.py` 公共 Schema） |
 | API-002、API-004、API-006 ~ API-010、API-012 | `MANUAL` |
 
 **可复跑命令**：`python scripts/contracts/validate_contracts.py`（当前：错误码 49 / 模块视图 13 / 安全契约 11 / 授权原因码 17 / Fixture 正 12 负 18）。

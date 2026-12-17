@@ -105,14 +105,22 @@ SKIP_DIRS = {"node_modules", "target", "dist", "coverage", "playwright-report",
 
 
 def markdown_files(root):
-    """只在受控目录内寻找文档，避免扫描 node_modules/target 中的第三方 README。"""
+    """只在受控目录内寻找文档，避免扫描 node_modules/target 中的第三方 README。
+
+    ⚠️ 排除 `.ai/fixtures/`：那是**故意违规的反例样本**（由 `.ai/fixtures/run_fixtures.py`
+    隔离校验），不是项目文档；其中的 CONTRACT-001 等样本会与真实文档同名覆盖。
+    """
     seen = []
     for name in DOC_DIRS:
         base = root / name
         if not base.is_dir():
             continue
         for path in sorted(base.rglob("*.md")):
-            if any(part in SKIP_DIRS for part in path.relative_to(root).parts):
+            parts = path.relative_to(root).parts
+            if any(part in SKIP_DIRS for part in parts):
+                continue
+            if any(parts[i] == ".ai" and i + 1 < len(parts) and parts[i + 1] == "fixtures"
+                   for i in range(len(parts) - 1)):
                 continue
             seen.append(path)
     for path in sorted(root.glob("*.md")):

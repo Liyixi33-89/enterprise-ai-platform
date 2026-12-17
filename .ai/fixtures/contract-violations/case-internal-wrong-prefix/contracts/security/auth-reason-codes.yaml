@@ -1,0 +1,7 @@
+version: "1.0"
+reasonCodes:
+  - code: AUTHORIZATION_VALID
+    applicableDecision: ALLOW
+    allowedAuthorizationStatuses: ["AUTHORIZED"]
+    sameNameHttpCode: false
+    description: "ok"

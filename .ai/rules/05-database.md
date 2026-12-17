@@ -34,7 +34,7 @@
 
 **检查方法**：DB 权限测试（运行期账号授权）+ DDL 静态检查（`check_ddl.py` 的跨库红线 C4：platform 侧不得出现 engine 前缀表）。
 
-**当前检查状态**：`PARTIAL`（`check_ddl.py` 静态 C4 覆盖；运行期 DB 账号权限测试未建立）。
+**当前检查状态**：`PARTIAL`（`check_ddl.py` C4 + `verify_database.py` 表前缀隔离 + 反例 DV-001；运行期 DB 账号权限测试未建立）。
 
 ---
 
@@ -44,7 +44,7 @@
 
 **检查方法**：DB 权限测试 + DDL 静态检查（`check_ddl.py` C4：engine 侧不得出现 `sys_`/`ai_`/`platform_`/`api_`/`integration_`/`mcp_`/`external_`/`ops_` 前缀表）。
 
-**当前检查状态**：`PARTIAL`。
+**当前检查状态**：`PARTIAL`（`check_ddl.py` C4 + `verify_database.py` 表前缀隔离 + 反例 DV-002；运行期 DB 账号权限测试未建立）。
 
 ---
 
@@ -54,7 +54,7 @@
 
 **检查方法**：SQL 检查 + DB 权限（两库独立账号，跨库 JOIN 在权限上不可达）。
 
-**当前检查状态**：`MANUAL`（无 SQL 静态扫描；无运行期权限测试）。
+**当前检查状态**：`PARTIAL`（`verify_database.py` 扫描 DDL 跨库限定名 + 反例 DV-003；无 SQL 静态扫描、无运行期权限测试）。
 
 ---
 
@@ -84,7 +84,7 @@
 
 **检查方法**：DDL 检查（`check_ddl.py`：除 `sys_tenant`、`sys_user`（全局身份，`DEC-DB-003`）外，平台表必须有 `tenant_id`；`tenant_id` 缺失记 warning 并需人工确认）+ 集成测试。
 
-**当前检查状态**：`PARTIAL`（`check_ddl.py` 有 `tenant_id` 检查；`sys_user` 豁免经 `DEC-DB-003` 登记）。
+**当前检查状态**：`PARTIAL`（`check_ddl.py` + `verify_database.py` 检查业务表 tenant_id + 反例 DV-004；`sys_user` 豁免经 `DEC-DB-003` 登记）。
 
 ---
 
@@ -152,10 +152,10 @@
 
 | 规则 | 当前检查状态 |
 |---|---|
-| DB-004 | `IMPLEMENTED`（`check_ddl.py` C4 跨库红线） |
+| DB-004 | `IMPLEMENTED`（`check_ddl.py` C4 跨库红线 + `verify_database.py` 跨库限定名 + 反例 DV-003） |
 | DB-008 | `IMPLEMENTED`（`check_ddl.py` migrations/rollback 门禁） |
-| DB-001、DB-002、DB-006、DB-007、DB-010 | `PARTIAL`（`check_ddl.py` 静态覆盖；运行期/反例未建） |
-| DB-003、DB-005、DB-009、DB-011、DB-012 | `MANUAL` |
+| DB-001、DB-002、DB-003、DB-006、DB-007、DB-010 | `PARTIAL`（`check_ddl.py` + `verify_database.py` 静态覆盖 + 反例 DV-001 / DV-002 / DV-003 / DV-004；运行期权限测试未建） |
+| DB-005、DB-009、DB-011、DB-012 | `MANUAL` |
 
 **可复跑命令**：`python database/scripts/check_ddl.py`（当前 platform 82 表 / docs 108 表，C3/C4/M6 全过）。
 

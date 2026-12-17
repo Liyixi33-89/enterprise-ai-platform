@@ -27,23 +27,34 @@
 ├── README.md                                ← 本文件（已建）
 ├── governance/
 │   └── AI-GOV-001-开发约束规则清单.md        ← 规则注册表（已建，V1.0-DRAFT）
-└── rules/
-    ├── 00-core.md                           ← CORE 域规则（已建）
-    └── 01-architecture.md                   ← ARCH 域规则（已建）
+├── rules/
+│   ├── 00-core.md  ~  12-governance.md      ← 12 个领域规则文件（全部已建）
+├── workflows/                               ← feature-development / bug-fix / refactoring /
+│                                              contract-change / database-migration / release（已建）
+├── tasks/
+│   ├── README.md
+│   └── templates/task-template.md            ← 已建
+├── checklists/                              ← development / testing / delivery（已建）
+├── scripts/
+│   ├── _common.py
+│   ├── verify_architecture.py
+│   ├── verify_database.py
+│   ├── verify_contracts.py
+│   └── verify_all.py                        ← 已建（首批 3 个检查器 + 汇总）
+└── fixtures/
+    ├── run_fixtures.py                      ← 正例 + 反例验证运行器
+    ├── architecture-violations/             ← 6 反例 + README
+    ├── database-violations/                 ← 5 反例 + README
+    └── contract-violations/                 ← 4 反例 + README
 ```
 
-目标结构中的其余部分**尚未创建**（属计划，不是现状）：
+**尚未创建**（属计划，不是现状）：
 
 | 目标路径 | 现状 |
 |---|---|
 | `governance/rule-lifecycle.md` / `exception-policy.md` / `change-policy.md` | ⏳ 未建（生命周期/例外/变更口径暂以 `AI-GOV-001` §2 与 `docs/00-项目治理/文档状态与变更规范.md` 为准） |
-| `rules/02-java.md` ~ `rules/11-operations.md` | ⏳ 未建 |
-| `workflows/`（feature-development / bug-fix / refactoring / contract-change / database-migration / release） | ⏳ 未建 |
-| `tasks/`（README + task-template） | ⏳ 未建 |
-| `scripts/verify_*.py` | ⏳ 未建（现有门禁仍在 `scripts/` 与 `database/scripts/`） |
-| `fixtures/`（architecture-violations / security-negative-cases / contract-breaking-changes） | ⏳ 未建 |
-| `checklists/`（development / testing / delivery） | ⏳ 未建 |
-| `reports/README.md` | ⏳ 未建 |
+| `fixtures/security-negative-cases/` | ⏳ 未建（安全负例集） |
+| `reports/README.md` | ⏳ 未建（执行证据归档） |
 
 ## 3. 规则文件索引
 
@@ -76,12 +87,20 @@
 
 | 层 | 现状 |
 |---|---|
-| 规则文档 | ✅ 已建（`AI-GOV-001` + `00-core.md` + `01-architecture.md`） |
+| 规则文档 | ✅ 已建（`AI-GOV-001` + 12 个领域规则文件） |
 | 领域规则拆分 | ✅ 完成（12 个领域文件，覆盖 168 条规则；2026-12-17） |
-| 自动化门禁 | ⏳ 未建（`.ai/scripts/` 未创建；现有脚本仅覆盖部分文档/契约/DDL 检查，见 `AI-GOV-001` §19.1） |
-| 违规反例 | ⏳ 未建（`.ai/fixtures/` 未创建） |
-| CI 强制门禁 | ⏳ 未接入 |
+| 工作流 / 任务模板 / 检查清单 | ✅ 已建（`workflows/` 6 个、`tasks/`、`checklists/` 3 个；2026-12-17） |
+| 自动化门禁 | ✅/⏳ **部分**：`.ai/scripts/` 已建 3 个检查器（架构边界 / 双库隔离 / 契约一致性）+ `verify_all.py`；其余规则仍 `MANUAL`（见 `AI-GOV-001` §19.1） |
+| 违规反例 | ✅/⏳ **部分**：15 反例已验证拦截（`run_fixtures.py` PASS：3 正例 + 15 反例）；安全负例集待建 |
+| CI 强制门禁 | ⏳ 未接入（`verify_all.py` 需手工执行） |
 | 生产实现验收 | ⏳ 未开始（Java 工程尚不存在；Python/前端仍是原型） |
+
+**可复跑命令**：
+
+```bash
+python .ai/scripts/verify_all.py        # 3 个检查器汇总
+python .ai/fixtures/run_fixtures.py     # 正例 3 + 反例 15
+```
 
 ## 6. 相关入口
 

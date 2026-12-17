@@ -1,0 +1,15 @@
+version: "1.0"
+schemaVersion: "2026-12-15"
+modules:
+  COMMON: 公共基础
+errors:
+  COMMON_SCHEMA_INVALID:
+    module: COMMON
+    httpStatus: 422
+    retryable: false
+    message: "Request schema validation failed."
+    description: "422"
+    owner: API-015
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"

@@ -85,7 +85,7 @@
 
 **检查方法**：ESLint 自定义规则 / 正则扫描前端代码是否出现 `/internal/v1`；反向验证样本：故意在 React 中写 `fetch('/internal/v1/...')` 必须 FAIL。
 
-**当前检查状态**：`MANUAL`（ESLint 规则与反例 fixture 均未建立）。
+**当前检查状态**：`PARTIAL`（`verify_architecture.py` 静态扫描 + 反例 AV-001；非 ESLint 规则、非运行期证明）。
 
 ---
 
@@ -137,7 +137,7 @@
 
 **检查方法**：Java ArchUnit / Python Import Linter / AST 检查；反向样本：Domain 类中 `import org.springframework...` 或 `from fastapi import ...` 必须 FAIL。
 
-**当前检查状态**：`MANUAL`（ArchUnit 工程未建；Import Linter 未加装）。
+**当前检查状态**：`PARTIAL`（`verify_architecture.py` 检查 python domain/ 依赖框架 + 反例 AV-003；当前仓库无 domain/ 目录 → NOT_APPLICABLE）。
 
 ---
 
@@ -157,7 +157,7 @@
 
 **检查方法**：Import 图检测（依赖图不得有 `agent → workflow` 与 `workflow → agent` 同时存在）。
 
-**当前检查状态**：`MANUAL`（`模块划分.md` §2 图已人工确认当前无双向边）。
+**当前检查状态**：`PARTIAL`（`verify_architecture.py` 检查 agent↔workflow 双向依赖 + 反例 AV-006）。
 
 ---
 
@@ -185,7 +185,8 @@
 
 | 规则 | 状态 |
 |---|---|
-| ARCH-001 ~ ARCH-015（全部 15 条） | `MANUAL`（无自动化架构测试：Java 工程未建、Import Linter 未装、ESLint 规则未写） |
+| ARCH-006、ARCH-011、ARCH-013 | `PARTIAL`（`.ai/scripts/verify_architecture.py` + 反例 AV-001 / AV-003 / AV-006；非 ESLint / ArchUnit / Import Linter 级门禁） |
+| ARCH-001 ~ ARCH-005、ARCH-007 ~ ARCH-010、ARCH-012、ARCH-014、ARCH-015 | `MANUAL`（Java 工程未建、Import Linter 未装、ESLint 规则未写） |
 
 **当前可执行的部分验证**：
 - `python scripts/contracts/validate_contracts.py`——校验 `contracts/` 契约与 `modules/*.yaml` 一致性（间接支撑 ARCH-004 的契约侧，不等同于架构门禁）。

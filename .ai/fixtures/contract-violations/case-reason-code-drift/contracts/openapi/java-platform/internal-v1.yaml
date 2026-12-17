@@ -1,0 +1,12 @@
+openapi: 3.1.0
+info:
+  title: Java Platform Internal API
+  version: 1.0.0
+servers:
+  - url: /internal/v1
+paths:
+  /authorizations/check:
+    post:
+      responses:
+        '200':
+          description: ok

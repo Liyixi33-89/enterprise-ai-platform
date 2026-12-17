@@ -92,7 +92,7 @@
 
 **检查方法**：配置检查（Python 连接串不得指向 `platform_db`）+ 数据库账号权限测试（Python 账号对 `platform_db` 无任何权限）。
 
-**当前检查状态**：`MANUAL`（`python-ai` 原型配置尚未纳入自动扫描；无 DB 权限测试）。
+**当前检查状态**：`PARTIAL`（`verify_architecture.py` 扫描连接串/配置字符串（排除注释与错误文案）+ 反例 AV-005；运行期 DB 权限测试未建）。
 
 ---
 
@@ -122,7 +122,7 @@
 
 **检查方法**：迁移检查（代码中不得出现 `Base.metadata.create_all(`）+ 代码审查。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`PARTIAL`（`verify_database.py` 检查 `create_all` 是否有测试环境守卫 + 反例 DV-005）。
 
 ---
 
@@ -142,7 +142,7 @@
 
 **检查方法**：Import 检查（`rag` / `retrieval` 模块不得 import `langgraph`）；反例样本必须 FAIL。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`PARTIAL`（`verify_architecture.py` 检查 RAG 模块 import langgraph + 反例 AV-004）。
 
 ---
 
@@ -165,6 +165,7 @@
 | 规则 | 当前检查状态 |
 |---|---|
 | PY-011 | `PARTIAL`（`check_ddl.py` M6 迁移工具归属） |
-| PY-001 ~ PY-010、PY-012 | `MANUAL` |
+| PY-007、PY-010、PY-012 | `PARTIAL`（`.ai/scripts/verify_architecture.py` / `verify_database.py` + 反例 AV-005 / DV-005 / AV-004） |
+| PY-001 ~ PY-006、PY-008、PY-009 | `MANUAL` |
 
 > 不得把原型时期的历史 pytest 日志写成「PY 规则已 VERIFIED」。

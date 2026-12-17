@@ -9,7 +9,7 @@
 | 建立日期 | 2026-12-17 |
 | 适用范围 | Claude Code、Cursor、Codex 及其他 AI Coding Agent；同时适用于人工开发人员和代码审查人员 |
 | 规则总数 | **168 条**（13 个领域：CORE 10 / ARCH 15 / JAVA 10 / PY 12 / FE 10 / DB 12 / API 12 / SEC 23 / AI 14 / DATA 22 / TEST 12 / OPS 8 / GOV 8） |
-| 自动化门禁状态 | 仅存量 4 个脚本覆盖部分规则（§20.1）；ArchUnit / Import Linter / ESLint 安全规则 / Secret Scanner / CI 门禁**尚未建立** |
+| 自动化门禁状态 | 仅存量 4 个脚本覆盖部分规则（§19.1）；ArchUnit / Import Linter / ESLint 安全规则 / Secret Scanner / CI 门禁**尚未建立** |
 
 > 本文件是 `.ai/` 规则体系的**总索引和规则注册表**：规则编号与状态的唯一索引。
 > Agent 实际读取的领域规则文件在 `.ai/rules/`（逐条设计依据、检查方法、检查状态）。
@@ -597,7 +597,7 @@ Python 工程质量门禁：
 ```
 
 > ⚠️ **该结构是目标结构，不代表这些文件和脚本已经创建。**
-> 当前已创建文件见 §20.2「本文件落地状态」。
+> 当前已创建文件见 §19.2「本文件落地状态」。
 
 根目录 `AGENTS.md`、`CLAUDE.md` 和工具原生规则文件仍然保留，作为不同 Coding Agent 的加载入口；共享规则以 `.ai/` 为唯一管理中心。
 
@@ -650,7 +650,7 @@ Python 工程质量门禁：
 2. **自动化门禁待实现：** 尚未建立对应的检查脚本或 CI 规则。
 3. **生产实现待验收：** 即使规则和检查脚本存在，也必须用真实运行环境验证。
 
-## 20.1 自动化门禁覆盖现状（实测）
+### 19.1 自动化门禁覆盖现状（实测）
 
 | 已有脚本 | 覆盖规则 | 说明 |
 |---|---|---|
@@ -658,11 +658,17 @@ Python 工程质量门禁：
 | `scripts/contracts/validate_contracts.py` | AI-RULE-API-003（部分）、AI-RULE-DB-010（部分） | Schema / 错误码 / 安全契约 / 兼容性政策 / 双向 fixture |
 | `database/scripts/check_ddl.py` | AI-RULE-DB-001~007（部分）、DB-010、DB-011 结构侧 | 结构 / 唯一约束 / 跨库红线 C4 / C3 文档一致 / migrations / rollback / 租户状态与成员门禁 |
 | `scripts/testcases/validate_testcases.py` | AI-RULE-TEST-001（部分） | 测试用例 YAML 结构 / ID 唯一 / 引用有效 / 无证据不升级状态 |
+| **`.ai/scripts/verify_architecture.py`** | ARCH-006 / ARCH-011 / ARCH-013 / PY-007 / PY-012 / FE-005 | 前端 /internal/v1、localStorage、domain 框架依赖、RAG↔langgraph、agent↔workflow 双向依赖、python 连接串 |
+| **`.ai/scripts/verify_database.py`** | DB-001 / DB-002 / DB-003·004 / DB-006 / PY-010 | 双库表前缀隔离、跨库限定名、业务表 tenant_id、`create_all` 守卫 |
+| **`.ai/scripts/verify_contracts.py`** | API-001 / API-003 / API-011 / DATA reasonCode | OpenAPI 前缀边界、CONTRACT-001 引用存在性、错误码↔模块视图双向覆盖、SC-016↔SC-004 enum |
+| **`.ai/scripts/verify_all.py`** | 汇总 | 依次运行上述 3 个检查器 |
+| **`.ai/fixtures/run_fixtures.py`** | 正例 + 反例 | 3 正例（真实仓库 PASS）+ 15 反例（违规必须 FAIL，含规则标签） |
 
 **尚未建立**（对应规则当前仅有「人工检查」或「无检查机制」）：
-ArchUnit（Java 工程尚不存在）、Import Linter（Python 工程尚未加装）、ESLint 安全规则、Secret Scanner、CI/CD 强制门禁、`.ai/scripts/verify_*.py`、`.ai/fixtures/` 违规反例集。
+ArchUnit（Java 工程尚不存在）、Import Linter（Python 工程尚未加装）、ESLint 安全规则、Secret Scanner、CI/CD 强制门禁
+（`.ai/scripts/` 与 `.ai/fixtures/` 已建，但**未接入 CI**；`verify_all.py` 需手工执行）。
 
-## 20.2 本文件落地状态
+### 19.2 本文件落地状态
 
 | 项 | 状态 |
 |---|---|
@@ -670,7 +676,12 @@ ArchUnit（Java 工程尚不存在）、Import Linter（Python 工程尚未加�
 | `.ai/rules/00-core.md` | ✅ 已创建 |
 | `.ai/rules/01-architecture.md` | ✅ 已创建 |
 | `.ai/rules/02-java.md` ~ `12-governance.md` | ✅ 已创建（2026-12-17，全部 12 个领域文件） |
-| `.ai/workflows/`、`.ai/tasks/`、`.ai/scripts/`、`.ai/fixtures/`、`.ai/checklists/`、`.ai/reports/` | ⏳ 未创建（目标结构） |
+| `.ai/workflows/` | ✅ 已创建（2026-12-17：feature-development / bug-fix / refactoring / contract-change / database-migration / release） |
+| `.ai/tasks/` | ✅ 已创建（README + `templates/task-template.md`） |
+| `.ai/checklists/` | ✅ 已创建（development / testing / delivery） |
+| `.ai/scripts/` | ✅ 已创建（2026-12-17：`_common.py`、`verify_architecture.py`、`verify_database.py`、`verify_contracts.py`、`verify_all.py`） |
+| `.ai/fixtures/` | ✅ 已创建（2026-12-17：architecture-violations 6 + database-violations 5 + contract-violations 4 + `run_fixtures.py`） |
+| `.ai/reports/` | ⏳ 未创建（执行证据归档） |
 | 根目录 `AGENTS.md` 加载入口指向 `.ai/` | ✅ 已更新（2026-12-17） |
 
 当前项目不是一个已经全部通过这些规则的生产系统。
@@ -710,9 +721,9 @@ ArchUnit（Java 工程尚不存在）、Import Linter（Python 工程尚未加�
 - 逐条完成正式规则批准。 ⏳ 本文件 V1.0-DRAFT，逐条批准待做
 - 将规则拆分到 `.ai/rules/`。 ⏳ 已拆 00-core / 01-architecture，其余待做
 - 建立各工具的规则加载入口。 ⏳ 根 `AGENTS.md` 已指向 `.ai/`，Claude Code / Cursor / Codex 原生入口待做
-- 实现自动化检查脚本。 ⏳ 待做（`.ai/scripts/` 未建）
-- 建立违规反例测试集。 ⏳ 待做（`.ai/fixtures/` 未建）
-- 接入 CI/CD 强制门禁。 ⏳ 待做
+- 实现自动化检查脚本。 ⏳/✅ 部分（`.ai/scripts/` 已建 3 个检查器，覆盖架构边界 / 双库隔离 / 契约一致性；其余规则仍 MANUAL）
+- 建立违规反例测试集。 ⏳/✅ 部分（`.ai/fixtures/` 已建 15 反例，`run_fixtures.py` 验证通过；其余规则反例待建）
+- 接入 CI/CD 强制门禁。 ⏳ 待做（`verify_all.py` 当前需手工执行）
 
 **验收结论：** 本文件作为 AI 工程治理规则注册表 V1.0-DRAFT，规则体系和覆盖范围已建立；自动化门禁尚未实施，不得宣称整个 AI Agent 开发约束体系已经验收通过。
 

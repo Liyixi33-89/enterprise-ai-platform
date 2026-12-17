@@ -70,7 +70,7 @@
 
 **检查方法**：安全扫描（搜索 `localStorage` / `sessionStorage` 与 token/key 组合）+ 反例样本必须 FAIL。
 
-**当前检查状态**：`MANUAL`（无 ESLint 安全规则；无安全扫描脚本）。
+**当前检查状态**：`PARTIAL`（`verify_architecture.py` 检查 localStorage/sessionStorage 调用 + 反例 AV-002；无 ESLint 安全规则）。
 
 ---
 
@@ -142,6 +142,7 @@
 | 规则 | 当前检查状态 |
 |---|---|
 | FE-001 | `PARTIAL`（typecheck 脚本存在；`verify.py` 需 M0.1 修复） |
-| FE-002 ~ FE-010 | `MANUAL` |
+| FE-005 | `PARTIAL`（`.ai/scripts/verify_architecture.py` + 反例 AV-002；无 ESLint 安全规则） |
+| FE-002 ~ FE-004、FE-006 ~ FE-010 | `MANUAL` |
 
 > 不得把历史 16 项前端测试日志写成「FE 规则已 VERIFIED」。
