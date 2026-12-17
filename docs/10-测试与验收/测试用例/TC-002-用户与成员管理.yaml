@@ -1,0 +1,939 @@
+# ==============================================================================
+# TC-002 用户与成员管理 —— 测试用例集（设计级可执行用例，未运行）
+#
+# 真源：PRD-01 §6 / PRD-01 §13 / ARCH-006 / ARCH-007 / DB-001 /
+#       DB-002 / AUTH-SPEC-001 / API契约.md / DEC-DB-003 / DEC-PRD-003
+# 字段契约：scripts/testcases/validate_testcases.py（ID 唯一/字段完整/引用有效）
+#
+# ⚠️ status 一律 NOT_RUN，直到有真实执行证据（PASS/FAIL/BLOCKED 必须带证据）。
+# ⚠️ 设计未冻结/文档漂移之处列入 gaps，并在相关用例 gaps 字段引用——
+#    不把尚未收敛的设计当成既定事实。
+# ==============================================================================
+
+version: "1.0"
+module: TC-002
+moduleName: "用户与成员管理"
+updated: "2026-12-17"
+
+statusValues: [NOT_RUN, BLOCKED, PASS, FAIL]
+priorityValues: [P0, P1, P2]
+
+sources:
+  - PRD-01
+  - ARCH-006
+  - ARCH-007
+  - DB-001
+  - DB-002
+  - API契约
+  - AUTH-SPEC-001
+  - DEC-DB-003
+  - DEC-PRD-003
+
+# ------------------------------------------------------------------------------
+# 已知设计缺口（用例编写时发现，未经裁定不得视为已定）
+# ------------------------------------------------------------------------------
+gaps:
+  - id: GAP-TC002-001
+    title: "成员邀请无表、无端点、无错误码（PRD01-008 全链路缺口）"
+    detail: >
+      PRD-01 §6.2 PRD01-008 要求邀请信息含「被邀请用户邮箱/登录标识、目标租户、
+      初始角色、邀请有效期、邀请发起人、邀请状态（PENDING/ACCEPTED/EXPIRED/
+      REVOKED/REJECTED）」，且邀请令牌有时效、防重放、不能当登录凭证、
+      接受前须完成身份验证。现状：
+      - 全库 DDL 无邀请表（01_sys_identity.sql 9 表 / 02_sys_authorization.sql 5 表均无 invitation）
+      - DB-001 无邀请表设计章节
+      - contracts/openapi/java-platform/public-v1.yaml 无 /members 或 /invitations 端点
+      - error-catalog.yaml 无邀请类错误码
+    affects: [TC-002-006, TC-002-007, TC-002-008, TC-002-009, TC-002-010, TC-002-011, TC-002-012]
+    impact: "7 条邀请用例只能断言「按 PRD 应有行为」，落表/端点/错误码待裁定；执行前须先补设计"
+
+  - id: GAP-TC002-002
+    title: "用户全局停用状态与成员状态枚举命名不一致（PRD-01 vs DDL）"
+    detail: >
+      PRD-01 §6.4 PRD01-010 用「用户账号和租户成员关系分别维护状态」，
+      给出的三态是 ACTIVE / SUSPENDED / REMOVED（未区分账号态与成员态）；
+      DB-001 §6.2 sys_user.status 枚举为 ACTIVE / DISABLED / LOCKED，
+      DB-001 §6.9 sys_tenant_member.status 枚举为 ACTIVE / SUSPENDED / REMOVED。
+      PRD 的「SUSPENDED」在 sys_user 上对应 DISABLED（或 LOCKED？），
+      文档未明确 PRD 术语与 DDL 枚举的映射。
+    affects: [TC-002-013, TC-002-014, TC-002-015, TC-002-016]
+    impact: "用例断言用户停用后拒绝访问，但「停用」对应 sys_user.status 哪个值未定；执行前需裁定"
+
+  - id: GAP-TC002-003
+    title: "移除成员后资源处理与责任转移无设计（PRD01-009 规则/验收）"
+    detail: >
+      PRD-01 §6.3 PRD01-009 要求「移除成员后，对于该用户创建的 Agent、Workflow、
+      知识库和任务，必须依据资源所有权、责任转移和保留策略处理，不能直接级联删除」；
+      PRD-01 §6.4 PRD01-010 要求「离职处理需要支持资源移交」。
+      现状：全库无「资源责任转移」表/设计（DB 文档无对应章节），
+      也无相关 API 端点与错误码。
+    affects: [TC-002-017, TC-002-018]
+    impact: "2 条资源移交用例只能断言「不级联删除 + 有记录」的 PRD 底线，移交接口与落表待补设计"
+
+  - id: GAP-TC002-004
+    title: "成员相关错误码未注册（无 MEMBER_*/INVITATION_* 前缀码）"
+    detail: >
+      contracts/errors/error-catalog.yaml 现有 45 码（DEC-API-007 后），
+      没有任何 MEMBER_* / INVITATION_* 类错误码。
+      成员/邀请场景目前只能复用 COMMON_*/TENANT_* 码（如
+      COMMON_STATE_CONFLICT / TENANT_CONTEXT_MISMATCH / COMMON_SCHEMA_INVALID），
+      或断言 HTTP 状态而非具名码。
+    affects: [TC-002-006, TC-002-007, TC-002-009, TC-002-010, TC-002-012, TC-002-019]
+    impact: "用例只断言 HTTP 状态（409/403/404/422）+ 统一错误结构，不硬编码未注册的错误码；裁定后再收紧"
+
+  - id: GAP-TC002-005
+    title: "组织管理（PRD01-011/012）为 P1，未纳入本轮用例范围"
+    detail: >
+      PRD-01 §7 组织管理（PRD01-011 企业组织管理 P1 / PRD01-012 部门负责人管理 P1）
+      属 P1 范围，本用例集聚焦 P0 的用户与成员管理（PRD01-007~010），
+      组织管理留待单独用例集（若后续排期）。
+    affects: []
+    impact: "组织管理不阻塞本模块用例；如后续排期需单独建 TC 编号"
+
+# ------------------------------------------------------------------------------
+# 测试数据（fixtures）
+# ------------------------------------------------------------------------------
+fixtures:
+  platformAdmin:
+    description: "平台管理员；具备平台级租户/用户管理动作"
+    tenantId: "0"
+    roles: ["PLATFORM_ADMIN"]
+    actions: [platform:view, tenant:view, user:view, user:create, user:disable]
+
+  tenantAAdmin:
+    description: "租户 A 的企业管理员（具备成员管理动作）"
+    userId: "2001"
+    tenantId: "1001"
+    roles: ["TENANT_ADMIN"]
+    actions: [member:view, member:invite, member:remove, user:view, role:assign]
+
+  tenantAUser:
+    description: "租户 A 的普通员工"
+    userId: "2002"
+    tenantId: "1001"
+    roles: ["EMPLOYEE"]
+
+  tenantBUser:
+    description: "租户 B 的普通员工"
+    userId: "2003"
+    tenantId: "1002"
+    roles: ["EMPLOYEE"]
+
+  multiTenantUser:
+    description: "同时属于租户 A 与租户 B 的用户（验证权限不继承）"
+    userId: "2004"
+    tenants: ["1001", "1002"]
+    rolesInA: ["EMPLOYEE"]
+    rolesInB: ["EMPLOYEE"]
+
+  newUser:
+    description: "待创建的全局用户请求数据"
+    username: "zhangsan"
+    displayName: "张三"
+    email: "zhangsan@example.com"
+    password: "Str0ng!Passw0rd#2026"
+
+  tenantA:
+    id: "1001"
+    code: "acme-a"
+    name: "Acme A"
+    status: "ACTIVE"
+
+  tenantB:
+    id: "1002"
+    code: "acme-b"
+    name: "Acme B"
+    status: "ACTIVE"
+
+  memberActive:
+    description: "租户 A 中状态为 ACTIVE 的成员关系"
+    tenantId: "1001"
+    userId: "2002"
+    status: "ACTIVE"
+
+  memberSuspended:
+    description: "租户 A 中状态为 SUSPENDED 的成员关系"
+    tenantId: "1001"
+    userId: "2005"
+    status: "SUSPENDED"
+
+  memberRemoved:
+    description: "租户 A 中状态为 REMOVED 的成员关系（已移除）"
+    tenantId: "1001"
+    userId: "2006"
+    status: "REMOVED"
+
+  userDisabled:
+    description: "全局已停用用户（sys_user.status=DISABLED）"
+    userId: "2007"
+    username: "lisi"
+    status: "DISABLED"
+
+  invitationPending:
+    description: "待接受的成员邀请（按 PRD01-008 邀请信息）"
+    inviteeEmail: "invitee@example.com"
+    tenantId: "1001"
+    initialRole: "EMPLOYEE"
+    expiresInHours: 72
+    inviter: "2001"
+    status: "PENDING"
+
+cases:
+  # ============================================================================
+  # A. 用户账号管理（PRD01-007）
+  # ============================================================================
+
+  - id: TC-002-001
+    title: "创建全局用户成功，身份字段完整且可登录"
+    priority: P0
+    types: [api, integration]
+    requirements: [PRD01-007]
+    designRefs: ["PRD-01 §6.1", "DB-001 §6.2 sys_user", "API契约 §2 /api/v1/users"]
+    gaps: []
+    preconditions:
+      - "平台管理员已认证并具备 user:create"
+      - "sys_user 中不存在 username=zhangsan 与 email=zhangsan@example.com"
+    fixtures: [platformAdmin, newUser]
+    testData:
+      actor: platformAdmin
+      payload:
+        username: "zhangsan"
+        displayName: "张三"
+        email: "zhangsan@example.com"
+        password: "Str0ng!Passw0rd#2026"
+    steps:
+      - "以 platformAdmin 调用 POST /api/v1/users，提交 testData.payload"
+      - "按 username 查询 sys_user"
+      - "校验密码存储形态与全局唯一索引"
+    expected:
+      - "响应 HTTP 2xx，返回 userId（十进制字符串）与 traceId"
+      - "sys_user 存在该行：username/display_name/email 正确，status=ACTIVE，auth_epoch=0"
+      - "password_hash 为自适应哈希，不等于明文密码"
+      - "sys_user 无 tenant_id 列（全局身份，DEC-DB-003）"
+    verification:
+      - layer: api
+        target: "POST /api/v1/users"
+        assert: "2xx 且返回 userId；响应不含 password/password_hash 明文"
+      - layer: db
+        target: "sys_user"
+        assert: "存在该行且 password_hash <> 'Str0ng!Passw0rd#2026'"
+    passCriteria: "创建成功且全局身份字段完整、无明文密码（身份与成员关系分离）"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers(PostgreSQL)（Java Platform）"
+      suggestedPath: "backend/src/test/java/**/user/UserCreateIT.java"
+      executableNow: false
+      note: "Java 工程尚未创建（AGENTS.md），当前只能人工/脚本记录"
+    status: NOT_RUN
+  - id: TC-002-002
+    title: "用户名与邮箱全局唯一（跨租户不可重复）"
+    priority: P0
+    types: [api, db, negative]
+    requirements: [PRD01-007]
+    designRefs: ["PRD-01 §6.1 规则1", "DB-001 §6.2 约束1/2", "DB-001 §14.3 唯一性验收"]
+    gaps: []
+    preconditions:
+      - "sys_user 已存在 username=zhangsan、email=zhangsan@example.com"
+    fixtures: [platformAdmin, newUser]
+    testData:
+      duplicates:
+        - name: "重复 username"
+          payload: {username: "zhangsan", displayName: "重名", email: "other1@example.com"}
+        - name: "重复 email"
+          payload: {username: "zhangsan2", displayName: "重用邮箱", email: "zhangsan@example.com"}
+        - name: "重复 username 仅大小写不同"
+          payload: {username: "ZhangSan", displayName: "大写重名", email: "other2@example.com"}
+    steps:
+      - "分别提交三条重复创建请求"
+      - "统计 sys_user 中对应用户名的行数"
+      - "直接向 sys_user 插入重复 username（绕过 API）"
+    expected:
+      - "三条创建请求均被拒绝（409 或 422，非 2xx）"
+      - "sys_user 中对应 username/email 仍各 1 行"
+      - "DB 唯一索引 uk_sys_user_username（LOWER）/ uk_sys_user_email（LOWER）拦截直接插入"
+    verification:
+      - layer: api
+        target: "POST /api/v1/users（重复 username/email）"
+        assert: "返回 4xx；不出现 2xx"
+      - layer: db
+        target: "sys_user"
+        assert: "直接 INSERT 重复值触发 uk_sys_user_username / uk_sys_user_email 唯一约束错误"
+    passCriteria: "接口与库层双重拒绝；大小写不敏感唯一成立"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/user/UserUniquenessIT.java"
+      executableNow: false
+    status: NOT_RUN
+  - id: TC-002-003
+    title: "修改用户显示名称不改变身份标识（userId/username）"
+    priority: P1
+    types: [api, security]
+    requirements: [PRD01-007]
+    designRefs: ["PRD-01 §6.1 规则6", "PRD-01 §6.1 验收标准"]
+    gaps: []
+    preconditions:
+      - "用户 zhangsan 已存在且可登录"
+    fixtures: [platformAdmin, newUser]
+    testData:
+      newDisplayName: "张三（改名）"
+    steps:
+      - "记录当前 userId/username"
+      - "调用用户修改接口仅改 displayName"
+      - "比对 userId/username 是否变化"
+    expected:
+      - "displayName 更新为新值"
+      - "userId 与 username 不变（身份标识稳定）"
+      - "该用户既有会话与权限不受改名影响"
+    verification:
+      - layer: api
+        target: "用户修改端点（PUT /api/v1/users/{id} 或等价）"
+        assert: "2xx；返回 userId 与 username 未变"
+      - layer: db
+        target: "sys_user"
+        assert: "display_name 已更新，username/id 不变"
+    passCriteria: "展示名可改、身份标识不变"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/user/UserDisplayNameIT.java"
+      executableNow: false
+    status: NOT_RUN
+  - id: TC-002-004
+    title: "用户账号与租户成员关系分开管理（同用户可加入多租户）"
+    priority: P0
+    types: [api, integration, db]
+    requirements: [PRD01-007]
+    designRefs: ["PRD-01 §6.1 规则2", "DB-001 §6.9 sys_tenant_member", "DEC-DB-003"]
+    gaps: []
+    preconditions:
+      - "sys_tenant 存在 tenantA(1001) / tenantB(1002)"
+      - "用户 zhangsan（2002）属于 tenantA"
+    fixtures: [tenantA, tenantB, tenantAUser, tenantBUser]
+    testData:
+      userId: "2002"
+      tenants: ["1001", "1002"]
+    steps:
+      - "查询 sys_user 确认无 tenant_id 列"
+      - "把 zhangsan 加入 tenantB（成员关系新增一条）"
+      - "查询 sys_tenant_member 中该用户的成员行"
+    expected:
+      - "sys_user 为全局身份，不含 tenant_id（单行记录跨租户）"
+      - "sys_tenant_member 中存在 (1001,2002) 与 (1002,2002) 两条独立成员关系"
+      - "两租户成员状态分别维护、互不影响"
+    verification:
+      - layer: db
+        target: "sys_tenant_member"
+        assert: "同一 user_id 存在多条 tenant_id 不同的成员行；UNIQUE(tenant_id,user_id) 成立"
+      - layer: db
+        target: "sys_user"
+        assert: "sys_user 无 tenant_id 列"
+    passCriteria: "全局身份单行 + 成员关系多行；身份与成员关系确实分离"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/member/MemberMultiTenantIT.java"
+      executableNow: false
+    status: NOT_RUN
+  - id: TC-002-005
+    title: "未认证用户无法访问受保护的用户管理接口"
+    priority: P0
+    types: [api, security, negative]
+    requirements: [PRD01-007]
+    designRefs: ["PRD-01 §6.1 验收标准（未认证）", "PRD-01 §10.1", "CONTRACT-015 §9.2"]
+    gaps: []
+    preconditions:
+      - "无有效凭证访问 /api/v1/users"
+    fixtures: []
+    testData:
+      request: "无 Authorization 头请求 GET /api/v1/users"
+    steps:
+      - "不带任何凭证请求用户管理接口"
+      - "携带过期/伪造 Token 重试"
+    expected:
+      - "无凭证返回 401 UNAUTHORIZED"
+      - "过期凭证返回 401 AUTH_TOKEN_EXPIRED（若为过期令牌）"
+      - "不出现 2xx，不返回业务数据"
+    verification:
+      - layer: api
+        target: "GET /api/v1/users（无凭证）"
+        assert: "401 且 error.code=UNAUTHORIZED；过期令牌 401 且 error.code=AUTH_TOKEN_EXPIRED"
+    passCriteria: "未认证与过期凭证均被拒且错误码区分"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/user/UserAuthIT.java"
+      executableNow: false
+    status: NOT_RUN
+  # ============================================================================
+  # B. 成员邀请（PRD01-008）
+  # ============================================================================
+
+  - id: TC-002-006
+    title: "企业管理员邀请成员成功，生成待接受邀请（PENDING）并落审计"
+    priority: P0
+    types: [api, audit]
+    requirements: [PRD01-008]
+    designRefs: ["PRD-01 §6.2 邀请信息/状态", "PRD01-024 审计"]
+    gaps: [GAP-TC002-001, GAP-TC002-004]
+    preconditions:
+      - "tenantAAdmin 已认证并具备 member:invite"
+      - "被邀请邮箱 invitee@example.com 尚未加入 tenantA"
+    fixtures: [tenantAAdmin, invitationPending]
+    testData:
+      actor: tenantAAdmin
+      payload:
+        inviteeEmail: "invitee@example.com"
+        tenantId: "1001"
+        initialRole: "EMPLOYEE"
+        expiresInHours: 72
+    steps:
+      - "以 tenantAAdmin 调用邀请接口（按 PRD01-008 邀请信息）"
+      - "查询租户 A 的邀请记录与状态"
+      - "查询审计记录"
+    expected:
+      - "响应 2xx；邀请绑定唯一租户（tenantId=1001）"
+      - "邀请记录 status=PENDING，含被邀请邮箱、初始角色、有效期限、发起人（tenantAAdmin）"
+      - "产生审计记录（PRD01-024 成员邀请必须审计）"
+    verification:
+      - layer: api
+        target: "POST 邀请端点（无 /members 或 /invitations 端点，见 GAP-TC002-001）"
+        assert: "2xx 且返回邀请标识；status=PENDING"
+      - layer: audit
+        target: "ai_audit_log"
+        assert: "存在 actor=tenantAAdmin、动作对应成员邀请的记录"
+    passCriteria: "邀请成功且状态为 PENDING、绑定唯一租户、有审计（落表/端点未定见 GAP-001）"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/member/MemberInviteIT.java"
+      executableNow: false
+      note: "邀请表/端点/错误码未建（GAP-TC002-001 / GAP-TC002-004）；执行前须先补设计"
+    status: NOT_RUN
+
+  - id: TC-002-007
+    title: "接受邀请：完成身份验证后加入租户（PENDING → ACCEPTED）"
+    priority: P0
+    types: [api, integration, state-machine]
+    requirements: [PRD01-008]
+    designRefs: ["PRD-01 §6.2 规则4", "PRD-01 §15 场景 B"]
+    gaps: [GAP-TC002-001, GAP-TC002-004]
+    preconditions:
+      - "存在 invitee@example.com 的 PENDING 邀请（TC-002-006 创建）"
+      - "被邀请人已完成用户身份验证"
+    fixtures: [invitationPending]
+    testData:
+      inviteeEmail: "invitee@example.com"
+      inviterTenantId: "1001"
+    steps:
+      - "被邀请人完成身份验证后接受邀请"
+      - "查询邀请状态与 sys_tenant_member"
+      - "检查初始角色（EMPLOYEE）是否已分配"
+    expected:
+      - "邀请状态 PENDING → ACCEPTED"
+      - "sys_tenant_member 新增 (1001, 被邀请用户) 成员关系 status=ACTIVE"
+      - "初始角色按邀请分配（不超出邀请人权限范围）"
+    verification:
+      - layer: api
+        target: "接受邀请端点（见 GAP-TC002-001）"
+        assert: "2xx；邀请状态变为 ACCEPTED"
+      - layer: db
+        target: "sys_tenant_member"
+        assert: "新增 ACTIVE 成员行；角色在邀请范围内"
+    passCriteria: "身份验证 + 成员关系建立 + 初始角色分配完成"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/member/MemberInviteAcceptIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-002-008
+    title: "过期邀请无法接受（EXPIRED 拒绝对加入）"
+    priority: P1
+    types: [api, negative, integration]
+    requirements: [PRD01-008]
+    designRefs: ["PRD-01 §6.2 规则5 / PRD-01 §13 异常表"]
+    gaps: [GAP-TC002-001, GAP-TC002-004]
+    preconditions:
+      - "存在已超过有效期的邀请（PENDING→EXPIRED）"
+    fixtures: [invitationPending]
+    testData:
+      expiredInvitation: "expiresInHours=0（已过期）"
+    steps:
+      - "使用已过期邀请尝试接受"
+      - "查询邀请状态与成员关系"
+    expected:
+      - "接受被拒绝（4xx），提示已过期"
+      - "邀请状态为 EXPIRED；sys_tenant_member 不新增该成员"
+    verification:
+      - layer: api
+        target: "接受邀请端点（过期邀请）"
+        assert: "返回 4xx；不建立成员关系"
+      - layer: db
+        target: "sys_tenant_member"
+        assert: "无该 (tenant,user) 新增行"
+    passCriteria: "过期邀请不能产生成员关系"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/member/MemberInviteExpiredIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-002-009
+    title: "已撤销邀请不能再次接受（REVOKED 拒绝与令牌失效）"
+    priority: P1
+    types: [api, negative]
+    requirements: [PRD01-008]
+    designRefs: ["PRD-01 §6.2 规则6 / 验收标准（撤销邀请后原邀请链接失效）", "PRD-01 §13"]
+    gaps: [GAP-TC002-001, GAP-TC002-004]
+    preconditions:
+      - "存在已被撤销的邀请（REVOKED）"
+    fixtures: [invitationPending]
+    testData:
+      revokedInvitation: "先撤销再尝试接受"
+    steps:
+      - "企业管理员撤销邀请"
+      - "使用原邀请链接/令牌尝试接受"
+    expected:
+      - "撤销成功；邀请状态为 REVOKED"
+      - "原邀请链接/令牌失效，接受被拒绝（4xx）"
+      - "不建立成员关系"
+    verification:
+      - layer: api
+        target: "接受邀请端点（已撤销）"
+        assert: "返回 4xx；不产生成员关系"
+    passCriteria: "撤销后令牌不可用"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/member/MemberInviteRevokedIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-002-010
+    title: "邀请令牌不能跨租户使用，且不能直接当登录凭证"
+    priority: P0
+    types: [api, security, negative]
+    requirements: [PRD01-008]
+    designRefs: ["PRD-01 §6.2 规则1/3 / 验收标准（邀请不能跨租户使用）"]
+    gaps: [GAP-TC002-001, GAP-TC002-004]
+    preconditions:
+      - "存在 tenantA(1001) 的 PENDING 邀请令牌"
+    fixtures: [tenantA, tenantB, invitationPending]
+    testData:
+      tokenTenant: "1001"
+      attemptTenant: "1002"
+    steps:
+      - "用租户 A 的邀请令牌向租户 B 发起接受/入租"
+      - "尝试把邀请令牌直接当 Bearer 凭证访问受保护接口"
+    expected:
+      - "跨租户使用邀请被拒绝（4xx）"
+      - "邀请令牌不是登录凭证，不能替代 Access Token 访问受保护接口（401/403）"
+    verification:
+      - layer: api
+        target: "跨租户接受 + 令牌当凭证"
+        assert: "跨租户 4xx；令牌当凭证访问受保护接口被拒（401/403）"
+    passCriteria: "邀请绑定唯一租户且不能当登录凭证"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/member/MemberInviteBoundaryIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-002-011
+    title: "接受邀请前必须完成用户身份验证（未验证不得入租）"
+    priority: P0
+    types: [api, security, negative]
+    requirements: [PRD01-008]
+    designRefs: ["PRD-01 §6.2 规则4 / 验收标准（未完成身份验证不能加入租户）"]
+    gaps: [GAP-TC002-001, GAP-TC002-004]
+    preconditions:
+      - "存在 PENDING 邀请；邀请人尚未完成身份验证"
+    fixtures: [invitationPending]
+    testData:
+      unauthenticatedAccept: "不带已验证身份直接接受"
+    steps:
+      - "未完成身份验证（未登录/无有效凭证）直接调用接受邀请"
+    expected:
+      - "请求被拒绝（4xx）"
+      - "不建立 sys_tenant_member 成员关系"
+    verification:
+      - layer: api
+        target: "接受邀请端点（无身份）"
+        assert: "返回 4xx；不产生成员关系"
+    passCriteria: "必须先通过身份验证"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/member/MemberInviteAuthIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-002-012
+    title: "邀请角色不能超过邀请人授权范围（越权授角被拒）"
+    priority: P0
+    types: [api, security, negative]
+    requirements: [PRD01-008]
+    designRefs: ["PRD-01 §6.2 规则7 / 验收标准"]
+    gaps: [GAP-TC002-001, GAP-TC002-004]
+    preconditions:
+      - "tenantAAdmin 仅可授予 EMPLOYEE 等有限角色，不能授平台级角色"
+    fixtures: [tenantAAdmin, invitationPending]
+    testData:
+      overScopeRole: "PLATFORM_ADMIN 或租户管理员无权授出的角色"
+    steps:
+      - "tenantAAdmin 邀请成员时指定超出其授权范围的初始角色"
+    expected:
+      - "邀请被拒绝（4xx）"
+      - "不生成越权角色的邀请记录"
+    verification:
+      - layer: api
+        target: "邀请端点（越权角色）"
+        assert: "返回 4xx；不产生邀请记录"
+    passCriteria: "邀请角色必须在操作者授权范围内"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/member/MemberInviteRoleScopeIT.java"
+      executableNow: false
+    status: NOT_RUN
+  # ============================================================================
+  # C. 用户状态与成员状态（PRD01-010）
+  # ============================================================================
+
+  - id: TC-002-013
+    title: "全局停用用户后不能继续访问任何租户的受保护资源"
+    priority: P0
+    types: [api, security, integration]
+    requirements: [PRD01-010]
+    designRefs: ["PRD-01 §6.4 规则2 / 验收标准（全局账号停用）", "DB-001 §6.2 sys_user.status"]
+    gaps: [GAP-TC002-002, GAP-TC002-004]
+    preconditions:
+      - "用户 zhangsan 属于 tenantA 且当前可正常访问"
+      - "用户处于可停用状态（sys_user.status=ACTIVE）"
+    fixtures: [platformAdmin, tenantAUser, userDisabled]
+    testData:
+      userId: "2002"
+      targetStatus: "DISABLED（PRD 术语为「停用」，映射见 GAP-TC002-002）"
+    steps:
+      - "平台管理员停用该全局用户"
+      - "使用其已有会话/新登录尝试访问 tenantA 受保护接口"
+      - "查询 sys_user.status 与 auth_epoch"
+    expected:
+      - "用户状态变为停用（DISABLED；PRD 术语映射见 GAP-002）"
+      - "新登录与后续受保护操作均被拒绝"
+      - "已有会话不能继续访问；auth_epoch 按 DB-002 提升"
+    verification:
+      - layer: api
+        target: "受保护接口（停用用户）"
+        assert: "返回 401/403；不出现 2xx"
+      - layer: db
+        target: "sys_user"
+        assert: "status='DISABLED'（或裁定后的停用态）；auth_epoch 提升"
+    passCriteria: "全局停用立即影响该用户所有租户访问"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/user/UserDisableIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-002-014
+    title: "单租户移除成员只影响该租户，不影响其他租户合法访问"
+    priority: P0
+    types: [api, security, integration]
+    requirements: [PRD01-010, PRD01-009]
+    designRefs: ["PRD-01 §6.4 规则3 / 验收标准", "DB-001 §6.9 两级撤销语义"]
+    gaps: [GAP-TC002-002, GAP-TC002-004]
+    preconditions:
+      - "用户 Lisi 同时属于 tenantA 与 tenantB"
+      - "在 tenantA 中可正常访问，在 tenantB 中可正常访问"
+    fixtures: [tenantAAdmin, multiTenantUser, tenantA, tenantB]
+    testData:
+      userId: "2004"
+      removeFromTenant: "1001"
+    steps:
+      - "企业管理员将 Lisi 从 tenantA 移除"
+      - "使用 Lisi 的上下文尝试访问 tenantA 资源"
+      - "使用 Lisi 的上下文访问 tenantB 资源"
+    expected:
+      - "tenantA 成员关系 status=REMOVED，无法访问 tenantA"
+      - "tenantB 成员关系保持 ACTIVE，访问不受影响"
+      - "移除仅影响 tenantA，不影响其他租户合法成员关系"
+    verification:
+      - layer: db
+        target: "sys_tenant_member"
+        assert: "(1001,2004).status='REMOVED' 且 (1002,2004).status='ACTIVE'"
+      - layer: api
+        target: "受保护接口（双租户）"
+        assert: "访问 tenantA 被拒 4xx；访问 tenantB 仍 2xx"
+    passCriteria: "两级撤销语义正确：单租户移除只影响该租户"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/member/MemberRemoveIsolationIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-002-015
+    title: "成员停用（SUSPENDED）不能继续使用租户角色执行业务操作"
+    priority: P1
+    types: [api, security, negative]
+    requirements: [PRD01-010]
+    designRefs: ["PRD-01 §6.4", "PRD-01 §4.2 PRD01-002 规则3", "DB-001 §6.9 status"]
+    gaps: [GAP-TC002-002, GAP-TC002-004]
+    preconditions:
+      - "tenantA 中某成员关系 status=SUSPENDED"
+    fixtures: [tenantAAdmin, memberSuspended]
+    testData:
+      tenantId: "1001"
+      userId: "2005"
+    steps:
+      - "以被停用成员的身份尝试执行需租户角色的受保护操作"
+    expected:
+      - "操作被拒绝（4xx）"
+      - "停用成员不能凭历史角色分配继续执行业务"
+    verification:
+      - layer: api
+        target: "受保护操作（SUSPENDED 成员）"
+        assert: "返回 403/4xx；不出现 2xx"
+    passCriteria: "成员停用后租户内角色不可继续使用"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/member/MemberSuspendedIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-002-016
+    title: "已移除成员不能访问对应租户（REMOVED 成员拒绝）"
+    priority: P0
+    types: [api, security, negative]
+    requirements: [PRD01-010, PRD01-009]
+    designRefs: ["PRD-01 §6.3 业务规则1/3", "PRD-01 §13 异常表（成员已被移除）"]
+    gaps: [GAP-TC002-002, GAP-TC002-004]
+    preconditions:
+      - "(1001,2006) 成员关系 status=REMOVED"
+    fixtures: [memberRemoved]
+    testData:
+      tenantId: "1001"
+      userId: "2006"
+    steps:
+      - "以已移除成员身份访问 tenantA 受保护接口"
+      - "查询其租户角色分配是否已撤销"
+    expected:
+      - "访问被拒绝（4xx）"
+      - "该用户在该租户的角色分配已撤销；授权上下文后续检查失效"
+    verification:
+      - layer: api
+        target: "受保护接口（REMOVED 成员）"
+        assert: "返回 4xx；不返回租户业务数据"
+      - layer: db
+        target: "sys_user_role"
+        assert: "该 (tenant_id,user_id) 不再有生效角色绑定"
+    passCriteria: "REMOVED 成员无法访问，角色分配被撤销"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/member/MemberRemovedDenyIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-002-017
+    title: "移除成员不级联删除其创建的业务资源（保留审计与历史）"
+    priority: P0
+    types: [api, audit]
+    requirements: [PRD01-009]
+    designRefs: ["PRD-01 §6.3（不能直接级联删除）", "DB-001 §3.3 逻辑删除规则"]
+    gaps: [GAP-TC002-003]
+    preconditions:
+      - "用户在 tenantA 内创建过 Agent/知识库等业务资源"
+      - "该用户当前为 tenantA 成员"
+    fixtures: [tenantAAdmin, tenantAUser]
+    testData:
+      createdResources: "该用户创建的 Agent / 知识库 / 任务"
+    steps:
+      - "记录该用户创建的业务资源"
+      - "从 tenantA 移除该用户"
+      - "查询这些业务资源是否仍存在"
+    expected:
+      - "资源不被直接级联删除（按资源所有权/责任转移/保留策略处理）"
+      - "审计与业务历史记录保留"
+    verification:
+      - layer: db
+        target: "业务资源表"
+        assert: "移除成员后，其创建的资源行仍存在（未被级联删除）"
+      - layer: audit
+        target: "ai_audit_log"
+        assert: "存在成员移除记录；历史审计保留"
+    passCriteria: "移除成员不导致其创建的业务资源被无条件删除"
+    automation:
+      level: integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/member/MemberRemoveResourceIT.java"
+      executableNow: false
+      note: "资源责任转移/所有权无设计（GAP-TC002-003）"
+    status: NOT_RUN
+
+  - id: TC-002-018
+    title: "离职处理支持资源移交并留有明确记录"
+    priority: P1
+    types: [api, audit, integration]
+    requirements: [PRD01-010]
+    designRefs: ["PRD-01 §6.4 规则4 / 验收标准（离职资源移交有明确记录）"]
+    gaps: [GAP-TC002-003]
+    preconditions:
+      - "用户有需移交的业务资源，且已进入离职/停用流程"
+    fixtures: [tenantAAdmin, tenantAUser]
+    testData:
+      fromUser: "2002"
+      toUser: "2008（接收人）"
+    steps:
+      - "执行资源移交（按 PRD01-010 规则4）"
+      - "查询移交记录与资源归属"
+    expected:
+      - "移交完成后资源归属变更为接收人"
+      - "存在明确的移交记录（操作者/时间/资源/接收人）"
+    verification:
+      - layer: audit
+        target: "ai_audit_log / 移交记录"
+        assert: "存在资源移交相关记录，含操作者与目标资源"
+    passCriteria: "离职资源移交可追溯（接口与落表未定见 GAP-TC002-003）"
+    automation:
+      level: integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/user/UserOffboardingHandoverIT.java"
+      executableNow: false
+    status: NOT_RUN
+  # ============================================================================
+  # D. 成员授权边界与跨租户隔离
+  # ============================================================================
+
+  - id: TC-002-019
+    title: "已移除成员的授权上下文失效，不能通过旧会话继续访问"
+    priority: P0
+    types: [api, security, negative]
+    requirements: [PRD01-009]
+    designRefs: ["PRD-01 §6.3 业务规则4/5", "PRD01-023 授权变更实时生效"]
+    gaps: [GAP-TC002-004]
+    preconditions:
+      - "成员在被移除前持有一个仍有效的会话/令牌"
+      - "该成员随后被移除出 tenantA"
+    fixtures: [tenantAAdmin, tenantAUser]
+    testData:
+      staleSession: "移除前获得的会话"
+    steps:
+      - "移除成员前获取一个有效会话/令牌"
+      - "移除该成员"
+      - "使用旧会话继续访问 tenantA 受保护接口"
+    expected:
+      - "旧会话在后续授权检查时失效（被拒 4xx）"
+      - "不能依赖已撤销的成员身份继续访问"
+    verification:
+      - layer: api
+        target: "受保护接口（旧会话）"
+        assert: "返回 401/403；不出现 2xx"
+    passCriteria: "移除成员后旧会话的授权上下文在后续检查失效"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/member/MemberSessionRevokeIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-002-020
+    title: "角色分配限定当前租户，跨租户修改角色不影响他租户"
+    priority: P0
+    types: [api, security, integration]
+    requirements: [PRD01-002]
+    designRefs: ["PRD-01 §4.2 PRD01-002 规则1/5", "DB-001 §6.7 sys_user_role"]
+    gaps: []
+    preconditions:
+      - "用户 Lisi 同时属于 tenantA 与 tenantB"
+      - "Lisi 在 tenantA 的角色为 EMPLOYEE，在 tenantB 也为 EMPLOYEE"
+    fixtures: [tenantAAdmin, multiTenantUser, tenantA, tenantB]
+    testData:
+      userId: "2004"
+      changeInTenant: "1001"
+    steps:
+      - "在 tenantA 为 Lisi 分配一个新角色"
+      - "查询 tenantB 中 Lisi 的角色分配"
+    expected:
+      - "tenantA 的角色分配变更成功"
+      - "tenantB 的角色分配不受影响（权限不跨租户继承）"
+      - "sys_user_role 的 tenant_id 限定作用域"
+    verification:
+      - layer: db
+        target: "sys_user_role"
+        assert: "tenantA 角色行变化；tenantB 角色行不变"
+    passCriteria: "角色分配限定当前租户，跨租户互不影响"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/member/MemberRoleScopeIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-002-021
+    title: "用户未加入租户时不得获得该租户角色"
+    priority: P0
+    types: [api, db, negative]
+    requirements: [PRD01-002]
+    designRefs: ["PRD-01 §4.2 PRD01-002 规则2", "DB-001 §6.7 复合FK"]
+    gaps: []
+    preconditions:
+      - "用户 zhangsan 不是 tenantB 成员"
+    fixtures: [tenantB, tenantBUser]
+    testData:
+      tenantId: "1002"
+      userId: "2002"
+    steps:
+      - "尝试给非 tenantB 成员的 zhangsan 分配 tenantB 角色"
+    expected:
+      - "请求被拒绝（4xx）"
+      - "库层 sys_user_role 的复合 FK（tenant_id,user_id）→ sys_tenant_member 也拒绝写入"
+    verification:
+      - layer: db
+        target: "sys_user_role"
+        assert: "直接插入引用非成员的 (tenant_id,user_id) 触发复合外键错误"
+    passCriteria: "非成员不得持有该租户角色，接口与库层双拒"
+    automation:
+      level: api-integration
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/member/MemberRoleAssignGuardIT.java"
+      executableNow: false
+    status: NOT_RUN
+
+  - id: TC-002-022
+    title: "成员相关操作产生审计记录（邀请/接受/撤销/移除/账号启停）"
+    priority: P0
+    types: [audit, security]
+    requirements: [PRD01-024, PRD01-008, PRD01-009, PRD01-010]
+    designRefs: ["PRD-01 §12.1 PRD01-024（成员邀请、接受、撤销和移除；用户账号启停）"]
+    gaps: [GAP-TC002-001, GAP-TC002-004]
+    preconditions:
+      - "审计表 ai_audit_log 可用"
+    fixtures: [tenantAAdmin, invitationPending, newUser]
+    testData:
+      actions: ["成员邀请", "邀请接受", "邀请撤销", "成员移除", "用户账号启停"]
+    steps:
+      - "依次执行上述成员/用户操作"
+      - "按 action_code/resource_type 查询 ai_audit_log"
+    expected:
+      - "每个操作均产生审计记录"
+      - "记录含事件标识、操作者、所属租户、目标对象、操作类型、时间、结果、请求关联 id"
+      - "不含明文密码或敏感正文"
+    verification:
+      - layer: audit
+        target: "ai_audit_log"
+        assert: "上述 5 类操作均能查到对应审计记录"
+    passCriteria: "PRD01-024 列出的成员/用户操作全部有审计且可关联请求"
+    automation:
+      level: audit
+      framework: "JUnit5 + Testcontainers"
+      suggestedPath: "backend/src/test/java/**/member/MemberAuditIT.java"
+      executableNow: false
+    status: NOT_RUN
