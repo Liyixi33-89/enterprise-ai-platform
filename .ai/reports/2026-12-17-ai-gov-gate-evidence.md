@@ -124,9 +124,22 @@
 
 **环境限制（如实）**：WSL PostgreSQL 16.16 无 `vector` 扩展（`pg_available_extensions` 无 `vector`，无 `postgresql-16-pgvector` 包）→ Alembic 验证按 `verify_alembic_pg.py` 内置降级（`Vector` → `TEXT`，验证后恢复），**真实 pgvector 扩展未验证**。
 
+## 3F. 第六轮：M1.1 约束负例（2026-12-17 下午实测）
+
+| 项 | 结果 |
+|---|---|
+| 新增 `TenantConstraintIT`（3 tests） | ✅ 真实 PostgreSQL：复合 tenant FK 跨租户拒绝 / 私有会话隔离 / 撤权与 auth_epoch |
+| `复合tenantForeignKeY拒绝跨租户引用` | ✅ 跨租户 `(tenant_id, role_id)` 命中 `fk_sys_user_role_role` 被拒；同租户正例合法；不存在角色被拒 |
+| `私有会话按租户隔离且owner必填` | ✅ 同租户按 tenant 查到、其它租户查不到；owner NULL 被 NOT NULL 拒；同租户 code 重复被 `uk_ai_conversation_code` 拒 |
+| `撤权会话必须带撤销时间且authEpoch递增` | ✅ `status='REVOKED'` 无 `revoked_at` 被 `ck_auth_session_revocation` 拒；合法撤权通过；`auth_epoch=-1` 被 `ck_sys_user_auth_epoch` 拒；撤权后 epoch 0→1 |
+| `mvn -o test -Dtest=FlywayMigrationIT,TenantConstraintIT` | ✅ 4 tests PASS（1 + 3） |
+| `scripts/verify.py` | ✅ PASS 13/13（Java IT 步骤名更新为 `Flyway/RoleIsolation/TenantConstraint`） |
+
+**实现要点**：PostgreSQL 中一条 SQL 失败会使当前事务进入 aborted 状态 → 每个负向断言用 `SAVEPOINT` 包裹、捕获 `SQLException` 后回滚到 savepoint 再继续（否则后续语句全部报 `current transaction is aborted`）。
+
 ## 4. 尚未验证（如实）
 
-- 运行期测试：真实 PostgreSQL（已部分验证：Flyway 空库迁移 + 双库角色隔离 + engine Alembic 链）；pgvector 真实扩展未验；MQ / Provider / E2E → `NOT_RUN`
+- 运行期测试：真实 PostgreSQL（已部分验证：Flyway 空库迁移 + 双库角色隔离 + engine Alembic 链 + 复合 tenant FK/私有会话/撤权约束）；pgvector 真实扩展未验；MQ / Provider / E2E → `NOT_RUN`
 - ArchUnit 业务模块实现期检查（当前业务模块仅有分层空包 + common 基础类型）→ 部分（骨架门禁已 PASS）
 - CI：`f1d8988` 首次真实运行通过；后续提交的 CI 结果待确认
 - Secret Scanner 完整引擎（本仓库仅有正则静态扫描 `verify_security.py`）→ 部分

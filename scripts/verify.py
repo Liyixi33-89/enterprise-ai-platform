@@ -123,12 +123,12 @@ def main() -> int:
         # 需要可连的 IT 库（PLATFORM_IT_DB_URL 或默认 127.0.0.1:15437/platform_it_db）；不可用 → BLOCKED。
         it_enabled = os.environ.get("PLATFORM_IT_DB_URL") or _tcp_open("127.0.0.1", 15437)
         if not it_enabled:
-            blocked("backend-java IT (Flyway/RoleIsolation)",
+            blocked("backend-java IT (Flyway/RoleIsolation/TenantConstraint)",
                     "无可连的 IT PostgreSQL（设 PLATFORM_IT_DB_URL 或启动 15437 的 PG 后重跑）")
         elif not run(
-            "backend-java IT (Flyway/RoleIsolation)",
+            "backend-java IT (Flyway/RoleIsolation/TenantConstraint)",
             [mvn, "-o", "-B", "-q", "test",
-             "-Dtest=FlywayMigrationIT,RoleIsolationIT",
+             "-Dtest=FlywayMigrationIT,RoleIsolationIT,TenantConstraintIT",
              "-Dsurefire.failIfNoSpecifiedTests=false",
              "-pl", "platform-bootstrap", "-am"],
             JAVA,
