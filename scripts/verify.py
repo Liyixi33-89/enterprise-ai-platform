@@ -1,4 +1,16 @@
-"""One-shot verification gate for the P0 engineering baseline (offline, no network)."""
+"""One-shot verification gate for the P0 engineering baseline (offline, no network).
+
+设计依据：M0.1 卡级验收「失效路径修复、缺工具 BLOCKED 而非 PASS」（docs/13-项目实施计划/开发任务清单.md）。
+
+状态语义（AI-RULE-CORE-007/008）：
+  PASS    — 该步骤真实执行且 exit code == 0
+  FAIL    — 该步骤真实执行且 exit code != 0（立即中断）
+  BLOCKED — 所需工具/目录不存在，步骤无法执行（不得计为 PASS）
+  NOT_RUN — 显式跳过的步骤（当前无）
+
+退出码：0 = 无 FAIL（可能含 BLOCKED）；1 = 至少一个 FAIL。
+"""
+from __future__ import annotations
 
 import os
 import shutil
@@ -8,29 +20,41 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
-BACKEND = ROOT / "backend"
+JAVA = ROOT / "backend-java"
+PYTHON_AI = ROOT / "python-ai"
+AI_SCRIPTS = ROOT / ".ai" / "scripts"
 
-STEPS = []
+STEPS: list[tuple[str, str | None]] = []  # (name, "PASS" | "FAIL" | "BLOCKED" | "NOT_RUN")
 
 
-def run(name, args, cwd):
+def _record(name: str, state: str) -> None:
+    STEPS.append((name, state))
+
+
+def run(name: str, args: list[str], cwd: Path) -> bool:
+    """执行一步；返回 True 表示可以继续（PASS 或 BLOCKED）。"""
     print(f"\n=== {name} ===", flush=True)
-    command = " ".join(args)
-    print(f"$ {command}  (cwd={cwd.name})", flush=True)
+    print(f"$ {' '.join(args)}  (cwd={cwd})", flush=True)
     if not cwd.is_dir():
-        print(f"SKIP: {name} — 目录不存在: {cwd}", flush=True)
-        STEPS.append((name, None))
+        print(f"BLOCKED: 目录不存在: {cwd}", flush=True)
+        _record(name, "BLOCKED")
         return True
     result = subprocess.run(args, cwd=cwd, shell=(os.name == "nt"))
     if result.returncode != 0:
         print(f"FAIL: {name} exited with {result.returncode}", flush=True)
-        STEPS.append((name, False))
+        _record(name, "FAIL")
         return False
-    STEPS.append((name, True))
+    _record(name, "PASS")
     return True
 
 
-def main():
+def blocked(name: str, reason: str) -> None:
+    print(f"\n=== {name} ===", flush=True)
+    print(f"BLOCKED: {reason}", flush=True)
+    _record(name, "BLOCKED")
+
+
+def main() -> int:
     if not shutil.which("python"):
         print("FAIL: python not found")
         return 1
@@ -38,36 +62,61 @@ def main():
     if not run("design docs", [sys.executable, "scripts/verify_docs.py", "--self-test"], ROOT):
         return summarize()
 
-    if not run(
-        "contracts",
-        [sys.executable, "scripts/contracts/validate_contracts.py"],
-        ROOT,
-    ):
+    if not run("contracts", [sys.executable, "scripts/contracts/validate_contracts.py"], ROOT):
         return summarize()
 
-    if not run(
-        "testcases",
-        [sys.executable, "scripts/testcases/validate_testcases.py"],
-        ROOT,
-    ):
+    if not run("testcases", [sys.executable, "scripts/testcases/validate_testcases.py"], ROOT):
         return summarize()
 
+    # .ai 工程治理门禁（5 个检查器；见 .ai/scripts/verify_all.py）
+    if shutil.which("python") and (AI_SCRIPTS / "verify_all.py").is_file():
+        if not run(".ai governance", [sys.executable, str(AI_SCRIPTS / "verify_all.py")], ROOT):
+            return summarize()
+    else:
+        blocked(".ai governance", "缺少 .ai/scripts/verify_all.py")
+
+    # Java Platform（backend-java，M0.2 骨架）
     mvn = "mvn.cmd" if os.name == "nt" else "mvn"
     if not shutil.which(mvn):
-        print("SKIP: mvn not found; backend steps not executed")
-        STEPS.append(("backend (maven)", None))
+        blocked("backend-java (maven)", "mvn not found")
+    elif not JAVA.is_dir():
+        blocked("backend-java (maven)", f"目录不存在: {JAVA}")
     else:
         if not run(
-            "backend build+test",
-            [mvn, "-B", "-q", "test", "-DforkedProcessTimeoutInSeconds=180"],
-            BACKEND,
+            "backend-java build+test",
+            [mvn, "-o", "-B", "-q", "test", "-DforkedProcessTimeoutInSeconds=180"],
+            JAVA,
         ):
             return summarize()
 
-    pnpm = "pnpm.cmd" if os.name == "nt" else "pnpm"
-    if not shutil.which(pnpm):
-        print("SKIP: pnpm not found; frontend steps not executed")
-        STEPS.append(("frontend (pnpm)", None))
+    # Import Linter（Python 分层契约；未安装则 BLOCKED，不伪装 PASS）
+    lint_imports = "lint-imports.exe" if os.name == "nt" else "lint-imports"
+    if not shutil.which(lint_imports):
+        blocked("python import-linter", "lint-imports not found（pip install import-linter）")
+    elif not PYTHON_AI.is_dir():
+        blocked("python import-linter", f"目录不存在: {PYTHON_AI}")
+    else:
+        env = dict(os.environ)
+        env["PYTHONPATH"] = "src" + os.pathsep + "."
+        print("\n=== python import-linter ===", flush=True)
+        print("$ lint-imports  (cwd=%s)" % PYTHON_AI, flush=True)
+        r = subprocess.run([lint_imports], cwd=PYTHON_AI, env=env)
+        if r.returncode != 0:
+            print(f"FAIL: python import-linter exited with {r.returncode}", flush=True)
+            _record("python import-linter", "FAIL")
+            return summarize()
+        _record("python import-linter", "PASS")
+
+    # Frontend（npm 优先，其次 pnpm；两者都无则 BLOCKED）
+    pkg_mgr = None
+    for candidate in ("npm.cmd" if os.name == "nt" else "npm", "pnpm.cmd" if os.name == "nt" else "pnpm"):
+        if shutil.which(candidate):
+            pkg_mgr = candidate
+            break
+    if pkg_mgr is None:
+        blocked("frontend", "npm / pnpm not found")
+    elif not FRONTEND.is_dir():
+        blocked("frontend", f"目录不存在: {FRONTEND}")
     else:
         for name, args in (
             ("frontend typecheck", ["run", "typecheck"]),
@@ -75,21 +124,32 @@ def main():
             ("frontend unit tests", ["run", "test"]),
             ("frontend build", ["run", "build"]),
         ):
-            if not run(name, [pnpm, *args], FRONTEND):
+            if not run(name, [pkg_mgr, *args], FRONTEND):
                 return summarize()
 
     return summarize()
 
 
-def summarize():
+def summarize() -> int:
     print("\n=== summary ===")
     failed = False
-    for name, ok in STEPS:
-        state = "SKIP" if ok is None else ("PASS" if ok else "FAIL")
-        failed = failed or ok is False
-        print(f"{state:<4} {name}")
-    print("\nRESULT:", "FAIL" if failed else "PASS")
-    return 1 if failed else 0
+    blocked_count = 0
+    for name, state in STEPS:
+        state = state or "NOT_RUN"
+        if state == "FAIL":
+            failed = True
+        if state == "BLOCKED":
+            blocked_count += 1
+        print(f"{state:<8} {name}")
+    print()
+    if failed:
+        print("RESULT: FAIL")
+        return 1
+    if blocked_count:
+        print(f"RESULT: PASS_WITH_BLOCKED ({blocked_count} blocked) — 缺工具/目录，未执行步骤不计 PASS")
+    else:
+        print("RESULT: PASS")
+    return 0
 
 
 if __name__ == "__main__":

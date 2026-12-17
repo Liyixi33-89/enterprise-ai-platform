@@ -669,10 +669,12 @@ Python 工程质量门禁：
 | **`frontend/eslint.config.js`** | ARCH-006 / FE-005 / FE-006 / SEC-022 | ESLint 扁平配置 + 4 条 `no-restricted-syntax` 安全规则（探针反向验证已捕获） |
 
 **尚未建立**（对应规则当前仅有「人工检查」或「无检查机制」）：
-Import Linter（Python 工程尚未加装）、Secret Scanner 完整引擎（本仓库仅有正则静态扫描 `verify_security.py`）、
-CI/CD 强制门禁（`.ai/scripts/` 与 `.ai/fixtures/` 已建，但**未接入 CI**；`verify_all.py` 需手工执行）。
+Secret Scanner 完整引擎（本仓库仅有正则静态扫描 `verify_security.py`）；
+运行期测试与真实 PostgreSQL IT（M1.1 起）。
 **已补建**：`frontend/eslint.config.js`（ESLint 安全规则，4 条自定义 `no-restricted-syntax`）；
-`backend-java/platform-bootstrap` ArchUnit 门禁（`ModuleArchTest` + `ArchRulesNegativeTest`）。
+`backend-java/platform-bootstrap` ArchUnit 门禁（`ModuleArchTest` + `ArchRulesNegativeTest`）；
+`python-ai/.importlinter`（Import Linter 4 契约：分层/禁止 SDK/Agent↔Workflow 双向/rag-langgraph）；
+`.github/workflows/ci.yml`（CI 接入：4 job = 契约与文档 + Java + React + Python）。
 
 ### 19.2 本文件落地状态
 

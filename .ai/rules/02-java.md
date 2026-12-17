@@ -35,7 +35,7 @@
 
 **检查方法**：ArchUnit 测试（Domain 包只能依赖 JDK 与本模块 domain 类型）；代码审查。反例样本：Domain 类中出现 `@Entity` / `@Service` / `org.springframework.*` 必须 FAIL。
 
-**当前检查状态**：`PARTIAL`（`ArchUnit` `ModuleArchTest` 验证 15 个业务模块 domain 不依赖框架；违规反例 `BadDomainService` 被 `ArchRulesNegativeTest` 拦截）。
+**当前检查状态**：`PARTIAL`（`ArchUnit` `ModuleArchTest` 验证 15 个业务模块 domain 不依赖框架；违规反例 `BadDomainService` 被 `ArchRulesNegativeTest` 拦截；`platform-bootstrap` 已加 `spring-boot-starter-security`/Validation/Actuator/Springdoc/MyBatis/Flyway 依赖，SecurityConfig 默认拒绝 + 401/403 语义已测）。
 
 ---
 

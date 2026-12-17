@@ -1,0 +1,72 @@
+; Import Linter 契约（AI-RULE-PY-001 / PY-003 / PY-004 / PY-005）
+;
+; 依据：docs/02-系统架构/模块划分.md §3 分层（api → application → domain；
+;       infrastructure → domain/application ports）；ARCH-003 执行架构。
+; 运行：cd python-ai && lint-imports
+;
+; 当前仓库实际结构：ai_platform/{core,infrastructure,modules,apps}。
+; 契约按**层次**（core ← infrastructure ← modules ← apps）约束，不按目标 backend-python
+; 的模块名（目标目录尚未迁移，见 现状与迁移.md）。
+
+[importlinter]
+root_packages =
+    ai_platform
+    apps
+# forbidden 契约涉及外部第三方包（openai/anthropic/...），需显式允许分析外部包
+include_external_packages = True
+
+; ---------------------------------------------------------------------------
+; 契约 1：分层方向（core 不依赖 infrastructure/modules；infrastructure 不依赖
+;         modules；modules 不依赖 apps）
+; ---------------------------------------------------------------------------
+[importlinter:contract:layers]
+name = 分层方向：core <- infrastructure <- modules <- apps
+type = layers
+layers =
+    apps
+    ai_platform.modules
+    ai_platform.infrastructure
+    ai_platform.core
+exhaustive = false
+exhaustive_ignores =
+    ai_platform
+
+; ---------------------------------------------------------------------------
+; 契约 2：Provider SDK 只能出现在 infrastructure（PY-004 / PY-005）
+; ---------------------------------------------------------------------------
+[importlinter:contract:no-provider-sdk-in-modules]
+name = 业务模块不得直接 import Provider SDK（PY-004 / PY-005）
+type = forbidden
+source_modules =
+    ai_platform.modules
+forbidden_modules =
+    openai
+    anthropic
+    google
+    vertexai
+    cohere
+    boto3
+    mistralai
+    groq
+    ollama
+
+; ---------------------------------------------------------------------------
+; 契约 3：Agent 与 Workflow 不得形成双向依赖（ARCH-013）
+; ---------------------------------------------------------------------------
+[importlinter:contract:no-agent-workflow-cycle]
+name = Agent 与 Workflow 不得双向依赖（ARCH-013）
+type = independence
+modules =
+    ai_platform.modules.agent
+    ai_platform.modules.workflow
+
+; ---------------------------------------------------------------------------
+; 契约 4：RAG 核心流程不得绑定 LangGraph 节点类型（PY-012）
+; ---------------------------------------------------------------------------
+[importlinter:contract:no-langgraph-in-rag]
+name = RAG 不得 import langgraph（PY-012）
+type = forbidden
+source_modules =
+    ai_platform.modules.rag
+forbidden_modules =
+    langgraph

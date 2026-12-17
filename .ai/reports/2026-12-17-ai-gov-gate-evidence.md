@@ -57,12 +57,31 @@
 
 > `verify_dependencies.py` 修复：`walk()` 按扩展名过滤，原 `{"pom.xml"}` 永不命中 → 改为扫描文件名 `pom.xml`（`_java_build_files`）。
 
+## 3B. 第二轮：CI / verify.py / Import Linter / Security 配置（2026-12-17 下午实测）
+
+| 命令 | 退出码 | 结果 |
+|---|---|---|
+| `python scripts/verify.py` | 0 | PASS — 9 步全绿（design docs / contracts / testcases / .ai governance / backend-java / frontend typecheck / lint / unit / build） |
+| `cd python-ai && lint-imports`（PYTHONPATH=src;.） | 0 | 4 contracts kept（分层 / 禁止 Provider SDK / Agent↔Workflow 独立 / RAG 不 import langgraph） |
+| Import Linter 反向探针（临时 `rag/__probe_bad.py` 写 `import langgraph`） | 1 | BROKEN（RAG 契约）；删除探针后恢复 4 kept |
+| `cd python-ai && python -m ruff check .` | 0 | All checks passed（151 处生成物 E501/I001 已在 pyproject `migrations/versions/**` 豁免） |
+| `cd python-ai && python -m mypy src apps` | 0 | Success: no issues found in 33 source files |
+| `cd python-ai && python -m pytest` | 0 | 73 passed |
+| `cd backend-java && mvn -o test` | 0 | 16 tests PASS（+SecurityConfigTest 3 / +ErrorResponseTest 1 / +details 断言） |
+| `python scripts/contracts/validate_contracts.py` | 0 | PASS — 错误码 50 / 模块视图 14 / 引用 50（DEC-API-009 新增 INTERNAL） |
+
+**本轮修复的真实缺陷**：
+
+1. `scripts/verify.py` 原指向不存在的 `backend/`、缺工具 SKIP 后仍输出 PASS → 重写为 9 步 + `BLOCKED` 语义。
+2. `GlobalExceptionHandler` 的 500 分支误用 `UPSTREAM_UNAVAILABLE`（503 语义）→ 按 `CONTRACT-015 §5.1` 应使用 `INTERNAL_UNEXPECTED_ERROR`；该码未在 `error-catalog.yaml` 登记 → 立 `DEC-API-009`：新增 `INTERNAL` 模块 + 该码（49→50 码），502/503/504 建议码映射冻结码；Java `ErrorCode` 补常量并改回。
+3. `ErrorResponse` 原为普通类（仅 `error()`/`traceId()` 访问器）→ Jackson 无法序列化导致 `HttpMediaTypeNotAcceptableException`（406）被兜底处理器捕获；改为 record（+ `traceId` 字符串化），`ErrorResponseTest` 同步。
+4. `SecurityConfig` 未配 `authenticationEntryPoint` → Spring Security 默认 403，契约要求未认证 401；补 `exceptionHandling` 显式 401/403。
+
 ## 4. 尚未验证（如实）
 
 - 运行期测试：真实 PostgreSQL / MQ / Provider / E2E（环境与实现均未建立）→ `NOT_RUN`
 - ArchUnit 业务模块实现期检查（当前业务模块仅有分层空包 + common 基础类型）→ 部分（骨架门禁已 PASS）
-- Import Linter（未安装，`python-ai/pyproject.toml` 无配置）→ `NOT_RUN`
-- CI/CD 流水线执行（未接入）→ `NOT_RUN`
+- CI：`.github/workflows/ci.yml` 已建（4 job）但**未在 GitHub Actions 真实运行** → `NOT_RUN`（首次运行待确认）
 - Secret Scanner 完整引擎（本仓库仅有正则静态扫描 `verify_security.py`）→ 部分
 
 > 按 `AI-GOV-001` §2.3：`APPROVED` ≠ `VERIFIED`；以上 PASS 仅覆盖静态门禁，不得宣称整个治理体系已验收。

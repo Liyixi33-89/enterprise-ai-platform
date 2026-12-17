@@ -444,6 +444,11 @@ Trace ID 不作为授权凭证，也不能代替业务幂等键。
 | 503 | 依赖暂时不可用 | INTERNAL_DEPENDENCY_UNAVAILABLE |
 | 504 | 调用等待超过 Deadline | INTERNAL_UPSTREAM_TIMEOUT |
 
+> **注册状态（`DEC-API-009`）**：500 的 `INTERNAL_UNEXPECTED_ERROR` 已注册到
+> `contracts/errors/error-catalog.yaml`（module=`INTERNAL`，retryable=false）；
+> 503 / 504 的 `INTERNAL_*` 建议码映射冻结码 `UPSTREAM_UNAVAILABLE` / `UPSTREAM_TIMEOUT`（不新建同义码）；
+> 502 的 `INTERNAL_UPSTREAM_INVALID_RESPONSE` 仍开放（无冻结码覆盖，后续裁定）。
+
 ### 5.2 状态码使用约束
 
 **401 与 403**

@@ -32,7 +32,7 @@
 
 **检查方法**：Import Linter 分层契约（`api → application → domain`；`infrastructure → domain/application`，禁止反向）；反例样本必须 FAIL。
 
-**当前检查状态**：`PARTIAL`（`verify_dependencies.py` 检查 core←infrastructure←modules 分层方向 + 反例 AV-007；无 Import Linter 完整契约）。
+**当前检查状态**：`PARTIAL`（`python-ai/.importlinter` 4 契约 `lint-imports` → 4 kept；违规探针（rag import langgraph）→ BROKEN exit=1 已证；`verify_dependencies.py` 静态扫描 + 反例 AV-007；目标 backend-python 目录尚未迁移）。
 
 ---
 
@@ -165,7 +165,8 @@
 | 规则 | 当前检查状态 |
 |---|---|
 | PY-011 | `PARTIAL`（`check_ddl.py` M6 迁移工具归属） |
-| PY-001、PY-004、PY-005、PY-007、PY-010、PY-012 | `PARTIAL`（`.ai/scripts/verify_dependencies.py` / `verify_architecture.py` / `verify_database.py` + 反例 AV-007 / AV-008 / AV-005 / DV-005 / AV-004） |
+| PY-001、PY-004、PY-005、PY-007、PY-010、PY-012 | `PARTIAL`（`.ai/scripts/verify_dependencies.py` / `verify_architecture.py` / `verify_database.py` + `python-ai/.importlinter` `lint-imports` 4 kept（分层/禁止 SDK/双向依赖/rag-langgraph）+ 反例 AV-007 / AV-008 / AV-005 / DV-005 / AV-004） |
 | PY-002、PY-003、PY-006、PY-008、PY-009 | `MANUAL` |
 
 > 不得把原型时期的历史 pytest 日志写成「PY 规则已 VERIFIED」。
+> Import Linter 已在 `python-ai/.importlinter` 落地（4 契约 `lint-imports` 4 kept；违规探针 BROKEN exit=1 已证）；目标 `backend-python/` 与 `api/application/domain/infrastructure` 目录尚未迁移（当前是 `core/infrastructure/modules/apps`）。

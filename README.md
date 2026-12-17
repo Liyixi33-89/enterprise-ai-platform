@@ -65,6 +65,6 @@ enterprise-ai-platform/
 
 第九阶段正式开发时，从任务M0.1记录可复现基线/安全负例与修复检查器，M0.2增建Java与Python路径映射，M1身份/两库/manifest/delegation，M2可靠Task/SSE，再逐域迁移模型/Prompt→文档/RAG→Agent/Tool→Workflow/Memory→治理部署。
 
-现有 `scripts/verify.py` 仍引用旧backend/Maven；不要据此宣称全栈PASS。`backend-java/` 当前可独立执行 `mvn -o test`（8 tests：3 契约 + 1 枚举 + 4 ArchUnit 正向/反向）。现有文档检查器不扫描python-ai，需M0.1更新。单独原型命令/边界见 [脚本说明](scripts/README.md)。缺环境BLOCKED、未运行NOT_RUN，不跳过后整体PASS。
+`scripts/verify.py` 已修复（指向 `backend-java`/npm，缺工具 `BLOCKED`，10 步含 `.ai governance` + `import-linter`）——不要据此宣称全栈PASS。`backend-java/` 当前可独立执行 `mvn -o test`（16 tests：common 4 + tenant 1 + bootstrap 11，含 ArchUnit 正向/反向）。现有文档检查器不扫描python-ai，需M0.1更新。单独原型命令/边界见 [脚本说明](scripts/README.md)。缺环境BLOCKED、未运行NOT_RUN，不跳过后整体PASS。
 
 **完成标准：真实页面→Java管理与授权→Python执行→事件/账本/结果→故障恢复证据；不是写完代码或画出架构图。**

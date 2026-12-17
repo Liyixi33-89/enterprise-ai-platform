@@ -53,8 +53,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception ex, HttpServletRequest request) {
         // 不把异常堆栈/SQL/内部路径返回给客户端（ARCH-002 §17）
+        // 500 码：INTERNAL_UNEXPECTED_ERROR（DEC-API-009 / CONTRACT-015 §5.1）；
+        // 不得借用 UPSTREAM_UNAVAILABLE（503 语义）。
         var body = ErrorResponse.ErrorBody.of(
-                ErrorCode.UPSTREAM_UNAVAILABLE, "Internal server error.");
+                ErrorCode.INTERNAL_UNEXPECTED_ERROR, "Unexpected internal error.");
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ErrorResponse.of(body, traceId(request)));
     }

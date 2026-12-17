@@ -1,0 +1,64 @@
+package com.example.platform.bootstrap.security;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * 安全基线测试（ARCH-002 §11 / 安全设计 §1）。
+ *
+ * <p>断言：
+ * <ul>
+ *   <li>未认证访问受保护路径 → 401（默认拒绝，不得放行）；</li>
+ *   <li>已认证访问同一路径 → 非 401（过滤器链放行给 MVC）；</li>
+ *   <li>公开路径（/actuator/health）未认证不返回 401（permitAll 生效）。</li>
+ * </ul>
+ *
+ * <p>⚠️ 本测试只覆盖「过滤器链行为」，不代表 JWT / tenantId / ACL 已实现（属 M1.1 / M1.2）。
+ */
+@WebMvcTest
+@Import({SecurityConfig.class, SecurityConfigTest.ProtectedController.class})
+class SecurityConfigTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @RestController
+    static class ProtectedController {
+
+        @GetMapping("/api/v1/tenants")
+        String tenants() {
+            return "[]";
+        }
+    }
+
+    @Test
+    void protectedPathWithoutAuthReturns401() throws Exception {
+        mockMvc.perform(get("/api/v1/tenants"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithMockUser
+    void protectedPathWithAuthIsNotRejectedBySecurity() throws Exception {
+        int status = mockMvc.perform(get("/api/v1/tenants"))
+                .andReturn().getResponse().getStatus();
+        assertNotEquals(401, status, "已认证请求不应被安全链拒绝");
+    }
+
+    @Test
+    void publicHealthPathIsPermittedWithoutAuth() throws Exception {
+        int status = mockMvc.perform(get("/actuator/health"))
+                .andReturn().getResponse().getStatus();
+        assertNotEquals(401, status, "公开探针路径应 permitAll");
+    }
+}

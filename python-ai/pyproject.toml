@@ -63,6 +63,9 @@ ignore = ["S101", "RUF001", "RUF002", "RUF003"]
 "scripts/**" = ["UP031", "SIM115", "E501", "E402", "E741"]
 # models.py 的 __all__ 按 ddl 文件分组排列（对应 6 个 SQL），刻意不按字母序。
 "src/ai_platform/infrastructure/db/models.py" = ["RUF022", "E501"]
+# Alembic 生成的初始迁移（revision 2810645e0bca）按 autogenerate 原样保留，
+# 长行与 import 顺序由 alembic autogenerate 决定（改它会导致 revision 与 DDL 漂移）。
+"migrations/versions/**" = ["E501", "I001"]
 
 [tool.mypy]
 python_version = "3.11"

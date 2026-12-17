@@ -1,0 +1,111 @@
+name: CI
+
+# 质量门禁依据：docs/02-系统架构/ARCH-010-部署架构环境隔离容灾与运维设计.md §13.1/§13.2
+# 状态语义（AI-RULE-CORE-007/008）：缺工具/目录 = BLOCKED，不得跳过之后整体 PASS。
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  contract-and-docs:
+    name: 共享契约 + 文档一致性 + .ai 治理
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Python deps (contract validators)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyyaml jsonschema
+      - name: 文档一致性（verify_docs --self-test）
+        run: python scripts/verify_docs.py --self-test
+      - name: 契约校验（L2/L3/L4 + 引用完整性）
+        run: python scripts/contracts/validate_contracts.py
+      - name: 测试用例集校验
+        run: python scripts/testcases/validate_testcases.py
+      - name: DDL 结构 + 唯一约束 + C3/C4 + M6 + 迁移 + 回滚
+        run: python database/scripts/check_ddl.py
+      - name: .ai 治理检查器（5 个）
+        run: python .ai/scripts/verify_all.py
+      - name: .ai 正例 + 违规反例（必须 FAIL 的样本）
+        run: python .ai/fixtures/run_fixtures.py
+
+  java:
+    name: Java Pipeline（编译 + JUnit + ArchUnit）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend-java
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: mvn test（18 reactor 模块 + ArchUnit 门禁）
+        run: mvn -B -q test -DforkedProcessTimeoutInSeconds=180
+
+  react:
+    name: React Pipeline（typecheck + lint + Vitest + build）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: typecheck
+        run: npm run typecheck
+      - name: lint
+        run: npm run lint
+      - name: unit tests
+        run: npm run test
+      - name: build
+        run: npm run build
+
+  python-static:
+    name: Python Pipeline（Ruff + Mypy + Pytest）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: python-ai
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install python-ai dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev]"
+      - name: ruff check
+        run: python -m ruff check .
+      - name: mypy
+        run: python -m mypy src apps
+      - name: pytest
+        run: python -m pytest
+      - name: Import Linter（分层/禁止 SDK/双向依赖契约）
+        env:
+          PYTHONPATH: src:.
+        run: |
+          python -m pip install import-linter
+          lint-imports

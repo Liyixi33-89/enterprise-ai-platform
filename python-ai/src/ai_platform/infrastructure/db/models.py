@@ -61,11 +61,11 @@ from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 try:  # pgvector 可选：未安装时降级为 JSONB，SQLite 测试仍可运行
-    from pgvector.sqlalchemy import Vector
+    from pgvector.sqlalchemy import Vector  # type: ignore[import-untyped]
 
     _VECTOR_AVAILABLE = True
 except ImportError:  # pragma: no cover
-    Vector = None  # type: ignore[assignment,misc]
+    Vector = None
     _VECTOR_AVAILABLE = False
 
 # ============================================================================

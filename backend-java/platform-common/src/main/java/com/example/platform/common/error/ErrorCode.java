@@ -35,6 +35,8 @@ public final class ErrorCode {
     public static final String UPSTREAM_UNAVAILABLE = "UPSTREAM_UNAVAILABLE";
     /** 下游超时（504）。 */
     public static final String UPSTREAM_TIMEOUT = "UPSTREAM_TIMEOUT";
+    /** 未预期的内部异常（500）。见 DEC-API-009 / CONTRACT-015 §5.1。 */
+    public static final String INTERNAL_UNEXPECTED_ERROR = "INTERNAL_UNEXPECTED_ERROR";
 
     private ErrorCode() {
     }

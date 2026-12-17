@@ -23,7 +23,7 @@ class ErrorResponseTest {
         var resp = ErrorResponse.of(body, TraceId.of("trace-1"));
 
         assertEquals(ErrorCode.COMMON_SCHEMA_INVALID, resp.error().code());
-        assertEquals("trace-1", resp.traceId().value());
+        assertEquals("trace-1", resp.traceId());
         assertEquals(1, resp.error().details().errors().size());
     }
 
@@ -32,6 +32,8 @@ class ErrorResponseTest {
         assertThrows(IllegalArgumentException.class, () -> TraceId.of(" "));
         assertThrows(IllegalArgumentException.class,
                 () -> ErrorResponse.ErrorBody.of(ErrorCode.COMMON_INVALID_ARGUMENT, ""));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ErrorResponse(ErrorResponse.ErrorBody.of(ErrorCode.COMMON_INVALID_ARGUMENT, "x"), " "));
     }
 
     @Test
@@ -39,5 +41,13 @@ class ErrorResponseTest {
         var details = new ErrorResponse.ErrorDetails(null);
         assertNotNull(details.errors());
         assertTrue(details.errors().isEmpty());
+    }
+
+    @Test
+    void details为null时构造出空errors而非JSONnull() {
+        var body = ErrorResponse.ErrorBody.of(ErrorCode.COMMON_INVALID_ARGUMENT, "bad");
+        assertNotNull(body.details());
+        assertNotNull(body.details().errors());
+        assertTrue(body.details().errors().isEmpty());
     }
 }

@@ -9,7 +9,7 @@
 | 加载入口 | 根 `AGENTS.md`（工具原生入口保留）→ 本目录 |
 
 > ⚠️ **状态声明（必读）**：自动化门禁脚本（`.ai/scripts/`）、违规反例（`.ai/fixtures/`）、执行证据（`.ai/reports/`）**已建立**；
-> 但 CI 接入**尚未建立**，且仅部分规则有静态门禁（其余为 `MANUAL`）。
+> CI 已建立（`.github/workflows/ci.yml`：4 job）；但仅部分规则有静态门禁（其余为 `MANUAL`）。
 > 「规则已写明」≠「检查已生效」≠「生产实现已验收」——三者分开记录。
 
 ---
@@ -101,7 +101,7 @@
 | 自动化门禁 | ✅/⏳ **部分**：`.ai/scripts/` 已建 5 个检查器（架构边界 / 双库隔离 / 契约一致性 / 安全静态 / 依赖分层）+ `verify_all.py`；`frontend/eslint.config.js` 内置 4 条安全规则；其余规则仍 `MANUAL`（见 `AI-GOV-001` §19.1） |
 | 违规反例 | ✅ **已建**：25 反例（架构 10 / 数据库 5 / 契约 4 / 安全 6）全部被拦截 + ESLint 探针反向验证通过 + ArchUnit 3 违规反例 |
 | 执行证据归档 | ✅ `.ai/reports/2026-12-17-ai-gov-gate-evidence.md`（5 检查器 + 反例 + 全局门禁 + ESLint，实测退出码） |
-| CI 强制门禁 | ⏳ 未接入（`verify_all.py` 需手工执行） |
+| CI 强制门禁 | ✅ `.github/workflows/ci.yml`（4 job：契约/文档/.ai、Java、React、Python）；`verify.py` 10 步骤统一门禁（缺工具 BLOCKED 非 PASS） |
 | 生产实现验收 | ⏳ 未开始（Java 工程尚不存在；Python/前端仍是原型） |
 
 **可复跑命令**：

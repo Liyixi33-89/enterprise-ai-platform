@@ -1,0 +1,36 @@
+# 模块错误码 —— internal（内部服务通信）
+#
+# 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
+# 本文件是**视图**：只引用 catalog 已有常量，不重复定义 httpStatus/retryable。
+# 裁定：DEC-API-009（新增 INTERNAL 模块，注册 INTERNAL_UNEXPECTED_ERROR）
+
+version: "1.0"
+lastModified: "2026-12-17"
+
+module: INTERNAL
+description: "内部服务通信与未预期异常错误码"
+
+codes:
+  - code: INTERNAL_UNEXPECTED_ERROR
+    role: "未预期的内部异常（500）"
+    keyPoints: |
+      ⚠️ 不得用于「业务校验失败」——那是 422（COMMON_SCHEMA_INVALID）。
+      ⚠️ 不得用于「依赖不可用 / 上游超时」——那是 503（UPSTREAM_UNAVAILABLE）/ 504（UPSTREAM_TIMEOUT）。
+      retryable=false：未预期异常可能源于代码缺陷或状态损坏，自动重试无意义且可能放大副作用。
+    clientAction: "记录 traceId 后重试或联系运维"
+
+constraints:
+  - rule: "500 只用于未预期内部异常"
+    detail: |
+      未预期内部异常不等于业务失败，也不等于依赖不可用。
+      客户端不得据 500 推断可安全重试。
+    source: "CONTRACT-015 §5.1 / DEC-API-009"
+
+# 常与本模块一并讨论、但**不属于** INTERNAL 的错误码
+relatedCodes:
+  - code: UPSTREAM_UNAVAILABLE
+    note: "依赖服务不可用（503）。属 COMMON 模块；`INTERNAL_DEPENDENCY_UNAVAILABLE` 建议码映射到此。"
+  - code: UPSTREAM_TIMEOUT
+    note: "依赖调用超时（504）。属 COMMON 模块；`INTERNAL_UPSTREAM_TIMEOUT` 建议码映射到此。"
+  - code: COMMON_SCHEMA_INVALID
+    note: "Schema/语义校验失败（422）。属 COMMON 模块。"

@@ -41,6 +41,7 @@ modules:
   TENANT: 租户与组织
   SEC: 安全与授权上下文（Delegation 与授权上下文校验）
   MEMBER: 成员与邀请
+  INTERNAL: 内部服务通信（未预期异常、内部调用）
 
 # ------------------------------------------------------------------------------
 # 错误码定义
@@ -436,6 +437,21 @@ errors:
     message: "Tool input or output violates schema."
     description: "工具入参或出参不符合 Schema。"
     owner: API-007
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  # ===== 内部异常（DEC-API-009：500 无冻结码覆盖，新增 INTERNAL 模块）=====
+  INTERNAL_UNEXPECTED_ERROR:
+    module: INTERNAL
+    httpStatus: 500
+    retryable: false
+    message: "Unexpected internal error."
+    description: >-
+      未预期的内部异常（非业务校验失败、非依赖不可用）。
+      客户端应记录 traceId 后重试或联系运维；retryable=false 因未预期异常可能源于代码缺陷/状态损坏，
+      自动重试无意义且可能放大副作用。
+    owner: API-015
     exposure: internal
     retryCondition: null
     sinceVersion: "1.0"

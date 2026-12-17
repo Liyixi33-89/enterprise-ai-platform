@@ -215,6 +215,7 @@ def check_error_catalog() -> None:
     check_common_sec_error_codes(errors_def, modules)
     check_auth_error_codes(errors_def)
     check_member_error_codes(errors_def, modules)
+    check_internal_error_codes(errors_def, modules)
 
 
 # DEC-DB-006：4 个成员/邀请错误码 —— 固化断言，删/改即 FAIL
@@ -224,6 +225,29 @@ MEMBER_ERROR_EXPECT = {
     "MEMBER_INVITATION_STATE_CONFLICT": ("MEMBER", 409),
     "MEMBER_INVITATION_TOKEN_INVALID": ("MEMBER", 403),
 }
+
+
+# DEC-API-009：INTERNAL_UNEXPECTED_ERROR（500）—— 固化断言，删/改即 FAIL
+INTERNAL_ERROR_EXPECT = {
+    "INTERNAL_UNEXPECTED_ERROR": ("INTERNAL", 500),
+}
+
+
+def check_internal_error_codes(errors_def: dict, modules: dict) -> None:
+    """DEC-API-009：INTERNAL 模块与 500 码已注册（CONTRACT-015 §5.1 与 catalog 不再漂移）。"""
+    if "INTERNAL" not in modules:
+        fail("[L3/errors] DEC-API-009：catalog.modules 缺 INTERNAL 模块")
+    for code, (mod, status) in INTERNAL_ERROR_EXPECT.items():
+        spec = errors_def.get(code)
+        if not spec:
+            fail(f"[L3/errors] DEC-API-009：内部异常错误码缺失: {code}")
+            continue
+        if spec.get("module") != mod:
+            fail(f"[L3/errors] {code}.module 应为 {mod}，实际={spec.get('module')}")
+        if spec.get("httpStatus") != status:
+            fail(f"[L3/errors] {code}.httpStatus 应为 {status}，实际={spec.get('httpStatus')}")
+        if spec.get("retryable") is not False:
+            fail(f"[L3/errors] {code}.retryable 应为 false，实际={spec.get('retryable')}")
 
 
 def check_member_error_codes(errors_def: dict, modules: dict) -> None:
@@ -370,6 +394,7 @@ def check_error_prefix_policy(errors_def: dict, modules: dict) -> None:
         "AGENT": "AGENT_", "RUN": "RUN_", "APPROVAL": "APPROVAL_",
         "FILE": "FILE_", "CONFIG": "CONFIG_", "EVAL": "EVAL_",
         "TENANT": "TENANT_", "SEC": "SEC_", "MEMBER": "MEMBER_",
+        "INTERNAL": "INTERNAL_",
     }
 
     missing_frozen = FROZEN_CODES - set(errors_def)

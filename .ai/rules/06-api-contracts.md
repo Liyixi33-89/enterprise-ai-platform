@@ -168,4 +168,4 @@
 | API-001、API-005、API-011 | `PARTIAL`（`verify_contracts.py` + 反例 CV-001 / CV-002 / CV-003；`validate_contracts.py` 公共 Schema） |
 | API-002、API-004、API-006 ~ API-010、API-012 | `MANUAL` |
 
-**可复跑命令**：`python scripts/contracts/validate_contracts.py`（当前：错误码 49 / 模块视图 13 / 安全契约 11 / 授权原因码 17 / Fixture 正 12 负 18）。
+**可复跑命令**：`python scripts/contracts/validate_contracts.py`（当前：错误码 50 / 模块视图 14 / 安全契约 11 / 授权原因码 17 / Fixture 正 12 负 18）。
