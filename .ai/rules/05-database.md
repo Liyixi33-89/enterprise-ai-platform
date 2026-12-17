@@ -74,7 +74,7 @@
 
 **检查方法**：DB 权限检查（运行期账号角色、连接串配置）。
 
-**当前检查状态**：`PARTIAL`（`RoleIsolationIT` 真实 PostgreSQL 负向测试：`platform_app_role` 连 engine 库被拒、`platform_readonly_role` 只读；`V016__create_roles_and_grants.sql` 落地 ADR-203 §5.1 三角色；engine 侧角色（`engine_owner_role`/`ai_engine_app_role`）尚未建脚本）。
+**当前检查状态**：`PARTIAL`（`RoleIsolationIT` 真实 PostgreSQL 负向测试：`platform_app_role` 连 engine 库被拒、`platform_readonly_role` 只读；`V016__create_roles_and_grants.sql` 落地 ADR-203 §5.1 三角色；engine 侧角色已建：Alembic `7c1d9e4a2b30`（`engine_owner_role`/`ai_engine_app_role`/`engine_readonly_role`）+ `verify_engine_roles_pg.py` 真实 PG 验证跨库拒绝/无 DDL/只读）。
 
 ---
 
@@ -155,7 +155,7 @@
 | DB-004 | `IMPLEMENTED`（`check_ddl.py` C4 跨库红线 + `verify_database.py` 跨库限定名 + 反例 DV-003） |
 | DB-008 | `IMPLEMENTED`（`check_ddl.py` migrations/rollback 门禁） |
 | DB-001、DB-002、DB-003、DB-006、DB-007、DB-010 | `PARTIAL`（`check_ddl.py` + `verify_database.py` 静态覆盖 + 反例 DV-001 / DV-002 / DV-003 / DV-004；`RoleIsolationIT` 真实 PG 权限测试） |
-| DB-005 | `PARTIAL`（`RoleIsolationIT`：`platform_app_role` 连 engine 库被拒 / 无 DDL；`V016` 三角色；engine 侧角色未建脚本） |
+| DB-005 | `PARTIAL`（`RoleIsolationIT`：`platform_app_role` 连 engine 库被拒 / 无 DDL；`V016` + `7c1d9e4a2b30` 六角色已建；`verify_engine_roles_pg.py` 验证 engine 侧跨库拒绝/无 DDL/只读） |
 | DB-009、DB-011、DB-012 | `MANUAL` |
 
 **可复跑命令**：`python database/scripts/check_ddl.py`（当前 platform 82 表 / docs 108 表，C3/C4/M6 全过）。

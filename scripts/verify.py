@@ -31,6 +31,23 @@ def _tcp_open(host: str, port: int, timeout: float = 1.5) -> bool:
     finally:
         s.close()
 
+
+def _python_ai_interpreter() -> str | None:
+    """选择可运行 python-ai 脚本的解释器：优先 .venv，其次系统 python（需 alembic+psycopg）。"""
+    venv = PYTHON_AI / ".venv" / "Scripts" / "python.exe"
+    if os.name != "nt":
+        venv = PYTHON_AI / ".venv" / "bin" / "python"
+    candidates = [str(venv)] if venv.is_file() else []
+    candidates.append(sys.executable)
+    for exe in candidates:
+        probe = subprocess.run(
+            [exe, "-c", "import alembic, psycopg; print('ok')"],
+            capture_output=True, text=True,
+        )
+        if probe.returncode == 0:
+            return exe
+    return None
+
 ROOT = Path(__file__).resolve().parents[1]
 FRONTEND = ROOT / "frontend"
 JAVA = ROOT / "backend-java"
@@ -117,6 +134,35 @@ def main() -> int:
             JAVA,
         ):
             return summarize()
+
+        # M1.1 engine 侧：Alembic 迁移链 + ai_engine_db 角色隔离（真实 PG）
+        # 与 Java IT 共用同一 PG（15437）；不可用 → BLOCKED。优先用 python-ai/.venv 解释器。
+        if it_enabled:
+            py_ai = _python_ai_interpreter()
+            if py_ai is None:
+                blocked("python engine IT (Alembic/Roles)",
+                        "无可用的 python-ai 解释器（创建 .venv 或保证系统 python 有 alembic/psycopg）")
+            else:
+                it_env = dict(os.environ)
+                it_env.setdefault("PGHOST", "127.0.0.1")
+                it_env.setdefault("PGPORT", "15437")
+                it_env.setdefault("PGUSER", "postgres")
+                for label, script in (
+                    ("python engine Alembic（迁移链 vs ddl 等价）", "scripts/verify_alembic_pg.py"),
+                    ("python engine 角色隔离（跨库拒绝/无 DDL/只读）",
+                     "scripts/verify_engine_roles_pg.py"),
+                ):
+                    print(f"\n=== {label} ===", flush=True)
+                    print(f"$ python {script}  (cwd={PYTHON_AI})", flush=True)
+                    r = subprocess.run([py_ai, script], cwd=PYTHON_AI, env=it_env)
+                    if r.returncode != 0:
+                        print(f"FAIL: {label} exited with {r.returncode}", flush=True)
+                        _record(label, "FAIL")
+                        return summarize()
+                    _record(label, "PASS")
+        else:
+            blocked("python engine IT (Alembic/Roles)",
+                    "无可连的 IT PostgreSQL（设 PLATFORM_IT_DB_URL 或启动 15437 的 PG 后重跑）")
 
     # Import Linter（Python 分层契约；未安装则 BLOCKED，不伪装 PASS）
     lint_imports = "lint-imports.exe" if os.name == "nt" else "lint-imports"

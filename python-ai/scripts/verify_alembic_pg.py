@@ -13,7 +13,9 @@ PY_ROOT = os.path.dirname(HERE)
 REPO = os.path.dirname(PY_ROOT)
 DDL_DIR = os.path.join(REPO, 'database', 'ai_engine_db', 'ddl')
 
-PGHOST, PGPORT, PGUSER = '127.0.0.1', 55436, 'postgres'
+PGHOST = os.environ.get('PGHOST', '127.0.0.1')
+PGPORT = int(os.environ.get('PGPORT', '55436'))
+PGUSER = os.environ.get('PGUSER', 'postgres')
 A, B = 'alc_ref', 'alc_head'
 
 import psycopg

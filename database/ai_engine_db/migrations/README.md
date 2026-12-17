@@ -34,6 +34,16 @@ python-ai/
 | 与 `ddl/` 结构等价（C2） | ✅ 列 421 / 索引 86 / 约束 183 **全一致** |
 | `models.py` 与 `ddl/` 一致 | ✅ 表 26/26，列/约束名全等，无 M3 违规 |
 
+**2026-12-17 补：revision `7c1d9e4a2b30_engine_roles_and_grants`**（`down_revision=2810645e0bca`）：
+- 创建 engine 侧三角色 `engine_owner_role` / `ai_engine_app_role` / `engine_readonly_role`（ADR-203 §5.1）
+- `REVOKE CREATE ON SCHEMA public FROM PUBLIC` + `ALTER SCHEMA public OWNER TO engine_owner_role`
+- CONNECT 动态库名（`current_database()`）：`REVOKE ... FROM PUBLIC` 后 `GRANT` 给 app/readonly
+- DML 给 `ai_engine_app_role`；SELECT 给 `engine_readonly_role`；`ALTER DEFAULT PRIVILEGES`
+- 复验：`PGPORT=15437 python scripts/verify_alembic_pg.py` → PASS（列 421 / 索引 86 / 约束 193）；
+  `PGPORT=15437 python scripts/verify_engine_roles_pg.py` → PASS（跨库拒绝 / 无 DDL / 只读）
+- ⚠️ 本机 WSL 无 pgvector（`pg_available_extensions` 无 `vector`）→ 验证按 `verify_alembic_pg.py`
+  的降级方式（`Vector` 临时改 `TEXT`，验证后恢复）；真实 pgvector 安装属部署环境要求
+
 复现命令：
 
 ```bash

@@ -113,9 +113,20 @@
 - `uv run --frozen` 在本机 Windows 报 `拒绝访问 (os error -2147024891)`（安装 wheel trampoline 时被杀软/权限拦截）→ 改用 `uv sync --frozen --extra dev` + `.venv\Scripts\python.exe` 验证，ruff/mypy/pytest 全过（`uv run` 仅 CI Linux 使用）
 - `uv pip install` 无 `--frozen` 选项 → CI 改用 `uv sync --frozen`（项目环境标准用法）
 
+## 3E. 第五轮：engine 侧 Alembic 全链路 + 角色隔离（2026-12-17 下午实测）
+
+| 项 | 结果 |
+|---|---|
+| 新 Alembic revision `7c1d9e4a2b30_engine_roles_and_grants` | ✅ `down_revision=2810645e0bca`；创建 `engine_owner_role`/`ai_engine_app_role`/`engine_readonly_role` + 授权 + `ALTER DEFAULT PRIVILEGES` |
+| `PGPORT=15437 python scripts/verify_alembic_pg.py` | ✅ PASS — `alembic upgrade head` exit 0；与 ddl 等价：列 421（embedding 跳过）/ 索引 86 / 约束 193 |
+| `PGPORT=15437 python scripts/verify_engine_roles_pg.py` | ✅ PASS — `ai_engine_app_role` 连本库成功（27 表）、连 platform 探测库被拒（permission denied）、无 DDL（CREATE TABLE 被拒）、`engine_readonly_role` 只读 |
+| `python scripts/verify.py` | ✅ PASS 13/13（新增：python engine Alembic、python engine 角色隔离） |
+
+**环境限制（如实）**：WSL PostgreSQL 16.16 无 `vector` 扩展（`pg_available_extensions` 无 `vector`，无 `postgresql-16-pgvector` 包）→ Alembic 验证按 `verify_alembic_pg.py` 内置降级（`Vector` → `TEXT`，验证后恢复），**真实 pgvector 扩展未验证**。
+
 ## 4. 尚未验证（如实）
 
-- 运行期测试：真实 PostgreSQL（已部分验证：Flyway 空库迁移 + 账号隔离）；MQ / Provider / E2E → `NOT_RUN`
+- 运行期测试：真实 PostgreSQL（已部分验证：Flyway 空库迁移 + 双库角色隔离 + engine Alembic 链）；pgvector 真实扩展未验；MQ / Provider / E2E → `NOT_RUN`
 - ArchUnit 业务模块实现期检查（当前业务模块仅有分层空包 + common 基础类型）→ 部分（骨架门禁已 PASS）
 - CI：`f1d8988` 首次真实运行通过；后续提交的 CI 结果待确认
 - Secret Scanner 完整引擎（本仓库仅有正则静态扫描 `verify_security.py`）→ 部分
