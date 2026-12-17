@@ -18,16 +18,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * <p>⚠️ 本类名以 {@code IT} 结尾，默认 surefire 不拾取（CI 安全）；需显式运行：
  * <pre>
  *   cd backend-java
- *   mvn -o test -Dtest=FlywayMigrationIT -DfailIfNoSpecifiedTests=false
+ *   mvn -o test -Dtest=FlywayMigrationIT -DfailIfNoSpecifiedTests=false -pl platform-bootstrap -am
  * </pre>
  *
- * <p>环境：WSL PostgreSQL 16.15（127.0.0.1:55436, trust 认证）上的空库 {@code platform_it_db}。
- * 连接串可用 {@code PLATFORM_IT_DB_URL} 覆盖。
+ * <p>环境：本机 / WSL PostgreSQL（默认 127.0.0.1:15437，trust 认证）。
+ * 连接串可用 {@code PLATFORM_IT_DB_URL} 覆盖；本类会先 DROP/CREATE 目标库，
+ * 保证「空库」前提可重复执行（不可指向生产库）。
  *
  * <p>断言：
  * <ul>
- *   <li>Flyway 迁移成功（V001～V015 + R__ 可重复迁移）；</li>
- *   <li>迁移后表数量 = 82（与 database/platform_db/ddl 权威源一致）；</li>
+ *   <li>Flyway 迁移成功（V001～V016 + R__ 可重复迁移）；</li>
+ *   <li>迁移后业务表数量 = 82（与 database/platform_db/ddl 权威源一致）；</li>
  *   <li>关键表存在（sys_tenant / sys_user / sys_tenant_member / sys_member_invitation / platform_outbox / platform_inbox）；</li>
  *   <li>种子数据：sys_role = 7 个内置角色；sys_permission(tenant_id=0) = 101 条。</li>
  * </ul>
@@ -36,6 +37,8 @@ class FlywayMigrationIT {
 
     private static final String DEFAULT_URL =
             "jdbc:postgresql://127.0.0.1:15437/platform_it_db?user=postgres";
+    private static final String ADMIN_URL =
+            "jdbc:postgresql://127.0.0.1:15437/postgres?user=postgres";
 
     @Test
     void 空库执行Flyway迁移且表与种子符合预期() throws Exception {
@@ -49,6 +52,8 @@ class FlywayMigrationIT {
             locations = "filesystem:../../database/platform_db/migrations";
         }
 
+        resetEmptyDatabase();
+
         Flyway flyway = Flyway.configure()
                 .dataSource(url, "", "")
                 .locations(locations)
@@ -60,7 +65,8 @@ class FlywayMigrationIT {
 
         var info = flyway.info();
         MigrationInfo[] applied = info.applied();
-        assertTrue(applied.length >= 17, "应至少应用 17 个迁移（V001~V015 + 2 个 R__ 种子）");
+        assertTrue(applied.length >= 18,
+                "应至少应用 18 个迁移（V001~V016 + 2 个 R__ 种子）");
 
         try (Connection conn = DriverManager.getConnection(url);
              Statement st = conn.createStatement()) {
@@ -89,6 +95,23 @@ class FlywayMigrationIT {
         try (ResultSet rs = st.executeQuery(sql)) {
             rs.next();
             return rs.getInt(1);
+        }
+    }
+
+    /**
+     * 重置为「空库」：DROP DATABASE + CREATE DATABASE（保证测试可重复执行）。
+     *
+     * <p>⚠️ 不可指向生产库；测试库名固定在 {@code platform_it_db}。
+     */
+    static void resetEmptyDatabase() throws Exception {
+        String adminUrl = System.getenv("PLATFORM_IT_ADMIN_URL");
+        if (adminUrl == null || adminUrl.isBlank()) {
+            adminUrl = ADMIN_URL;
+        }
+        try (Connection admin = DriverManager.getConnection(adminUrl);
+             Statement st = admin.createStatement()) {
+            st.execute("DROP DATABASE IF EXISTS platform_it_db WITH (FORCE)");
+            st.execute("CREATE DATABASE platform_it_db");
         }
     }
 }

@@ -3,7 +3,7 @@ name = "enterprise-ai-platform"
 version = "0.1.0"
 description = "Enterprise AI Agent / RAG platform: model gateway, RAG, LangGraph agents, workflow, governance"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "fastapi==0.166.0",
     "uvicorn[standard]==0.56.0",
@@ -48,7 +48,7 @@ markers = [
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC", "S", "RUF"]
@@ -68,7 +68,7 @@ ignore = ["S101", "RUF001", "RUF002", "RUF003"]
 "migrations/versions/**" = ["E501", "I001"]
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 strict = true
 warn_unused_ignores = true
 files = ["src", "apps"]

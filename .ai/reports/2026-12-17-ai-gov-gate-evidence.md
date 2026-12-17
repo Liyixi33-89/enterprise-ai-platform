@@ -96,6 +96,23 @@
 3. `PlatformApplicationTest` 的 `ErrorResponse` 序列化曾抛 `HttpMediaTypeNotAcceptableException`（已在上轮修）。
 4. `DB-009 §2.2` 角色命名（`engine_app`/`platform_app`/`platform_migration`）与真源 `ADR-203 §5.1`（`*_role`）不一致 → 登记 `DEP-ADR203-004`（以 ADR-203 为准，DB-009 加差异说明）。
 
+## 3D. 第四轮：M0.1 余项（2026-12-17 下午实测）
+
+| 项 | 结果 |
+|---|---|
+| Python 版本校准 | `requires-python` / ruff `target-version` / mypy `python_version` → 3.12 |
+| Python 锁文件 | `python-ai/uv.lock`（uv 0.12.10 `uv lock` → 72 packages，484 KB）；CI 改 `uv sync --frozen --extra dev` + `uv run --frozen` |
+| Node engines | `frontend/package.json` `engines.node >=22.12.0`（Vite 8 / Vitest 5 要求）；npm 依赖树完整 |
+| 运行期安全反例 | `python-ai/tests/security/test_negative_security.py`：2 个 `xfail(strict=True)`（假审批 SEC-014 / 后置 ACL DATA-001）→ `pytest` 结果 **73 passed, 2 xfailed**；缺陷修复后会自动 XPASS 提醒转正 |
+| Python 静态 | ruff `All checks passed`；mypy `33 source files` 无问题；`.venv` 由 `uv sync --frozen --extra dev` 创建（gitignore 已覆盖） |
+| IT 可重复性 | `FlywayMigrationIT` 增加 `resetEmptyDatabase()`（DROP/CREATE `platform_it_db`）→ 连续两次 `mvn test -Dtest=FlywayMigrationIT,RoleIsolationIT` 均 PASS |
+| `scripts/verify.py` | 11 步 PASS（含 IT） |
+
+**本轮发现的细节**：
+
+- `uv run --frozen` 在本机 Windows 报 `拒绝访问 (os error -2147024891)`（安装 wheel trampoline 时被杀软/权限拦截）→ 改用 `uv sync --frozen --extra dev` + `.venv\Scripts\python.exe` 验证，ruff/mypy/pytest 全过（`uv run` 仅 CI Linux 使用）
+- `uv pip install` 无 `--frozen` 选项 → CI 改用 `uv sync --frozen`（项目环境标准用法）
+
 ## 4. 尚未验证（如实）
 
 - 运行期测试：真实 PostgreSQL（已部分验证：Flyway 空库迁移 + 账号隔离）；MQ / Provider / E2E → `NOT_RUN`
