@@ -9,8 +9,10 @@
 | 建立日期 | 2026-12-17 |
 | 技术基线 | Java 21 / Spring Boot 3 / Spring Security / MyBatis / Springdoc（版本以 `docs/02-系统架构/版本基线.md` 的 M0.1 锁定为准） |
 
-> ⚠️ **当前事实**：Java 工程**尚不存在**（`README.md`「当前真实状态」/ `版本基线.md` §1「Java 当前工程不存在」）。
-> 全部 JAVA 规则的检查状态为 `MANUAL`——**没有任何 ArchUnit 或编译门禁可执行**。
+> ⚠️ **当前事实（2026-12-17 更新）**：`backend-java/` 多模块骨架已建立（17 模块 + 父 POM，
+> Spring Boot 3.5.5 / Java 21），`mvn -o test` 通过 8 个测试（含 ArchUnit 架构门禁与违规反例）。
+> 但**业务模块仅有分层空包与 common 基础类型**——Java 尚未实现任何业务功能；
+> JAVA-001/002/003/004/007/010 为 `PARTIAL`（有静态门禁 + 反例），其余仍 `MANUAL`。
 
 ---
 
@@ -33,7 +35,7 @@
 
 **检查方法**：ArchUnit 测试（Domain 包只能依赖 JDK 与本模块 domain 类型）；代码审查。反例样本：Domain 类中出现 `@Entity` / `@Service` / `org.springframework.*` 必须 FAIL。
 
-**当前检查状态**：`MANUAL`（Java 工程未创建；ArchUnit 未配置）。
+**当前检查状态**：`PARTIAL`（`ArchUnit` `ModuleArchTest` 验证 15 个业务模块 domain 不依赖框架；违规反例 `BadDomainService` 被 `ArchRulesNegativeTest` 拦截）。
 
 ---
 
@@ -43,7 +45,7 @@
 
 **检查方法**：ArchUnit `noClasses().that().resideInAPackage("..domain..").should().dependOnClassesThat()...`；反例样本必须 FAIL。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`PARTIAL`（同上：`ArchRules.domainMustNotDependOnFrameworks` 覆盖 Spring/MyBatis/JPA/Servlet；反例 FAIL 已证）。
 
 ---
 
@@ -53,7 +55,7 @@
 
 **检查方法**：架构测试（跨模块不得直接引用他模块 Repository/Mapper 类型）；代码审查。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`PARTIAL`（`ArchUnit` `ModuleArchTest`：业务模块只能依赖「模块划分.md §2 允许集合 + common」；跨模块 Repository/Mapper 未单独断言）。
 
 ---
 
@@ -63,7 +65,7 @@
 
 **检查方法**：数据库权限测试（Java 账号不得有 `ai_engine_db` 权限）+ 代码扫描（无 `ai_engine_db` 连接串/表名）。
 
-**当前检查状态**：`MANUAL`（无 Java 工程；`check_ddl.py` 的 C4 跨库红线目前只校验 DDL 文本，不等同于运行期权限验证）。
+**当前检查状态**：`PARTIAL`（`verify_dependencies.py` 新增 `check_java_engine_db_reference`（静态：Java 源码/配置无 ai_engine_db 连接串）+ 反例 AV-010；运行期 DB 权限测试未建）。
 
 ---
 
@@ -73,7 +75,7 @@
 
 **检查方法**：模块测试 + 代码审查（配置对象、版本、发布逻辑在 Java 侧）。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`MANUAL`（Java 工程已建但业务模块尚未实现；无断言）。
 
 ---
 
@@ -83,7 +85,7 @@
 
 **检查方法**：集成测试 + 代码审查（无第二套账本、审批状态机只在 Java）。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`MANUAL`（同上；无断言）。
 
 ---
 
@@ -93,7 +95,7 @@
 
 **检查方法**：依赖扫描（`pom.xml` / 依赖清单不得含 Spring AI / LangChain4j / 模型供应商 SDK）+ 代码审查。
 
-**当前检查状态**：`MANUAL`（无 Java 工程可扫）。
+**当前检查状态**：`PARTIAL`（`verify_dependencies.py` 扫描 backend-java 的 18 个构建文件（pom.xml）+ 反例 AV-009；修复了原 walk 按扩展名过滤 pom.xml 永不命中的 bug）。
 
 ---
 
@@ -103,7 +105,7 @@
 
 **检查方法**：契约测试 + 架构测试（Port 定义在被调用方模块、实现放在 infrastructure、由 bootstrap 装配）。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`MANUAL`（Port 契约测试未建；当前无 EngineValidationPort 实现）。
 
 ---
 
@@ -113,7 +115,7 @@
 
 **检查方法**：集成测试（validate 回执 hash 与发布版本 hash 不一致 → 拒绝发布）。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`MANUAL`（发布校验流程未实现）。
 
 ---
 
@@ -123,7 +125,7 @@
 
 **检查方法**：依赖检查 + 代码审查（Java 侧不出现 Python 执行层/ORM 类依赖；治理逻辑不写在 Python）。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`PARTIAL`（`verify_dependencies.py` 扫描 Java 构建文件无禁用依赖；Python 执行层技术未进 Java 侧）。
 
 ---
 
@@ -131,6 +133,9 @@
 
 | 规则 | 当前检查状态 |
 |---|---|
-| JAVA-001 ~ JAVA-010（全部 10 条） | `MANUAL`（Java 工程未创建，ArchUnit / 依赖扫描 / 契约测试均未建立） |
+| JAVA-001、JAVA-002、JAVA-003 | `PARTIAL`（`backend-java/platform-bootstrap` 的 ArchUnit `ModuleArchTest` 覆盖 15 个业务模块分层与依赖集合；反例 `ArchRulesNegativeTest` 3 条全部被拦截 FAIL） |
+| JAVA-004、JAVA-007、JAVA-010 | `PARTIAL`（`verify_dependencies.py` 扫描 18 个 Java 构建文件 + `.java/.yml` 配置：无禁用模型 SDK、无 `ai_engine_db` 连接串；反例 AV-009 / AV-010 被拦截） |
+| JAVA-005、JAVA-006、JAVA-008、JAVA-009 | `MANUAL`（业务模块尚未实现，无对应断言） |
 
 **现有脚本能做的间接检查**：`database/scripts/check_ddl.py` 的 C4 跨库红线条目（属 DB 域，不替代 JAVA-004 的运行期权限测试）。
+**ArchUnit 反例**：`arch.fixtures.violation.*`（domain 依赖框架 / API 直接依赖 infrastructure / common 依赖业务模块）——同一条规则对反例必须 FAIL。

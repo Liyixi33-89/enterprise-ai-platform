@@ -9,7 +9,7 @@ Java是平台业务管理与治理中心；Python是AI能力执行中心；React
 ## 当前真实状态
 
 - 本轮完成**文档架构升级**，没有生成Java后端、修改Python/React代码、安装依赖或启动服务。
-- 当前代码仍为 `python-ai/` 与 `frontend/` 原型；Java工程尚不存在。
+- 当前代码仍为 `python-ai/` 与 `frontend/` 原型；Java 多模块骨架已建（`backend-java/`，17 模块 + ArchUnit 门禁，2026-12-17），但**业务功能尚未实现**（仅分层空包与 common 基础类型）。
 - Python有模型网关接口、内存Prompt/RAG/Memory、手写Agent循环、基础Workflow、SQLAlchemy模型/Alembic环境；没有正式迁移、真实Provider、pgvector、持久Worker或实际LangGraph图。
 - 前端当前单SPA五页：对话、RAG、Prompt、Tool、Monitoring；不是已完成双工作区/三复杂工作台。
 - 历史73项Python/16项前端测试只证明原型部分行为，本轮未重跑业务门禁；旧Java/电商测试不能用于此架构。
@@ -65,6 +65,6 @@ enterprise-ai-platform/
 
 第九阶段正式开发时，从任务M0.1记录可复现基线/安全负例与修复检查器，M0.2增建Java与Python路径映射，M1身份/两库/manifest/delegation，M2可靠Task/SSE，再逐域迁移模型/Prompt→文档/RAG→Agent/Tool→Workflow/Memory→治理部署。
 
-现有 `scripts/verify.py` 仍引用旧backend/Maven；不要据此宣称全栈PASS。现有文档检查器不扫描python-ai，需M0.1更新。单独原型命令/边界见 [脚本说明](scripts/README.md)。缺环境BLOCKED、未运行NOT_RUN，不跳过后整体PASS。
+现有 `scripts/verify.py` 仍引用旧backend/Maven；不要据此宣称全栈PASS。`backend-java/` 当前可独立执行 `mvn -o test`（8 tests：3 契约 + 1 枚举 + 4 ArchUnit 正向/反向）。现有文档检查器不扫描python-ai，需M0.1更新。单独原型命令/边界见 [脚本说明](scripts/README.md)。缺环境BLOCKED、未运行NOT_RUN，不跳过后整体PASS。
 
 **完成标准：真实页面→Java管理与授权→Python执行→事件/账本/结果→故障恢复证据；不是写完代码或画出架构图。**

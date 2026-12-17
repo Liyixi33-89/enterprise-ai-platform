@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: platform-java
+  # Java 只连接 platform_db（ARCH-002 §7.1）；ai_engine_db 属 Python，Java 禁止连接。
+  datasource:
+    url: ${PLATFORM_DB_URL:jdbc:postgresql://localhost:5432/platform_db}
+    username: ${PLATFORM_DB_USER:platform_app}
+    password: ${PLATFORM_DB_PASSWORD:}
+  flyway:
+    enabled: ${PLATFORM_FLYWAY_ENABLED:false}
+    locations: classpath:db/migration
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    context-path: /
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+logging:
+  level:
+    root: INFO

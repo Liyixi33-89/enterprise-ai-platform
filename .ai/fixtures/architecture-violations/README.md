@@ -19,6 +19,10 @@
 | AV-004 | `case-rag-langgraph/python-ai/src/ai_platform/modules/rag/engine.py` | `AI-RULE-PY-012`（RAG 绑定 langgraph） | `verify_architecture.py` FAIL |
 | AV-005 | `case-python-platform-db/python-ai/src/ai_platform/core/bad.py` | `AI-RULE-PY-007`（连接串指向 platform_db） | `verify_architecture.py` FAIL |
 | AV-006 | `case-agent-workflow-cycle/python-ai/src/ai_platform/modules/{agent,workflow}/*.py` | `AI-RULE-ARCH-013`（双向依赖） | `verify_architecture.py` FAIL |
+| AV-007 | `case-python-reverse-dependency/python-ai/src/ai_platform/modules/rag/engine.py` | `AI-RULE-PY-001` / `PY-003`（modules 反向依赖 infrastructure） | `verify_dependencies.py` FAIL `[PY-001]` |
+| AV-008 | `case-provider-sdk-in-business/python-ai/src/ai_platform/modules/agent/runtime.py` | `AI-RULE-PY-004` / `PY-005`（业务模块直接 import openai） | `verify_dependencies.py` FAIL `[PY-005]` |
+| AV-009 | `case-java-forbidden-sdk/backend-java/pom.xml` | `AI-RULE-ARCH-003` / `JAVA-007`（Java 引入 Spring AI） | `verify_dependencies.py` FAIL `[ARCH-003/JAVA-007]` |
+| AV-010 | `case-java-engine-db/backend-java/platform-bootstrap/src/main/resources/application.yml` | `AI-RULE-JAVA-004`（Java 连接 ai_engine_db） | `verify_dependencies.py` FAIL `[JAVA-004]` |
 
 ## 验证命令（由 `run_fixtures.py` 自动执行）
 

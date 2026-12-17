@@ -662,16 +662,17 @@ Python 工程质量门禁：
 | **`.ai/scripts/verify_database.py`** | DB-001 / DB-002 / DB-003·004 / DB-006 / PY-010 | 双库表前缀隔离、跨库限定名、业务表 tenant_id、`create_all` 守卫 |
 | **`.ai/scripts/verify_contracts.py`** | API-001 / API-003 / API-011 / DATA reasonCode | OpenAPI 前缀边界、CONTRACT-001 引用存在性、错误码↔模块视图双向覆盖、SC-016↔SC-004 enum |
 | **`.ai/scripts/verify_security.py`** | SEC-004 / SEC-005 / SEC-018 / SEC-022 / FE-006 | 裸信任头、JWT 未验签、密钥/凭据字面量、危险 HTML 渲染、Token 进 URL |
-| **`.ai/scripts/verify_dependencies.py`** | PY-001 / PY-004 / PY-005（PY-002 等 NOT_APPLICABLE） | Python 分层反向依赖、Provider SDK 位置、业务模块 httpx 直连、Java 禁用 SDK |
+| **`.ai/scripts/verify_dependencies.py`** | PY-001 / PY-004 / PY-005 / ARCH-003 / JAVA-004 / JAVA-007 / JAVA-010（PY-002 NOT_APPLICABLE） | Python 分层反向依赖、Provider SDK 位置、业务模块 httpx 直连、Java 18 个构建文件无禁用模型 SDK、Java 无 `ai_engine_db` 连接串 |
 | **`.ai/scripts/verify_all.py`** | 汇总 | 依次运行上述 5 个检查器 |
-| **`.ai/fixtures/run_fixtures.py`** | 正例 + 反例 | 5 正例（真实仓库 PASS）+ 23 反例（违规必须 FAIL，含规则标签） |
+| **`.ai/fixtures/run_fixtures.py`** | 正例 + 反例 | 5 正例（真实仓库 PASS）+ 25 反例（违规必须 FAIL，含规则标签） |
+| **`backend-java/platform-bootstrap` ArchUnit** | JAVA-001 / JAVA-002 / JAVA-003（+ 模块依赖集合 / common 边界） | `ModuleArchTest` 覆盖 15 个业务模块；`ArchRulesNegativeTest` 3 条违规反例必须 FAIL（`mvn -o test` → 8 tests PASS） |
 | **`frontend/eslint.config.js`** | ARCH-006 / FE-005 / FE-006 / SEC-022 | ESLint 扁平配置 + 4 条 `no-restricted-syntax` 安全规则（探针反向验证已捕获） |
 
 **尚未建立**（对应规则当前仅有「人工检查」或「无检查机制」）：
-ArchUnit（Java 工程尚不存在）、Import Linter（Python 工程尚未加装）、
-Secret Scanner 完整引擎（本仓库仅有正则静态扫描 `verify_security.py`）、CI/CD 强制门禁
-（`.ai/scripts/` 与 `.ai/fixtures/` 已建，但**未接入 CI**；`verify_all.py` 需手工执行）。
-**已补建**：`frontend/eslint.config.js`（ESLint 安全规则，4 条自定义 `no-restricted-syntax`）。
+Import Linter（Python 工程尚未加装）、Secret Scanner 完整引擎（本仓库仅有正则静态扫描 `verify_security.py`）、
+CI/CD 强制门禁（`.ai/scripts/` 与 `.ai/fixtures/` 已建，但**未接入 CI**；`verify_all.py` 需手工执行）。
+**已补建**：`frontend/eslint.config.js`（ESLint 安全规则，4 条自定义 `no-restricted-syntax`）；
+`backend-java/platform-bootstrap` ArchUnit 门禁（`ModuleArchTest` + `ArchRulesNegativeTest`）。
 
 ### 19.2 本文件落地状态
 
@@ -688,6 +689,7 @@ Secret Scanner 完整引擎（本仓库仅有正则静态扫描 `verify_security
 | `.ai/fixtures/` | ✅ 已创建（2026-12-17：architecture-violations 8 + database-violations 5 + contract-violations 4 + security-negative-cases 6 + `run_fixtures.py`） |
 | `.ai/reports/` | ✅ 已创建（2026-12-17：`README.md` + `2026-12-17-ai-gov-gate-evidence.md`） |
 | `frontend/eslint.config.js` | ✅ 已创建（2026-12-17：ESLint 扁平配置 + 4 条安全自定义规则） |
+| `backend-java/` | ✅ 已创建（2026-12-17：17 模块多模块骨架 + 父 POM + ArchUnit 门禁；`mvn -o test` 8 tests PASS） |
 | 根目录 `AGENTS.md` 加载入口指向 `.ai/` | ✅ 已更新（2026-12-17） |
 
 当前项目不是一个已经全部通过这些规则的生产系统。

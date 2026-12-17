@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 故意违规反例 AV-009：Java 引入禁止的模型/推理 SDK（AI-RULE-ARCH-003 / JAVA-007） -->
+<project>
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.example.platform</groupId>
+  <artifactId>platform-bad</artifactId>
+  <version>0.0.1</version>
+  <dependencies>
+    <dependency>
+      <groupId>org.springframework.ai</groupId>
+      <artifactId>spring-ai-core</artifactId>
+      <version>1.0.0</version>
+    </dependency>
+  </dependencies>
+</project>

@@ -47,6 +47,8 @@ CASES = [
     ("security-negative-cases/case-secret-in-url", "verify_security.py", "[FE-006]"),
     ("architecture-violations/case-python-reverse-dependency", "verify_dependencies.py", "[PY-001]"),
     ("architecture-violations/case-provider-sdk-in-business", "verify_dependencies.py", "[PY-005]"),
+    ("architecture-violations/case-java-forbidden-sdk", "verify_dependencies.py", "[ARCH-003/JAVA-007]"),
+    ("architecture-violations/case-java-engine-db", "verify_dependencies.py", "[JAVA-004]"),
 ]
 
 

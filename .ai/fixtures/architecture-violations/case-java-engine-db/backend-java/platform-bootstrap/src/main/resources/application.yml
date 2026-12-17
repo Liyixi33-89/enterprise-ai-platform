@@ -1,0 +1,5 @@
+# 故意违规反例 AV-010：Java 连接 ai_engine_db（AI-RULE-JAVA-004）
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/ai_engine_db
+    username: engine_app

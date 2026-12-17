@@ -18,7 +18,7 @@
 | 2 | `python .ai/scripts/verify_database.py` | 0 | PASS |   [OK] DB-006: platform_db 表均含 tenant_id（sys_tenant/sys_user 例外） /   [OK] PY-010: create_all 调用均带测试环境守卫 / === verify_database: PASS === |
 | 3 | `python .ai/scripts/verify_contracts.py` | 0 | PASS |   [OK] reasonCode: SC-016 17 词 ↔ SC-004 enum 一致 /   [OK] API-003: CONTRACT-001 引用 71 个 contracts/ 文件均存在 / === verify_contracts: PASS === |
 | 4 | `python .ai/scripts/verify_security.py` | 0 | PASS |   [OK] FE-006: Token/Key 放入 URL — 无命中 /   [OK] 安全静态检查：0 违规 / === verify_security: PASS === |
-| 5 | `python .ai/scripts/verify_dependencies.py` | 0 | PASS |   [NOT_APPLICABLE] 未发现 domain/ 目录（PY-002 domain 依赖框架未评估） /   [NOT_APPLICABLE] Java 工程尚不存在（ARCH-003 / JAVA-007 未评估） / === verify_dependencies: PASS === |
+| 5 | `python .ai/scripts/verify_dependencies.py` | 0 | PASS |   [OK] ARCH-003/JAVA-007: Java 构建文件 18 个，无模型/推理 SDK 依赖 /   [OK] JAVA-004: Java 源码/配置无 ai_engine_db 连接串 / === verify_dependencies: PASS === |
 | 6 | `python .ai/scripts/verify_all.py` | 0 | PASS |  / ================ SUMMARY ================ / PASS: 5 个检查器全部通过 |
 | 7 | `python .ai/fixtures/run_fixtures.py` | 0 | PASS |  / ================ FIXTURE SUMMARY ================ / PASS: 5 正例（真实仓库 5 个检查器）+ 23 反例 全部符合预期 |
 | 8 | `python scripts/verify_docs.py` | 0 | PASS | PASS: 179 Markdown files; links, JSON, ER, dependencies, task IDs |
@@ -35,7 +35,7 @@
 | verify_database.py | DB-001 / DB-002 / DB-003·004 / DB-006 / PY-010 | PASS（上表 #2） | DV-001 ~ DV-005 |
 | verify_contracts.py | API-001 / API-003 / API-011 / DATA reasonCode | PASS（上表 #3） | CV-001 ~ CV-004 |
 | verify_security.py | SEC-004 / SEC-005 / SEC-018 / SEC-022 / FE-006 | PASS（上表 #4） | SV-001 ~ SV-006 |
-| verify_dependencies.py | PY-001 / PY-004 / PY-005（+ PY-002 / ARCH-003 / JAVA-007 当前 NOT_APPLICABLE：无 domain 目录、无 Java 工程） | PASS（上表 #5） | DV-006 → PY-001；DV-007 → PY-005 |
+| verify_dependencies.py | PY-001 / PY-004 / PY-005 / ARCH-003 / JAVA-004 / JAVA-007 / JAVA-010（PY-002 当前 NOT_APPLICABLE：无 domain 目录；Java 工程已建，构建文件 18 个已扫描） | PASS（上表 #5） | AV-007 → PY-001；AV-008 → PY-005 |
 | frontend ESLint（eslint.config.js） | ARCH-006 / FE-005 / FE-006 / SEC-022 | PASS（上表 #12） | 临时探针反向验证（见 §3） |
 
 ## 3. ESLint 安全规则反向验证（实测）
@@ -44,10 +44,23 @@
 - 结果：ESLint exit=1，报 `AI-RULE-FE-005` 与 `AI-RULE-ARCH-006`（已捕获）
 - 删除探针后重跑：ESLint exit=0（恢复）
 
+## 3A. Java 工程与 ArchUnit 门禁（2026-12-17 实测）
+
+| 命令 | 退出码 | 结果 |
+|---|---|---|
+| `cd backend-java && mvn -o test` | 0 | PASS — 18 reactor 模块构建成功，8 tests PASS（common 3 + tenant 1 + bootstrap 4） |
+| 其中 `ModuleArchTest` | 0 | 4 tests PASS（15 业务模块依赖集合 / common 边界 / domain 无框架 / api 不依赖 infrastructure） |
+| 其中 `ArchRulesNegativeTest` | 0 | 3 tests PASS（违规反例被规则拦截：domain→Spring、api→infra、common→business） |
+| 其中 `PlatformApplicationTest` | 0 | Spring Boot 3.5.5 上下文加载 PASS（Java 21.0.12 / Spring Boot 3.5.5 / ArchUnit 1.5.1） |
+| `python .ai/scripts/verify_dependencies.py` | 0 | PASS — Java 18 个构建文件无禁用模型 SDK；无 `ai_engine_db` 连接串 |
+| `python .ai/fixtures/run_fixtures.py` | 0 | PASS — 5 正例 + 25 反例（新增 AV-009 Java 禁用 SDK / AV-010 Java 连 ai_engine_db） |
+
+> `verify_dependencies.py` 修复：`walk()` 按扩展名过滤，原 `{"pom.xml"}` 永不命中 → 改为扫描文件名 `pom.xml`（`_java_build_files`）。
+
 ## 4. 尚未验证（如实）
 
 - 运行期测试：真实 PostgreSQL / MQ / Provider / E2E（环境与实现均未建立）→ `NOT_RUN`
-- ArchUnit（Java 工程尚不存在）→ `NOT_RUN`
+- ArchUnit 业务模块实现期检查（当前业务模块仅有分层空包 + common 基础类型）→ 部分（骨架门禁已 PASS）
 - Import Linter（未安装，`python-ai/pyproject.toml` 无配置）→ `NOT_RUN`
 - CI/CD 流水线执行（未接入）→ `NOT_RUN`
 - Secret Scanner 完整引擎（本仓库仅有正则静态扫描 `verify_security.py`）→ 部分

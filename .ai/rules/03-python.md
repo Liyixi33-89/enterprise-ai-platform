@@ -32,7 +32,7 @@
 
 **检查方法**：Import Linter 分层契约（`api → application → domain`；`infrastructure → domain/application`，禁止反向）；反例样本必须 FAIL。
 
-**当前检查状态**：`PARTIAL`（`verify_dependencies.py` 检查 core←infrastructure←modules 分层方向 + 反例 DV-006；无 Import Linter 完整契约）。
+**当前检查状态**：`PARTIAL`（`verify_dependencies.py` 检查 core←infrastructure←modules 分层方向 + 反例 AV-007；无 Import Linter 完整契约）。
 
 ---
 
@@ -72,7 +72,7 @@
 
 **检查方法**：Import 检查（`openai`/`anthropic` 等只允许出现在 infrastructure/integrations 适配层）；反例样本必须 FAIL。
 
-**当前检查状态**：`PARTIAL`（`verify_dependencies.py` 检查 Provider SDK 仅允许 Adapter/infrastructure + 反例 DV-007）。
+**当前检查状态**：`PARTIAL`（`verify_dependencies.py` 检查 Provider SDK 仅允许 Adapter/infrastructure + 反例 AV-008）。
 
 ---
 
@@ -165,7 +165,7 @@
 | 规则 | 当前检查状态 |
 |---|---|
 | PY-011 | `PARTIAL`（`check_ddl.py` M6 迁移工具归属） |
-| PY-001、PY-004、PY-005、PY-007、PY-010、PY-012 | `PARTIAL`（`.ai/scripts/verify_dependencies.py` / `verify_architecture.py` / `verify_database.py` + 反例 DV-006 / DV-007 / AV-005 / DV-005 / AV-004） |
+| PY-001、PY-004、PY-005、PY-007、PY-010、PY-012 | `PARTIAL`（`.ai/scripts/verify_dependencies.py` / `verify_architecture.py` / `verify_database.py` + 反例 AV-007 / AV-008 / AV-005 / DV-005 / AV-004） |
 | PY-002、PY-003、PY-006、PY-008、PY-009 | `MANUAL` |
 
 > 不得把原型时期的历史 pytest 日志写成「PY 规则已 VERIFIED」。

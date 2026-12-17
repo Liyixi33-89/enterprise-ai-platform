@@ -23,7 +23,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from _common import Result, parse_python_imports, parse_root, read_text, rel, walk  # noqa: E402
+from _common import (  # noqa: E402
+    Result, parse_python_imports, parse_root, read_text, rel, strip_comments, walk,
+)
 
 NAME = "verify_dependencies"
 
@@ -126,27 +128,60 @@ def check_provider_sdk_location(root: str, res: Result) -> None:
         print("  [OK] PY-004: agent/rag/workflow/tool 无 httpx 直连")
 
 
-def check_java_forbidden_deps(root: str, res: Result) -> None:
-    """Java 工程存在时才评估；当前不存在 → NOT_APPLICABLE（不得谎称已通过）。"""
-    poms = walk(root, ["backend-java", "backend", "java"], {"pom.xml"})
-    gradles = []
+def _java_build_files(root: str) -> list[str]:
+    """返回 Java 工程的 pom.xml / build.gradle(.kts)；不存在则返回空列表。
+
+    ⚠️ walk() 按**扩展名**过滤，不能传 "pom.xml"（会被当成扩展名而永不命中）。
+    """
+    out: list[str] = []
     for sub in ("backend-java", "backend", "java"):
         base = os.path.join(root, sub)
-        if os.path.isdir(base):
-            for dp, dn, fn in os.walk(base):
-                for f in fn:
-                    if f in ("build.gradle", "build.gradle.kts"):
-                        gradles.append(os.path.join(dp, f))
-    if not poms and not gradles:
+        if not os.path.isdir(base):
+            continue
+        for dp, dn, fn in os.walk(base):
+            dn[:] = [d for d in dn if d not in {"target", "build", ".gradle", "node_modules"}]
+            for f in fn:
+                if f == "pom.xml" or f in ("build.gradle", "build.gradle.kts"):
+                    out.append(os.path.join(dp, f))
+    return out
+
+
+def check_java_forbidden_deps(root: str, res: Result) -> None:
+    """Java 工程存在时才评估；不存在 → NOT_APPLICABLE（不得谎称已通过）。"""
+    build_files = _java_build_files(root)
+    if not build_files:
         res.skip("Java 工程尚不存在（ARCH-003 / JAVA-007 未评估）")
         return
     forbidden = re.compile(r"(spring-ai|langchain4j|openai-java|anthropic|cohere|vertex)", re.I)
-    for f in poms + gradles:
+    hits = 0
+    for f in build_files:
         s = read_text(f)
         for i, ln in enumerate(s.splitlines(), 1):
             if forbidden.search(ln) and ("dependency" in ln.lower() or "implementation" in ln.lower()
                                           or "spring-ai" in ln or "langchain4j" in ln):
                 res.fail(f"[ARCH-003/JAVA-007] Java 依赖禁止的模型/推理 SDK: {rel(root, f)}:{i} -> {ln.strip()[:80]}")
+                hits += 1
+    if hits == 0:
+        print(f"  [OK] ARCH-003/JAVA-007: Java 构建文件 {len(build_files)} 个，无模型/推理 SDK 依赖")
+
+
+def check_java_engine_db_reference(root: str, res: Result) -> None:
+    """JAVA-004 静态侧：Java 源码/配置不得出现指向 ai_engine_db 的连接串/配置。"""
+    java_files = walk(root, ["backend-java"], {".java", ".yml", ".yaml", ".properties"})
+    if not java_files:
+        res.skip("Java 工程不存在（JAVA-004 静态侧未评估）")
+        return
+    bad = 0
+    for f in java_files:
+        body = strip_comments(read_text(f))
+        for i, ln in enumerate(body.splitlines(), 1):
+            low = ln.lower()
+            if "ai_engine_db" in low and ("://" in low or "jdbc" in low or "datasource" in low
+                                          or "url" in low or "username" in low):
+                res.fail(f"[JAVA-004] Java 配置/源码指向 ai_engine_db: {rel(root, f)}:{i}")
+                bad += 1
+    if bad == 0:
+        print("  [OK] JAVA-004: Java 源码/配置无 ai_engine_db 连接串")
 
 
 def main() -> int:
@@ -155,6 +190,7 @@ def main() -> int:
     check_python_layering(root, res)
     check_provider_sdk_location(root, res)
     check_java_forbidden_deps(root, res)
+    check_java_engine_db_reference(root, res)
     return res.report()
 
 

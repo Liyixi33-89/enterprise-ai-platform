@@ -8,7 +8,8 @@
 | 建立日期 | 2026-12-17 |
 | 加载入口 | 根 `AGENTS.md`（工具原生入口保留）→ 本目录 |
 
-> ⚠️ **状态声明（必读）**：本目录目前只有**规则文档**。自动化门禁脚本（`.ai/scripts/`）、违规反例（`.ai/fixtures/`）、CI 接入均**尚未建立**。
+> ⚠️ **状态声明（必读）**：自动化门禁脚本（`.ai/scripts/`）、违规反例（`.ai/fixtures/`）、执行证据（`.ai/reports/`）**已建立**；
+> 但 CI 接入**尚未建立**，且仅部分规则有静态门禁（其余为 `MANUAL`）。
 > 「规则已写明」≠「检查已生效」≠「生产实现已验收」——三者分开记录。
 
 ---
@@ -44,8 +45,8 @@
 │   ├── verify_dependencies.py
 │   └── verify_all.py                        ← 已建（首批 5 个检查器 + 汇总）
 ├── fixtures/
-│   ├── run_fixtures.py                      ← 正例 + 反例验证运行器（5 正例 + 23 反例）
-│   ├── architecture-violations/             ← 8 反例 + README
+│   ├── run_fixtures.py                      ← 正例 + 反例验证运行器（5 正例 + 25 反例）
+│   ├── architecture-violations/             ← 10 反例 + README
 │   ├── database-violations/                 ← 5 反例 + README
 │   ├── contract-violations/                 ← 4 反例 + README
 │   └── security-negative-cases/             ← 6 反例 + README
@@ -98,8 +99,8 @@
 | 领域规则拆分 | ✅ 完成（12 个领域文件，覆盖 168 条规则；2026-12-17） |
 | 工作流 / 任务模板 / 检查清单 | ✅ 已建（`workflows/` 6 个、`tasks/`、`checklists/` 3 个；2026-12-17） |
 | 自动化门禁 | ✅/⏳ **部分**：`.ai/scripts/` 已建 5 个检查器（架构边界 / 双库隔离 / 契约一致性 / 安全静态 / 依赖分层）+ `verify_all.py`；`frontend/eslint.config.js` 内置 4 条安全规则；其余规则仍 `MANUAL`（见 `AI-GOV-001` §19.1） |
-| 违规反例 | ✅ **已建**：23 反例（架构 8 / 数据库 5 / 契约 4 / 安全 6）全部被拦截 + ESLint 探针反向验证通过 |
-| 执行证据归档 | ✅ `.ai/reports/2026-12-17-ai-gov-gate-evidence.md`（5 检查器 + 23 反例 + 4 全局门禁 + ESLint，实测退出码） |
+| 违规反例 | ✅ **已建**：25 反例（架构 10 / 数据库 5 / 契约 4 / 安全 6）全部被拦截 + ESLint 探针反向验证通过 + ArchUnit 3 违规反例 |
+| 执行证据归档 | ✅ `.ai/reports/2026-12-17-ai-gov-gate-evidence.md`（5 检查器 + 反例 + 全局门禁 + ESLint，实测退出码） |
 | CI 强制门禁 | ⏳ 未接入（`verify_all.py` 需手工执行） |
 | 生产实现验收 | ⏳ 未开始（Java 工程尚不存在；Python/前端仍是原型） |
 
@@ -107,7 +108,7 @@
 
 ```bash
 python .ai/scripts/verify_all.py        # 5 个检查器汇总
-python .ai/fixtures/run_fixtures.py     # 5 正例 + 23 反例
+python .ai/fixtures/run_fixtures.py     # 5 正例 + 25 反例
 cd frontend && npx eslint .             # 前端 ESLint（含 4 条安全自定义规则）
 ```
 
