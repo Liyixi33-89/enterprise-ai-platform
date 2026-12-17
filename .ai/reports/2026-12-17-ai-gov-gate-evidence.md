@@ -1,0 +1,55 @@
+# 2026-12-17 AI 工程治理门禁执行证据
+
+| 属性 | 内容 |
+|---|---|
+| 日期 | 2026-12-17 |
+| 执行者 | AI Agent（BoxCode）— 人工复核待做 |
+| 环境 | Windows；Python 3.12.9；Node v24.14.1 |
+| 仓库 | enterprise-ai-platform（main） |
+
+> 本文件由本轮门禁命令**真实执行**输出采集写入；每行退出码为真实 exit code。
+> `PASS` 仅代表该命令本次执行通过，不等于运行期验收。
+
+## 1. 命令执行结果
+
+| # | 命令 | 退出码 | 结果 | 末尾输出（摘要） |
+|---|---|---|---|---|
+| 1 | `python .ai/scripts/verify_architecture.py` | 0 | PASS |   [OK] PY-007: Python 无指向 platform_db 的连接串/配置（注释/docstring/错误文案不计） /   [NOT_APPLICABLE] 未发现 domain/ 目录（ARCH-011 暂无可评估对象） / === verify_architecture: PASS === |
+| 2 | `python .ai/scripts/verify_database.py` | 0 | PASS |   [OK] DB-006: platform_db 表均含 tenant_id（sys_tenant/sys_user 例外） /   [OK] PY-010: create_all 调用均带测试环境守卫 / === verify_database: PASS === |
+| 3 | `python .ai/scripts/verify_contracts.py` | 0 | PASS |   [OK] reasonCode: SC-016 17 词 ↔ SC-004 enum 一致 /   [OK] API-003: CONTRACT-001 引用 71 个 contracts/ 文件均存在 / === verify_contracts: PASS === |
+| 4 | `python .ai/scripts/verify_security.py` | 0 | PASS |   [OK] FE-006: Token/Key 放入 URL — 无命中 /   [OK] 安全静态检查：0 违规 / === verify_security: PASS === |
+| 5 | `python .ai/scripts/verify_dependencies.py` | 0 | PASS |   [NOT_APPLICABLE] 未发现 domain/ 目录（PY-002 domain 依赖框架未评估） /   [NOT_APPLICABLE] Java 工程尚不存在（ARCH-003 / JAVA-007 未评估） / === verify_dependencies: PASS === |
+| 6 | `python .ai/scripts/verify_all.py` | 0 | PASS |  / ================ SUMMARY ================ / PASS: 5 个检查器全部通过 |
+| 7 | `python .ai/fixtures/run_fixtures.py` | 0 | PASS |  / ================ FIXTURE SUMMARY ================ / PASS: 5 正例（真实仓库 5 个检查器）+ 23 反例 全部符合预期 |
+| 8 | `python scripts/verify_docs.py` | 0 | PASS | PASS: 179 Markdown files; links, JSON, ER, dependencies, task IDs |
+| 9 | `python scripts/contracts/validate_contracts.py` | 0 | PASS |  / ⚠️ L4 演进 diff 需 contracts/compatibility/baseline/（当前未建，已降级）； /    契约通过校验 ≠ 接口已实现（CONTRACT-001 §13.3）。 |
+| 10 | `python database/scripts/check_ddl.py` | 0 | PASS | docs           docs 108 表 /  / === PASS === 结构 + 唯一约束 + C3 + C4 + M6 + migrations + rollback |
+| 11 | `python scripts/testcases/validate_testcases.py` | 0 | PASS | PASS: 2 个用例集，48 条用例 |
+| 12 | `frontend/node_modules/.bin/eslint .` | 0 | PASS | (无输出) |
+
+## 2. 正例 / 反例配对（规则 ↔ 证据）
+
+| 检查器 | 覆盖规则 | 正例（真实仓库） | 反例编号（必须 FAIL） |
+|---|---|---|---|
+| verify_architecture.py | ARCH-006 / ARCH-011 / ARCH-013 / PY-007 / PY-012 / FE-005 | PASS（上表 #1） | AV-001 ~ AV-006 |
+| verify_database.py | DB-001 / DB-002 / DB-003·004 / DB-006 / PY-010 | PASS（上表 #2） | DV-001 ~ DV-005 |
+| verify_contracts.py | API-001 / API-003 / API-011 / DATA reasonCode | PASS（上表 #3） | CV-001 ~ CV-004 |
+| verify_security.py | SEC-004 / SEC-005 / SEC-018 / SEC-022 / FE-006 | PASS（上表 #4） | SV-001 ~ SV-006 |
+| verify_dependencies.py | PY-001 / PY-004 / PY-005（+ PY-002 / ARCH-003 / JAVA-007 当前 NOT_APPLICABLE：无 domain 目录、无 Java 工程） | PASS（上表 #5） | DV-006 → PY-001；DV-007 → PY-005 |
+| frontend ESLint（eslint.config.js） | ARCH-006 / FE-005 / FE-006 / SEC-022 | PASS（上表 #12） | 临时探针反向验证（见 §3） |
+
+## 3. ESLint 安全规则反向验证（实测）
+
+- 探针：临时向 `frontend/src/__probe_bad.tsx` 写入 `localStorage.setItem(...)` + `fetch('/internal/v1/executions')`
+- 结果：ESLint exit=1，报 `AI-RULE-FE-005` 与 `AI-RULE-ARCH-006`（已捕获）
+- 删除探针后重跑：ESLint exit=0（恢复）
+
+## 4. 尚未验证（如实）
+
+- 运行期测试：真实 PostgreSQL / MQ / Provider / E2E（环境与实现均未建立）→ `NOT_RUN`
+- ArchUnit（Java 工程尚不存在）→ `NOT_RUN`
+- Import Linter（未安装，`python-ai/pyproject.toml` 无配置）→ `NOT_RUN`
+- CI/CD 流水线执行（未接入）→ `NOT_RUN`
+- Secret Scanner 完整引擎（本仓库仅有正则静态扫描 `verify_security.py`）→ 部分
+
+> 按 `AI-GOV-001` §2.3：`APPROVED` ≠ `VERIFIED`；以上 PASS 仅覆盖静态门禁，不得宣称整个治理体系已验收。

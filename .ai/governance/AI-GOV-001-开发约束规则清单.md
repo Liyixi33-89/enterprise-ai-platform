@@ -661,12 +661,17 @@ Python 工程质量门禁：
 | **`.ai/scripts/verify_architecture.py`** | ARCH-006 / ARCH-011 / ARCH-013 / PY-007 / PY-012 / FE-005 | 前端 /internal/v1、localStorage、domain 框架依赖、RAG↔langgraph、agent↔workflow 双向依赖、python 连接串 |
 | **`.ai/scripts/verify_database.py`** | DB-001 / DB-002 / DB-003·004 / DB-006 / PY-010 | 双库表前缀隔离、跨库限定名、业务表 tenant_id、`create_all` 守卫 |
 | **`.ai/scripts/verify_contracts.py`** | API-001 / API-003 / API-011 / DATA reasonCode | OpenAPI 前缀边界、CONTRACT-001 引用存在性、错误码↔模块视图双向覆盖、SC-016↔SC-004 enum |
-| **`.ai/scripts/verify_all.py`** | 汇总 | 依次运行上述 3 个检查器 |
-| **`.ai/fixtures/run_fixtures.py`** | 正例 + 反例 | 3 正例（真实仓库 PASS）+ 15 反例（违规必须 FAIL，含规则标签） |
+| **`.ai/scripts/verify_security.py`** | SEC-004 / SEC-005 / SEC-018 / SEC-022 / FE-006 | 裸信任头、JWT 未验签、密钥/凭据字面量、危险 HTML 渲染、Token 进 URL |
+| **`.ai/scripts/verify_dependencies.py`** | PY-001 / PY-004 / PY-005（PY-002 等 NOT_APPLICABLE） | Python 分层反向依赖、Provider SDK 位置、业务模块 httpx 直连、Java 禁用 SDK |
+| **`.ai/scripts/verify_all.py`** | 汇总 | 依次运行上述 5 个检查器 |
+| **`.ai/fixtures/run_fixtures.py`** | 正例 + 反例 | 5 正例（真实仓库 PASS）+ 23 反例（违规必须 FAIL，含规则标签） |
+| **`frontend/eslint.config.js`** | ARCH-006 / FE-005 / FE-006 / SEC-022 | ESLint 扁平配置 + 4 条 `no-restricted-syntax` 安全规则（探针反向验证已捕获） |
 
 **尚未建立**（对应规则当前仅有「人工检查」或「无检查机制」）：
-ArchUnit（Java 工程尚不存在）、Import Linter（Python 工程尚未加装）、ESLint 安全规则、Secret Scanner、CI/CD 强制门禁
+ArchUnit（Java 工程尚不存在）、Import Linter（Python 工程尚未加装）、
+Secret Scanner 完整引擎（本仓库仅有正则静态扫描 `verify_security.py`）、CI/CD 强制门禁
 （`.ai/scripts/` 与 `.ai/fixtures/` 已建，但**未接入 CI**；`verify_all.py` 需手工执行）。
+**已补建**：`frontend/eslint.config.js`（ESLint 安全规则，4 条自定义 `no-restricted-syntax`）。
 
 ### 19.2 本文件落地状态
 
@@ -679,9 +684,10 @@ ArchUnit（Java 工程尚不存在）、Import Linter（Python 工程尚未加�
 | `.ai/workflows/` | ✅ 已创建（2026-12-17：feature-development / bug-fix / refactoring / contract-change / database-migration / release） |
 | `.ai/tasks/` | ✅ 已创建（README + `templates/task-template.md`） |
 | `.ai/checklists/` | ✅ 已创建（development / testing / delivery） |
-| `.ai/scripts/` | ✅ 已创建（2026-12-17：`_common.py`、`verify_architecture.py`、`verify_database.py`、`verify_contracts.py`、`verify_all.py`） |
-| `.ai/fixtures/` | ✅ 已创建（2026-12-17：architecture-violations 6 + database-violations 5 + contract-violations 4 + `run_fixtures.py`） |
-| `.ai/reports/` | ⏳ 未创建（执行证据归档） |
+| `.ai/scripts/` | ✅ 已创建（2026-12-17：`_common.py`、`verify_architecture.py`、`verify_database.py`、`verify_contracts.py`、`verify_security.py`、`verify_dependencies.py`、`verify_all.py`） |
+| `.ai/fixtures/` | ✅ 已创建（2026-12-17：architecture-violations 8 + database-violations 5 + contract-violations 4 + security-negative-cases 6 + `run_fixtures.py`） |
+| `.ai/reports/` | ✅ 已创建（2026-12-17：`README.md` + `2026-12-17-ai-gov-gate-evidence.md`） |
+| `frontend/eslint.config.js` | ✅ 已创建（2026-12-17：ESLint 扁平配置 + 4 条安全自定义规则） |
 | 根目录 `AGENTS.md` 加载入口指向 `.ai/` | ✅ 已更新（2026-12-17） |
 
 当前项目不是一个已经全部通过这些规则的生产系统。
@@ -721,11 +727,14 @@ ArchUnit（Java 工程尚不存在）、Import Linter（Python 工程尚未加�
 - 逐条完成正式规则批准。 ⏳ 本文件 V1.0-DRAFT，逐条批准待做
 - 将规则拆分到 `.ai/rules/`。 ⏳ 已拆 00-core / 01-architecture，其余待做
 - 建立各工具的规则加载入口。 ⏳ 根 `AGENTS.md` 已指向 `.ai/`，Claude Code / Cursor / Codex 原生入口待做
-- 实现自动化检查脚本。 ⏳/✅ 部分（`.ai/scripts/` 已建 3 个检查器，覆盖架构边界 / 双库隔离 / 契约一致性；其余规则仍 MANUAL）
-- 建立违规反例测试集。 ⏳/✅ 部分（`.ai/fixtures/` 已建 15 反例，`run_fixtures.py` 验证通过；其余规则反例待建）
+- 实现自动化检查脚本。 ⏳/✅ 部分（`.ai/scripts/` 已建 5 个检查器：架构边界 / 双库隔离 / 契约一致性 / 安全静态 / 依赖分层；`frontend/eslint.config.js` 内置 4 条安全规则；其余规则仍 MANUAL）
+- 建立违规反例测试集。 ⏳/✅ 部分（`.ai/fixtures/` 已建 23 反例 + ESLint 探针反向验证，`run_fixtures.py` 5 正例 + 23 反例全部符合预期；其余规则反例待建）
 - 接入 CI/CD 强制门禁。 ⏳ 待做（`verify_all.py` 当前需手工执行）
 
-**验收结论：** 本文件作为 AI 工程治理规则注册表 V1.0-DRAFT，规则体系和覆盖范围已建立；自动化门禁尚未实施，不得宣称整个 AI Agent 开发约束体系已经验收通过。
+**验收结论：** 本文件作为 AI 工程治理规则注册表 V1.0-DRAFT，规则体系和覆盖范围已建立；
+`.ai/scripts/` 5 个静态检查器 + 23 反例 + `frontend/eslint.config.js` 已落地并有实测证据
+（`.ai/reports/2026-12-17-ai-gov-gate-evidence.md`）；运行期门禁（ArchUnit / Import Linter / CI）**尚未实施**，
+不得宣称整个 AI Agent 开发约束体系已经验收通过。
 
 ---
 

@@ -67,7 +67,7 @@
 
 **检查方法**：静态检查 + 反例测试（带伪造 Header 的请求必须被拒）。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`PARTIAL`（`verify_security.py` 扫描裸信任头 X-User-Id/X-Tenant-Id/X-Role 等 + 反例 SV-003）。
 
 ---
 
@@ -77,7 +77,7 @@
 
 **检查方法**：边界测试（过期 Delegation 必须被拒；边界时钟偏差用例）。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`PARTIAL`（`verify_security.py` 扫描 verify_signature=False / verify=False + 反例 SV-004；边界时钟偏差测试未建）。
 
 ---
 
@@ -211,7 +211,7 @@
 
 **检查方法**：敏感信息扫描（Secret Scanner / 日志扫描）+ 反例测试。
 
-**当前检查状态**：`MANUAL`（无 Secret Scanner）。
+**当前检查状态**：`PARTIAL`（`verify_security.py` 正则扫描密钥/凭据字面量 + 反例 SV-001/SV-002；无完整 Secret Scanner 引擎）。
 
 ---
 
@@ -251,7 +251,7 @@
 
 **检查方法**：浏览器安全测试（XSS 载荷必须不执行；CSP 生效）。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`PARTIAL`（`verify_security.py` + `frontend/eslint.config.js` 拦截 dangerouslySetInnerHTML + 反例 SV-005）。
 
 ---
 
@@ -270,6 +270,7 @@
 | 规则 | 当前检查状态 |
 |---|---|
 | SEC-003、SEC-011、SEC-017 | `PARTIAL`（契约/Schema 已建；运行期测试未建） |
-| SEC-001、SEC-002、SEC-004 ~ SEC-010、SEC-012 ~ SEC-016、SEC-018 ~ SEC-023 | `MANUAL` |
+| SEC-004、SEC-005、SEC-018、SEC-022 | `PARTIAL`（`.ai/scripts/verify_security.py` + 反例 SV-003 / SV-004 / SV-001·SV-002 / SV-005；`frontend/eslint.config.js` 覆盖 SEC-022） |
+| SEC-001、SEC-002、SEC-006 ~ SEC-010、SEC-012 ~ SEC-016、SEC-019 ~ SEC-021、SEC-023 | `MANUAL` |
 
 **现有脚本的间接覆盖**：`scripts/contracts/validate_contracts.py` 的 `check_security_semantics`（6 项 Delegation 语义断言）与 `authorization-check-response` 的 `reasonCode` 门禁——属**契约层**，不等同于运行期安全测试。

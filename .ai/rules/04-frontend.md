@@ -40,7 +40,7 @@
 
 **检查方法**：ESLint、自定义检查（feature 目录约定）；代码审查。
 
-**当前检查状态**：`MANUAL`（ESLint 自定义规则未建；当前是单 SPA 五页原型）。
+**当前检查状态**：`MANUAL`（ESLint 基础配置已建（`frontend/eslint.config.js`），但 Feature-based 目录规约规则未建，仍为人工审查）。
 
 ---
 
@@ -70,7 +70,7 @@
 
 **检查方法**：安全扫描（搜索 `localStorage` / `sessionStorage` 与 token/key 组合）+ 反例样本必须 FAIL。
 
-**当前检查状态**：`PARTIAL`（`verify_architecture.py` 检查 localStorage/sessionStorage 调用 + 反例 AV-002；无 ESLint 安全规则）。
+**当前检查状态**：`PARTIAL`（`verify_architecture.py` + `frontend/eslint.config.js` 检查 localStorage/sessionStorage + 反例 AV-002）。
 
 ---
 
@@ -80,7 +80,7 @@
 
 **检查方法**：安全扫描（URL 拼接敏感参数）+ 反例样本必须 FAIL。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`PARTIAL`（`verify_security.py` + `frontend/eslint.config.js` 拦截 URL 中的 token/key + 反例 SV-006）。
 
 ---
 
@@ -142,7 +142,7 @@
 | 规则 | 当前检查状态 |
 |---|---|
 | FE-001 | `PARTIAL`（typecheck 脚本存在；`verify.py` 需 M0.1 修复） |
-| FE-005 | `PARTIAL`（`.ai/scripts/verify_architecture.py` + 反例 AV-002；无 ESLint 安全规则） |
-| FE-002 ~ FE-004、FE-006 ~ FE-010 | `MANUAL` |
+| FE-005、FE-006 | `PARTIAL`（`verify_architecture.py` / `verify_security.py` + `frontend/eslint.config.js` + 反例 AV-002 / SV-006） |
+| FE-002 ~ FE-004、FE-007 ~ FE-010 | `MANUAL` |
 
 > 不得把历史 16 项前端测试日志写成「FE 规则已 VERIFIED」。

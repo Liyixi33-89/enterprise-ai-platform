@@ -40,12 +40,18 @@
 │   ├── verify_architecture.py
 │   ├── verify_database.py
 │   ├── verify_contracts.py
-│   └── verify_all.py                        ← 已建（首批 3 个检查器 + 汇总）
-└── fixtures/
-    ├── run_fixtures.py                      ← 正例 + 反例验证运行器
-    ├── architecture-violations/             ← 6 反例 + README
-    ├── database-violations/                 ← 5 反例 + README
-    └── contract-violations/                 ← 4 反例 + README
+│   ├── verify_security.py
+│   ├── verify_dependencies.py
+│   └── verify_all.py                        ← 已建（首批 5 个检查器 + 汇总）
+├── fixtures/
+│   ├── run_fixtures.py                      ← 正例 + 反例验证运行器（5 正例 + 23 反例）
+│   ├── architecture-violations/             ← 8 反例 + README
+│   ├── database-violations/                 ← 5 反例 + README
+│   ├── contract-violations/                 ← 4 反例 + README
+│   └── security-negative-cases/             ← 6 反例 + README
+├── reports/
+│   ├── README.md                            ← 证据规范（已建）
+│   └── 2026-12-17-ai-gov-gate-evidence.md   ← 本轮门禁实测证据（已建）
 ```
 
 **尚未创建**（属计划，不是现状）：
@@ -53,8 +59,9 @@
 | 目标路径 | 现状 |
 |---|---|
 | `governance/rule-lifecycle.md` / `exception-policy.md` / `change-policy.md` | ⏳ 未建（生命周期/例外/变更口径暂以 `AI-GOV-001` §2 与 `docs/00-项目治理/文档状态与变更规范.md` 为准） |
-| `fixtures/security-negative-cases/` | ⏳ 未建（安全负例集） |
-| `reports/README.md` | ⏳ 未建（执行证据归档） |
+
+**已补的工程配置**（新增）：
+- `frontend/eslint.config.js`（ESLint 扁平配置 + 4 条安全自定义规则，使用既有 devDependencies，未新增依赖）
 
 ## 3. 规则文件索引
 
@@ -90,16 +97,18 @@
 | 规则文档 | ✅ 已建（`AI-GOV-001` + 12 个领域规则文件） |
 | 领域规则拆分 | ✅ 完成（12 个领域文件，覆盖 168 条规则；2026-12-17） |
 | 工作流 / 任务模板 / 检查清单 | ✅ 已建（`workflows/` 6 个、`tasks/`、`checklists/` 3 个；2026-12-17） |
-| 自动化门禁 | ✅/⏳ **部分**：`.ai/scripts/` 已建 3 个检查器（架构边界 / 双库隔离 / 契约一致性）+ `verify_all.py`；其余规则仍 `MANUAL`（见 `AI-GOV-001` §19.1） |
-| 违规反例 | ✅/⏳ **部分**：15 反例已验证拦截（`run_fixtures.py` PASS：3 正例 + 15 反例）；安全负例集待建 |
+| 自动化门禁 | ✅/⏳ **部分**：`.ai/scripts/` 已建 5 个检查器（架构边界 / 双库隔离 / 契约一致性 / 安全静态 / 依赖分层）+ `verify_all.py`；`frontend/eslint.config.js` 内置 4 条安全规则；其余规则仍 `MANUAL`（见 `AI-GOV-001` §19.1） |
+| 违规反例 | ✅ **已建**：23 反例（架构 8 / 数据库 5 / 契约 4 / 安全 6）全部被拦截 + ESLint 探针反向验证通过 |
+| 执行证据归档 | ✅ `.ai/reports/2026-12-17-ai-gov-gate-evidence.md`（5 检查器 + 23 反例 + 4 全局门禁 + ESLint，实测退出码） |
 | CI 强制门禁 | ⏳ 未接入（`verify_all.py` 需手工执行） |
 | 生产实现验收 | ⏳ 未开始（Java 工程尚不存在；Python/前端仍是原型） |
 
 **可复跑命令**：
 
 ```bash
-python .ai/scripts/verify_all.py        # 3 个检查器汇总
-python .ai/fixtures/run_fixtures.py     # 正例 3 + 反例 15
+python .ai/scripts/verify_all.py        # 5 个检查器汇总
+python .ai/fixtures/run_fixtures.py     # 5 正例 + 23 反例
+cd frontend && npx eslint .             # 前端 ESLint（含 4 条安全自定义规则）
 ```
 
 ## 6. 相关入口

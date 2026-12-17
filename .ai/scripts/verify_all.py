@@ -15,7 +15,8 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CHECKS = ["verify_architecture.py", "verify_database.py", "verify_contracts.py"]
+CHECKS = ["verify_architecture.py", "verify_database.py", "verify_contracts.py",
+          "verify_security.py", "verify_dependencies.py"]
 
 
 def main() -> int:

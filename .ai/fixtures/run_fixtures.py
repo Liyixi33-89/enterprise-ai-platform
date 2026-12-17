@@ -39,6 +39,14 @@ CASES = [
     ("contract-violations/case-internal-wrong-prefix", "verify_contracts.py", "[API-001]"),
     ("contract-violations/case-unregistered-error-code", "verify_contracts.py", "[API-011]"),
     ("contract-violations/case-reason-code-drift", "verify_contracts.py", "[DATA]"),
+    ("security-negative-cases/case-secret-literal", "verify_security.py", "[SEC-018]"),
+    ("security-negative-cases/case-hardcoded-credential", "verify_security.py", "[SEC-018]"),
+    ("security-negative-cases/case-bare-trust-header", "verify_security.py", "[SEC-004]"),
+    ("security-negative-cases/case-jwt-no-verify", "verify_security.py", "[SEC-005]"),
+    ("security-negative-cases/case-dangerous-html", "verify_security.py", "[SEC-022]"),
+    ("security-negative-cases/case-secret-in-url", "verify_security.py", "[FE-006]"),
+    ("architecture-violations/case-python-reverse-dependency", "verify_dependencies.py", "[PY-001]"),
+    ("architecture-violations/case-provider-sdk-in-business", "verify_dependencies.py", "[PY-005]"),
 ]
 
 
@@ -54,7 +62,8 @@ def main() -> int:
     failures: list[str] = []
 
     # 1) 正例：真实仓库必须 PASS
-    for checker in ("verify_architecture.py", "verify_database.py", "verify_contracts.py"):
+    for checker in ("verify_architecture.py", "verify_database.py", "verify_contracts.py",
+                    "verify_security.py", "verify_dependencies.py"):
         code, out = run_checker(checker, REPO_ROOT)
         if code != 0:
             failures.append(f"[POSITIVE] {checker} 在真实仓库上未 PASS: {out[-300:]}")
@@ -83,7 +92,7 @@ def main() -> int:
         for f in failures:
             print("  x", f)
         return 1
-    print(f"PASS: 3 正例 + {len(CASES)} 反例 全部符合预期")
+    print(f"PASS: 5 正例（真实仓库 5 个检查器）+ {len(CASES)} 反例 全部符合预期")
     return 0
 
 
