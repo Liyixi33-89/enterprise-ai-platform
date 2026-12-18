@@ -1,6 +1,6 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { Alert, Button, Card, Col, Empty, Input, InputNumber, Row, Space, Table, Typography } from 'antd';
-import { request } from '@/services/api-client';
+import { legacyRequest } from '@/services/api-client';
 
 interface Evidence {
   readonly evidence_id: string;
@@ -31,7 +31,7 @@ export function RagPage() {
   async function ingest(): Promise<void> {
     setError(null);
     try {
-      const created = await request<{ document_key: string; chunks: number }>('/rag/documents', {
+      const created = await legacyRequest<{ document_key: string; chunks: number }>('/rag/documents', {
         method: 'POST',
         body: { document_key: documentKey, title, content, strategy: 'FIXED' },
       });
@@ -44,7 +44,7 @@ export function RagPage() {
   async function search(): Promise<void> {
     setError(null);
     try {
-      setResult(await request<RagResult>('/rag/query', { method: 'POST', body: { query, top_k: topK } }));
+      setResult(await legacyRequest<RagResult>('/rag/query', { method: 'POST', body: { query, top_k: topK } }));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '检索失败');
     }

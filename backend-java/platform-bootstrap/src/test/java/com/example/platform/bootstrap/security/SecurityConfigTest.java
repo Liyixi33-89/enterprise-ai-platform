@@ -1,9 +1,12 @@
 package com.example.platform.bootstrap.security;
 
+import com.example.platform.security.application.AuthenticationService;
+import com.example.platform.tenant.application.TenantService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,10 +23,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * <ul>
  *   <li>未认证访问受保护路径 → 401（默认拒绝，不得放行）；</li>
  *   <li>已认证访问同一路径 → 非 401（过滤器链放行给 MVC）；</li>
- *   <li>公开路径（/actuator/health）未认证不返回 401（permitAll 生效）。</li>
+ *   <li>公开路径（/actuator/health、/api/v1/auth/login）未认证不返回 401（permitAll 生效）。</li>
  * </ul>
  *
- * <p>⚠️ 本测试只覆盖「过滤器链行为」，不代表 JWT / tenantId / ACL 已实现（属 M1.1 / M1.2）。
+ * <p>⚠️ 本测试只覆盖「过滤器链行为」；JWT 校验的签名/过期/epoch 行为见
+ * {@code JwtAccessTokenServiceTest} / {@code AuthTenantIT}。
  */
 @WebMvcTest
 @Import({SecurityConfig.class, SecurityConfigTest.ProtectedController.class})
@@ -32,25 +36,31 @@ class SecurityConfigTest {
     @Autowired
     private MockMvc mockMvc;
 
+    @MockitoBean
+    private TenantService tenantService;
+
+    @MockitoBean
+    private AuthenticationService authenticationService;
+
     @RestController
     static class ProtectedController {
 
-        @GetMapping("/api/v1/tenants")
-        String tenants() {
+        @GetMapping("/api/v1/protected-probe")
+        String probe() {
             return "[]";
         }
     }
 
     @Test
     void protectedPathWithoutAuthReturns401() throws Exception {
-        mockMvc.perform(get("/api/v1/tenants"))
+        mockMvc.perform(get("/api/v1/protected-probe"))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
     @WithMockUser
     void protectedPathWithAuthIsNotRejectedBySecurity() throws Exception {
-        int status = mockMvc.perform(get("/api/v1/tenants"))
+        int status = mockMvc.perform(get("/api/v1/protected-probe"))
                 .andReturn().getResponse().getStatus();
         assertNotEquals(401, status, "已认证请求不应被安全链拒绝");
     }

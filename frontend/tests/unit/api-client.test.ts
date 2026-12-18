@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, hasAccessToken, request, setAccessToken } from '@/services/api-client';
+import { ApiError, hasAccessToken, legacyRequest, request, setAccessToken } from '@/services/api-client';
 
 function mockFetch(status: number, body: string, headers: Record<string, string> = {}) {
   const response = {
@@ -64,6 +64,20 @@ describe('api-client', () => {
     const spy = mockFetch(200, '[]');
     await request('/prompts', { query: { version: 1, extra: undefined } });
     const [url] = spy.mock.calls[0] as unknown as [string];
-    expect(url).toBe('/api/v1/ai/prompts?version=1');
+    expect(url).toBe('/api/v1/prompts?version=1');
+  });
+
+  it('默认基址为 Java 公网网关 /api/v1', async () => {
+    const spy = mockFetch(200, '{"data":{},"traceId":"t"}');
+    await request('/auth/me');
+    const [url] = spy.mock.calls[0] as unknown as [string];
+    expect(url).toBe('/api/v1/auth/me');
+  });
+
+  it('legacyRequest 走原型 Python 前缀 /api/v1/ai', async () => {
+    const spy = mockFetch(200, '[]');
+    await legacyRequest('/tools');
+    const [url] = spy.mock.calls[0] as unknown as [string];
+    expect(url).toBe('/api/v1/ai/tools');
   });
 });

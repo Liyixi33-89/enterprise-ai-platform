@@ -37,6 +37,18 @@ public final class ErrorCode {
     public static final String UPSTREAM_TIMEOUT = "UPSTREAM_TIMEOUT";
     /** 未预期的内部异常（500）。见 DEC-API-009 / CONTRACT-015 §5.1。 */
     public static final String INTERNAL_UNEXPECTED_ERROR = "INTERNAL_UNEXPECTED_ERROR";
+    /** 访问令牌过期（401）。见 DEC-API-007：与 UNAUTHORIZED 的边界 = 走刷新而非重新登录。 */
+    public static final String AUTH_TOKEN_EXPIRED = "AUTH_TOKEN_EXPIRED";
+    /** 授权上下文过期（403，authEpoch / authorizationEpoch 已变更）。 */
+    public static final String SEC_AUTHORIZATION_STALE = "SEC_AUTHORIZATION_STALE";
+    /** 租户标识已存在（409）。 */
+    public static final String TENANT_ALREADY_EXISTS = "TENANT_ALREADY_EXISTS";
+    /** 租户不存在或不可见（404，隐藏存在性）。 */
+    public static final String TENANT_NOT_FOUND = "TENANT_NOT_FOUND";
+    /** 租户状态不允许该操作（409）。 */
+    public static final String TENANT_STATE_CONFLICT = "TENANT_STATE_CONFLICT";
+    /** 请求身份与租户上下文不匹配（403，含伪造 tenantId）。 */
+    public static final String TENANT_CONTEXT_MISMATCH = "TENANT_CONTEXT_MISMATCH";
 
     private ErrorCode() {
     }

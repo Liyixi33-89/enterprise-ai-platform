@@ -9,7 +9,7 @@
 | 建立日期 | 2026-12-17 |
 | 技术基线 | React / TypeScript Strict / Vite（版本以 `版本基线.md` 记录为准） |
 
-> ⚠️ **当前事实**：`frontend/` 仍是单 SPA 五页原型（`README.md`「当前真实状态」）。以下检查状态如实标注：**ESLint 自定义安全规则、CSP 浏览器验证、Playwright E2E 均未建立**。
+> ⚠️ **当前事实（2026-12-18 更新）**：`frontend/` 已接入 Java 网关——`auth-store`（Zustand，accessToken 只存内存）+ 登录页 + 租户页（`/api/v1/auth/login`、`/api/v1/auth/me`、`/api/v1/tenants`）；`API_BASE=/api/v1`；五个原型页过渡仍走 `/api/v1/ai`（`legacyRequest`）。ESLint 安全规则已建；Playwright 冒烟 3 条已重写（登录守卫）；CSP 浏览器验证未建。
 
 ---
 
@@ -143,6 +143,6 @@
 |---|---|
 | FE-001 | `PARTIAL`（typecheck 脚本存在；`verify.py` 需 M0.1 修复） |
 | FE-005、FE-006 | `PARTIAL`（`verify_architecture.py` / `verify_security.py` + `frontend/eslint.config.js` + 反例 AV-002 / SV-006） |
-| FE-002 ~ FE-004、FE-007 ~ FE-010 | `MANUAL` |
+| FE-002 ~ FE-004、FE-007 ~ FE-010 | `MANUAL`（FE-007 部分：登出清空 auth store/令牌；E2E 身份切换场景未建） |
 
 > 不得把历史 16 项前端测试日志写成「FE 规则已 VERIFIED」。

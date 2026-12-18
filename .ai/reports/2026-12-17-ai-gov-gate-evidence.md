@@ -161,12 +161,31 @@
 
 **范围限制（如实）**：Python 的 `ApprovalLedger` 是本地票据闸门，**不是** Java 权威审批状态机；Java 侧 `ai_approval` 原子 CAS 消费属 M1.2。RAG 真实 pgvector ANN 前过滤未验（环境无 `vector` 扩展）。
 
+## 3I. 第九轮：M1.2 起步（Java 登录/JWT + 租户 CRUD + 前端接入 Java）（2026-12-18）
+
+| 交付 | 实现 | 验证 |
+|---|---|---|
+| **Java 登录/JWT**（`platform-security`） | `AuthenticationService`（BCrypt 校验、用户/成员/租户状态、租户上下文选择、JWT claims 含 tenantId/roles/authEpoch/authorizationEpoch）；`JwtAccessTokenService`（jjwt 0.13 HS256：verifyWith + requireIssuer + requireAudience + exp，过期 → `AUTH_TOKEN_EXPIRED`）；`JwtAuthenticationFilter`（Bearer → SecurityPrincipal + 当前权限码 authorities；每次请求重载用户/成员/epoch）；`POST /api/v1/auth/login`、`GET /api/v1/auth/me` | `JwtAccessTokenServiceTest` 7（往返/篡改/异密钥/过期/畸形/弱密钥）；`AuthenticationServiceTest` 9（登录/错密码/停用/非成员/多租户/epoch 失效/权限重算）；`AuthTenantIT` 真实 PG |
+| **租户 CRUD**（`platform-tenant`） | `TenantService`（创建：重复 code 409、初始 PENDING、policy `{}`、createdBy 记录、默认配置初始化、`ai_audit_log` 审计；查询/列表排除 id=0 系统租户）；`TenantController`（`@PreAuthorize('tenant:create'/'tenant:view')`，创建 201 / 查询 200 / 缺字段 422 / 重复 409）；`TenantMapper` + `TenantRepositoryAdapter`（MyBatis 参数化，23505 → 409）；`TenantProvisionerImpl`（实例化 101 权限目录 + 6 默认系统角色 + 最小权限集） | `TenantServiceTest` 5；`AuthTenantIT`（POST 201/PENDING/GET 200/列表/409/422/审计行/6 角色/101 权限/越权 403/PENDING 租户登录 403） |
+| **审计**（`platform-audit`） | `AuditLogSink`（`ai_audit_log` 追加写入；id 由 Snowflake `IdGenerator` 生成；metadata JSON 序列化） | 同上 IT 断言 `ai_audit_log` 行 |
+| **bootstrap 装配** | `PersistenceWiring`（条件化 `platform.persistence.enabled` + `@MapperScan(annotationClass=Mapper)`；Clock/IdGenerator/Repository/Service 装配；JWT 密钥配置 ≥32 字节或进程内随机）；`SecurityConfig` 接入 JWT 过滤器 + `/api/v1/auth/login` permitAll + `@EnableMethodSecurity`；`GlobalExceptionHandler` 支持 `PlatformException`/403/401；`TraceIdFilter` + `TraceContext`；`PlatformApplicationTest` 改 H2 上下文 | `mvn -o test` 47（common 4 / tenant 6 / security 26 / bootstrap 11） |
+| **ArchUnit** | `ArchRules` 增加适配层框架包允许（api/application/infrastructure 可用 Spring/MyBatis/JWT/Jackson；**domain 仍零框架**）；新增 `applicationMustNotDependOnInfrastructure` | `ModuleArchTest` 4 + `ArchRulesNegativeTest` 3 全 PASS |
+| **前端接入 Java** | `auth-store`（Zustand，accessToken 只存内存）；`LoginPage`；`TenantPage`；`API_BASE=/api/v1` + `requestData`（解包 `{data,traceId}`）+ `legacyRequest`（原型页 `/api/v1/ai`）；vite 代理分流（`/api/v1/ai`→8090，其余 `/api/v1`→8080）；路由守卫（未登录 → `/login`）；E2E 重写为登录守卫 | `npm run test` 30（api-client 8 / sse-parser 6 / chat-page 4 / auth-store 6 / login-page 3 / tenant-page 3）；typecheck/lint/build PASS |
+
+**统一门禁**：`python scripts/verify.py` → **PASS 13/13**（含 `backend-java IT (Flyway/RoleIsolation/TenantConstraint/AuthTenant)`）。
+
+**范围限制（如实）**：
+- 仅实现 `/auth/login`、`/auth/me`、`/tenants` 三个端点组；refresh token 轮换、权限/角色管理、ACL、其余 24 组端点未实现。
+- JWT 密钥未配置时生成进程内随机密钥（重启后旧令牌失效）；生产需通过 `platform.security.jwt-secret` / 环境变量注入。
+- 前端五个原型页仍走 Python 8090（`/api/v1/ai` 过渡），尚未迁移到 Java。
+- `TenantProvisionerImpl` 只授予保守的最小权限集，不是完整权限矩阵。
+
 ## 4. 尚未验证（如实）
 
-- 运行期测试：真实 PostgreSQL（已部分验证：Flyway 空库迁移 + 双库角色隔离 + engine Alembic 链 + 复合 tenant FK/私有会话/撤权约束）；pgvector 真实扩展未验；MQ / Provider / E2E → `NOT_RUN`
+- 运行期测试：真实 PostgreSQL（已部分验证：Flyway 空库迁移 + 双库角色隔离 + engine Alembic 链 + 复合 tenant FK/私有会话/撤权约束 + **AuthTenantIT 登录/租户 CRUD 全链路**）；pgvector 真实扩展未验；MQ / Provider / E2E → `NOT_RUN`
 - 审批权威状态机在 Java（M1.2）：Python 侧仅为本地结构化票据闸门（argsHash/expiry/nonce/一次性），**不是** Java 的原子 CAS 消费
-- 授权判定领域层**只是领域逻辑**：无 JDBC 持久化、无 HTTP API、无 JWT 认证、无 Spring Security 接入 → `NOT_RUN`（M1.2+）
-- ArchUnit 业务模块实现期检查（当前业务模块仅有分层空包 + common 基础类型）→ 部分（骨架门禁已 PASS）
+- 授权判定领域层**只是领域逻辑**（无 JDBC 持久化、无 HTTP 授权 API）；**登录/JWT 已有持久化 + HTTP API**；ACL 持久化与授权判定 API 未接入
+- ArchUnit 业务模块实现期检查 → 首批 tenant/security/audit 已覆盖；其余模块仍分层空包
 - CI：`f1d8988` 首次真实运行通过；后续提交的 CI 结果待确认
 - Secret Scanner 完整引擎（本仓库仅有正则静态扫描 `verify_security.py`）→ 部分
 

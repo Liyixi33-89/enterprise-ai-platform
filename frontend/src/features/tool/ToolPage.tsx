@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Input, Space, Table, Tag, Typography } from 'antd';
-import { request } from '@/services/api-client';
+import { legacyRequest } from '@/services/api-client';
 
 interface ToolInfo {
   readonly name: string;
@@ -25,7 +25,7 @@ export function ToolPage() {
   useEffect(() => {
     void (async () => {
       try {
-        setTools(await request<ToolInfo[]>('/tools'));
+        setTools(await legacyRequest<ToolInfo[]>('/tools'));
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : '加载工具失败');
       }
@@ -37,7 +37,7 @@ export function ToolPage() {
     setResult(null);
     try {
       const parsed = JSON.parse(args) as Record<string, unknown>;
-      const response = await request<{ result: unknown }>(`/tools/${selected}/execute`, {
+      const response = await legacyRequest<{ result: unknown }>(`/tools/${selected}/execute`, {
         method: 'POST',
         body: { arguments: parsed },
       });

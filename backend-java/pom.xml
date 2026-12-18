@@ -46,6 +46,10 @@
     <springdoc.version>2.8.17</springdoc.version>
     <!-- MyBatis Spring Boot 3.0.x 支持 Spring Boot 3.x / Java 17+（版本基线 §1 候选 3.5.19） -->
     <mybatis.starter.version>3.0.5</mybatis.starter.version>
+    <!-- MyBatis core（业务模块 Mapper 注解用；与 mybatis-spring-boot-starter 3.0.5 传递的 3.5.19 对齐） -->
+    <mybatis.version>3.5.19</mybatis.version>
+    <!-- JWT 签发/校验（登录 access token；HS256；纯 JDK 算法，无模型 SDK） -->
+    <jjwt.version>0.13.0</jjwt.version>
   </properties>
 
   <dependencyManagement>
@@ -146,6 +150,26 @@
         <artifactId>archunit-junit5</artifactId>
         <version>${archunit.version}</version>
         <scope>test</scope>
+      </dependency>
+      <dependency>
+        <groupId>org.mybatis</groupId>
+        <artifactId>mybatis</artifactId>
+        <version>${mybatis.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.jsonwebtoken</groupId>
+        <artifactId>jjwt-api</artifactId>
+        <version>${jjwt.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.jsonwebtoken</groupId>
+        <artifactId>jjwt-impl</artifactId>
+        <version>${jjwt.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.jsonwebtoken</groupId>
+        <artifactId>jjwt-jackson</artifactId>
+        <version>${jjwt.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>

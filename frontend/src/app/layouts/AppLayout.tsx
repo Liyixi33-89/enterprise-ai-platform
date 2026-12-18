@@ -1,16 +1,20 @@
-import { Layout, Menu, Typography } from 'antd';
+import { Layout, Menu, Typography, Button, Space } from 'antd';
 import {
   ApiOutlined,
   CommentOutlined,
   DashboardOutlined,
   DatabaseOutlined,
   ToolOutlined,
+  BankOutlined,
+  LogoutOutlined,
 } from '@ant-design/icons';
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useAuthStore } from '@/stores/auth-store';
 
 const { Sider, Header, Content } = Layout;
 
 const ITEMS = [
+  { key: '/tenants', icon: <BankOutlined />, label: <Link to="/tenants">租户管理</Link> },
   { key: '/chat', icon: <CommentOutlined />, label: <Link to="/chat">对话工作台</Link> },
   { key: '/rag', icon: <DatabaseOutlined />, label: <Link to="/rag">知识库 / RAG</Link> },
   { key: '/prompts', icon: <ApiOutlined />, label: <Link to="/prompts">Prompt 管理</Link> },
@@ -20,6 +24,15 @@ const ITEMS = [
 
 export function AppLayout() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
+
+  function onLogout(): void {
+    logout();
+    navigate('/login', { replace: true });
+  }
+
   return (
     <Layout className="min-h-screen">
       <Sider width={220} theme="light" breakpoint="lg" collapsedWidth={64}>
@@ -33,10 +46,20 @@ export function AppLayout() {
       </Sider>
       <Layout>
         <Header
-          className="flex items-center bg-white px-6"
+          className="flex items-center justify-between bg-white px-6"
           style={{ borderBottom: '1px solid #f0f0f0' }}
         >
-          <Typography.Text type="secondary">Python AI 平台 · FastAPI + LangGraph</Typography.Text>
+          <Typography.Text type="secondary">
+            Java 公网 API（/api/v1）· 原型页过渡走 /api/v1/ai
+          </Typography.Text>
+          <Space>
+            <Typography.Text type="secondary">
+              {user ? `用户 ${user.userId} · 租户 ${user.tenantId}` : '未登录'}
+            </Typography.Text>
+            <Button size="small" icon={<LogoutOutlined />} onClick={onLogout}>
+              退出
+            </Button>
+          </Space>
         </Header>
         <Content className="p-6">
           <Outlet />

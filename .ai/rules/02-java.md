@@ -9,7 +9,7 @@
 | 建立日期 | 2026-12-17 |
 | 技术基线 | Java 21 / Spring Boot 3 / Spring Security / MyBatis / Springdoc（版本以 `docs/02-系统架构/版本基线.md` 的 M0.1 锁定为准） |
 
-> ⚠️ **当前事实（2026-12-17 更新）**：`backend-java/` 多模块骨架已建立（17 模块 + 父 POM，
+> ⚠️ **当前事实（2026-12-18 更新）**：Java 已有首批真实业务实现——`platform-security`（BCrypt+JWT 登录/`/auth/me`/授权判定）、`platform-tenant`（`/tenants` 创建/查询/列表，MyBatis 落 `platform_db`）、`platform-audit`（`ai_audit_log` 追加写入）；其余业务模块仍为分层空包。`backend-java/` 多模块骨架已建立（17 模块 + 父 POM，
 > Spring Boot 3.5.5 / Java 21），`mvn -o test` 通过 8 个测试（含 ArchUnit 架构门禁与违规反例）。
 > 但**业务模块仅有分层空包与 common 基础类型**——Java 尚未实现任何业务功能；
 > JAVA-001/002/003/004/007/010 为 `PARTIAL`（有静态门禁 + 反例），其余仍 `MANUAL`。
@@ -75,7 +75,7 @@
 
 **检查方法**：模块测试 + 代码审查（配置对象、版本、发布逻辑在 Java 侧）。
 
-**当前检查状态**：`MANUAL`（Java 工程已建但业务模块尚未实现；无断言）。
+**当前检查状态**：`MANUAL`（仅租户配置管理与审计首落；Model/Prompt/KB/Agent/Tool/Workflow 管理配置未实现）。
 
 ---
 
@@ -133,9 +133,9 @@
 
 | 规则 | 当前检查状态 |
 |---|---|
-| JAVA-001、JAVA-002、JAVA-003 | `PARTIAL`（`backend-java/platform-bootstrap` 的 ArchUnit `ModuleArchTest` 覆盖 15 个业务模块分层与依赖集合；反例 `ArchRulesNegativeTest` 3 条全部被拦截 FAIL） |
+| JAVA-001、JAVA-002、JAVA-003 | `PARTIAL`（`ArchUnit` `ModuleArchTest` 覆盖 15 个业务模块分层与依赖集合（domain 零框架；api/application 不得依赖 infrastructure；适配层允许框架包）；反例 `ArchRulesNegativeTest` 3 条全部被拦截 FAIL；tenant/security/audit 已有真实 Mapper/Controller/Application 类被规则覆盖） |
 | JAVA-004、JAVA-007、JAVA-010 | `PARTIAL`（`verify_dependencies.py` 扫描 18 个 Java 构建文件 + `.java/.yml` 配置：无禁用模型 SDK、无 `ai_engine_db` 连接串；反例 AV-009 / AV-010 被拦截） |
-| JAVA-005、JAVA-006、JAVA-008、JAVA-009 | `MANUAL`（业务模块尚未实现，无对应断言） |
+| JAVA-005、JAVA-006、JAVA-008、JAVA-009 | `MANUAL`（首批仅 auth/tenants/audit；Model/Prompt/KB/Agent/Tool/Workflow 与审批/账本未实现） |
 
 **现有脚本能做的间接检查**：`database/scripts/check_ddl.py` 的 C4 跨库红线条目（属 DB 域，不替代 JAVA-004 的运行期权限测试）。
 **ArchUnit 反例**：`arch.fixtures.violation.*`（domain 依赖框架 / API 直接依赖 infrastructure / common 依赖业务模块）——同一条规则对反例必须 FAIL。

@@ -3,7 +3,7 @@
  * 断线只影响观察连接，不代表服务端取消运行。
  */
 
-import { API_BASE } from '@/services/api-client';
+import { LEGACY_AI_BASE } from '@/services/api-client';
 import { SseParser } from '@/services/sse-parser';
 
 export type ConnectionState =
@@ -50,7 +50,7 @@ export function subscribeSse(options: SubscribeOptions): () => void {
         if (lastId > 0) {
           headers['Last-Event-ID'] = String(lastId);
         }
-        const response = await fetch(`${API_BASE}${options.path}`, {
+        const response = await fetch(`${LEGACY_AI_BASE}${options.path}`, {
           headers,
           signal: controller.signal,
         });

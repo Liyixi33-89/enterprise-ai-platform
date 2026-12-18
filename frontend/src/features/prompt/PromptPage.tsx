@@ -1,6 +1,6 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { Alert, Button, Card, Input, Space, Table, Tag, Typography } from 'antd';
-import { request } from '@/services/api-client';
+import { legacyRequest } from '@/services/api-client';
 
 interface PromptVersion {
   readonly version: number;
@@ -18,8 +18,8 @@ export function PromptPage() {
   async function createPrompt(): Promise<void> {
     setError(null);
     try {
-      await request('/prompts', { method: 'POST', body: { prompt_key: promptKey, name: promptKey } });
-      const created = await request<{ version: number; variables: string[] }>(
+      await legacyRequest('/prompts', { method: 'POST', body: { prompt_key: promptKey, name: promptKey } });
+      const created = await legacyRequest<{ version: number; variables: string[] }>(
         `/prompts/${promptKey}/versions`,
         { method: 'POST', body: { template } },
       );
@@ -31,7 +31,7 @@ export function PromptPage() {
 
   async function publish(version: number): Promise<void> {
     try {
-      await request(`/prompts/${promptKey}/publish?version=${version}`, { method: 'POST' });
+      await legacyRequest(`/prompts/${promptKey}/publish?version=${version}`, { method: 'POST' });
       setVersions((prev) => prev.map((v) => (v.version === version ? { ...v, status: 'PUBLISHED' } : v)));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '发布失败');
@@ -42,7 +42,7 @@ export function PromptPage() {
     setError(null);
     try {
       const values = JSON.parse(variableValues) as Record<string, string>;
-      const result = await request<{ rendered: string }>(`/prompts/${promptKey}/render`, {
+      const result = await legacyRequest<{ rendered: string }>(`/prompts/${promptKey}/render`, {
         method: 'POST',
         body: { version, values },
       });

@@ -45,12 +45,25 @@ export interface RequestOptions {
   readonly query?: Readonly<Record<string, string | number | boolean | undefined>>;
   readonly signal?: AbortSignal;
   readonly idempotencyKey?: string;
+  /** 覆盖请求基址（默认 {@link API_BASE}）。 */
+  readonly base?: string;
 }
 
-export const API_BASE = '/api/v1/ai';
+/**
+ * Java 公网 API 网关根（浏览器唯一入口；API契约 §1「公网只到 Java /api/v1/**」）。
+ */
+export const API_BASE = '/api/v1';
 
-function buildUrl(path: string, query: RequestOptions['query']): string {
-  const url = `${API_BASE}${path}`;
+/**
+ * 遗留 Python 原型 API 前缀（`/api/v1/ai/**`）。
+ *
+ * <p>⚠️ 仅供尚未迁移到 Java 的五个原型页面（对话/RAG/Prompt/工具/监控）过渡使用；
+ * 新页面一律走 {@link API_BASE}（Java 网关）。Java 端点落地后应逐页迁移并删除。
+ */
+export const LEGACY_AI_BASE = '/api/v1/ai';
+
+function buildUrl(path: string, query: RequestOptions['query'], base: string): string {
+  const url = `${base}${path}`;
   if (!query) {
     return url;
   }
@@ -76,7 +89,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     headers['Idempotency-Key'] = options.idempotencyKey;
   }
 
-  const response = await fetch(buildUrl(path, options.query), {
+  const response = await fetch(buildUrl(path, options.query, options.base ?? API_BASE), {
     method: options.method ?? 'GET',
     headers,
     ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
@@ -96,6 +109,35 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     throw new ApiError(response.status, normalizeError(payload), traceId);
   }
   return payload as T;
+}
+
+/**
+ * 遗留 Python 原型 API 请求（`/api/v1/ai/**`）。
+ *
+ * <p>⚠️ 仅限尚未迁移到 Java 的五个原型页面使用；新代码必须用 {@link request}（Java 网关）。
+ */
+export function legacyRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  return request<T>(path, { ...options, base: LEGACY_AI_BASE });
+}
+
+/** Java 公网 API 单资源响应信封（API契约 §1：`{data, traceId}`）。 */
+export interface ApiEnvelope<T> {
+  readonly data: T;
+  readonly traceId: string;
+}
+
+/**
+ * 调用 Java 公网 API 并解包 `{data, traceId}`，返回 `data`。
+ *
+ * <p>新页面一律使用本方法（或 {@link requestData} 的分页版本），不要直接用 {@link request}
+ * 拿裸 body；`traceId` 用于与日志关联（错误时由 {@link ApiError#traceId} 携带）。
+ */
+export async function requestData<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const envelope = await request<ApiEnvelope<T>>(path, options);
+  if (envelope === undefined || envelope === null || !('data' in envelope)) {
+    throw new ApiError(200, { code: 'UNEXPECTED_RESPONSE', message: '服务返回了缺少 data 的响应' }, undefined);
+  }
+  return envelope.data;
 }
 
 function safeParse(text: string): unknown {

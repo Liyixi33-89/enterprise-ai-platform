@@ -9,7 +9,7 @@ Java是平台业务管理与治理中心；Python是AI能力执行中心；React
 ## 当前真实状态
 
 - 本轮完成**文档架构升级**，没有生成Java后端、修改Python/React代码、安装依赖或启动服务。
-- 当前代码仍为 `python-ai/` 与 `frontend/` 原型；Java 多模块骨架已建（`backend-java/`，17 模块 + ArchUnit 门禁，2026-12-17），但**业务功能尚未实现**（仅分层空包与 common 基础类型）。
+- 当前代码仍以 `python-ai/` 与 `frontend/` 原型为主；`backend-java/`（17 模块 + ArchUnit 门禁，2026-12-18）已落地首批业务实现：`platform-security` 登录/JWT/`/auth/login`/`/auth/me`、`platform-tenant` `/tenants` 创建/查询/列表、`platform-audit` `ai_audit_log`；其余业务模块仍为分层空包。前端已接入 Java 网关（auth store + 登录页 + 租户页，`API_BASE=/api/v1`），五个原型页过渡仍走 Python 8090（`/api/v1/ai`）。
 - Python有模型网关接口、内存Prompt/RAG/Memory、手写Agent循环、基础Workflow、SQLAlchemy模型/Alembic环境；没有正式迁移、真实Provider、pgvector、持久Worker或实际LangGraph图。
 - 前端当前单SPA五页：对话、RAG、Prompt、Tool、Monitoring；不是已完成双工作区/三复杂工作台。
 - 历史73项Python/16项前端测试只证明原型部分行为，本轮未重跑业务门禁；旧Java/电商测试不能用于此架构。

@@ -126,9 +126,9 @@ def main() -> int:
             blocked("backend-java IT (Flyway/RoleIsolation/TenantConstraint)",
                     "无可连的 IT PostgreSQL（设 PLATFORM_IT_DB_URL 或启动 15437 的 PG 后重跑）")
         elif not run(
-            "backend-java IT (Flyway/RoleIsolation/TenantConstraint)",
+            "backend-java IT (Flyway/RoleIsolation/TenantConstraint/AuthTenant)",
             [mvn, "-o", "-B", "-q", "test",
-             "-Dtest=FlywayMigrationIT,RoleIsolationIT,TenantConstraintIT",
+             "-Dtest=FlywayMigrationIT,RoleIsolationIT,TenantConstraintIT,AuthTenantIT",
              "-Dsurefire.failIfNoSpecifiedTests=false",
              "-pl", "platform-bootstrap", "-am"],
             JAVA,

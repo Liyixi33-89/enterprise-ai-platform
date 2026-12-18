@@ -20,7 +20,26 @@ public final class ArchRules {
             "jakarta.persistence..",
             "jakarta.servlet..",
             "jakarta.validation..",
-            "org.hibernate.."
+            "org.hibernate..",
+            "io.jsonwebtoken..",
+            "com.fasterxml..",
+            "org.slf4j.."
+    };
+
+    /**
+     * 非 domain 层（api / application / infrastructure）允许使用的框架包前缀。
+     *
+     * <p>ARCH-002 §4.1：api 使用 Spring Web / Validation；application 使用 Spring 事务；
+     * infrastructure 使用 MyBatis / JWT / 密码哈希。domain 层仍由
+     * {@link #domainMustNotDependOnFrameworks(String)} 禁止依赖任何框架。
+     */
+    public static final String[] ADAPTER_FRAMEWORK_PACKAGES = {
+            "org.springframework..",
+            "org.apache.ibatis..",
+            "jakarta..",
+            "io.jsonwebtoken..",
+            "com.fasterxml..",
+            "org.slf4j.."
     };
 
     /** 业务模块名（模块划分.md §1；不含 common / bootstrap）。 */
@@ -51,6 +70,12 @@ public final class ArchRules {
                 .should().dependOnClassesThat().resideInAPackage("..infrastructure..");
     }
 
+    /** Application 层不得直接依赖 infrastructure（只能经 domain 定义的 Port，ARCH-002 §4.1 表）。 */
+    public static ArchRule applicationMustNotDependOnInfrastructure(String modulePackage) {
+        return noClasses().that().resideInAPackage(modulePackage + ".application..")
+                .should().dependOnClassesThat().resideInAPackage(modulePackage + ".infrastructure..");
+    }
+
     /** platform-common 不得依赖任何业务模块（ARCH-002 §3.3、§6.2、§19.5）。 */
     public static ArchRule commonMustNotDependOnBusinessModules(String commonPackage,
                                                                String businessPackagePattern) {
@@ -69,7 +94,8 @@ public final class ArchRules {
         return classes().that().resideInAPackage(modulePackage + "..")
                 .should().onlyDependOnClassesThat()
                 .resideInAnyPackage(concat(allowedPackages,
-                        "java..", "javax..", "jakarta.annotation.."));
+                        concat(new String[]{"java..", "javax..", "jakarta.annotation.."},
+                                ADAPTER_FRAMEWORK_PACKAGES)));
     }
 
     static String[] concat(String[] allowed, String... extra) {

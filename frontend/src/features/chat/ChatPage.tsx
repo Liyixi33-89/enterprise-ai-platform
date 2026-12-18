@@ -1,6 +1,6 @@
-import { useState } from 'react';
+﻿import { useState } from 'react';
 import { Alert, Button, Card, Empty, Input, Space, Tag, Typography } from 'antd';
-import { request } from '@/services/api-client';
+import { legacyRequest } from '@/services/api-client';
 import { subscribeSse, type ConnectionState } from '@/services/sse-client';
 
 interface ChatResult {
@@ -31,7 +31,7 @@ export function ChatPage() {
     setError(null);
     setResult(null);
     try {
-      setResult(await request<ChatResult>('/chat', { method: 'POST', body: { message } }));
+      setResult(await legacyRequest<ChatResult>('/chat', { method: 'POST', body: { message } }));
     } catch (cause) {
       const code = cause instanceof Error ? cause.message : '请求失败';
       setError(code);
