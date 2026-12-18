@@ -1,49 +1,53 @@
-"""运行期安全反例（M0.1 卡级验收：注入旧后 ACL / 假审批反例必须能被识别为 FAIL）。
+"""运行期安全反例（M0.1 卡级验收：注入旧后 ACL / 假审批反例必须被识别为 FAIL）。
 
 ## 这些反例是什么
 
-每个测试都**断言安全要求**（例如「任意非空审批 token 必须被拒」）。当原型仍存在
-已知缺陷时，断言会失败——因此用 `xfail(strict=True)` 收录为**已知缺陷基线**：
-
-- 正常跑：`xfailed`（不阻断 CI，但缺陷被登记在案）；
-- 若缺陷被修复：pytest 报 `XPASS(strict)` 失败，提醒把该反例转为正式正向断言；
-- 若反例失效（断言被弱化）：也会暴露。
-
-## 当前登记的两类缺陷（见 docs/02-系统架构/现状与迁移.md §2）
+每个测试都**断言安全要求**，曾是「已知缺陷基线」。
 
 | 反例 | 规则 |
 |---|---|
 | `test_fake_approval_token_is_rejected` | `SEC-014` |
 | `test_post_recall_acl_does_not_starve_authorized_docs` | `DATA-001` |
 
-缺陷说明：
+- `SEC-014`：已修复（改为结构化票据 + argsHash + 一次性消费）。
+- `DATA-001`：已修复（`search(..., principal=)` 召回前过滤）。
 
-- **SEC-014**：`ToolRegistry.execute` 只检查 `approval_token` 非空，任意非空字符串即放行
-  （无一次性 CAS 消费与绑定校验）。
-- **DATA-001**：`RagEngine.retrieve` 先取 `top_k*3` 候选再 `visible_to` 过滤（后置 ACL）；
-  受限文档占满候选池时会挤掉授权文档。
+修复后两个反例从 `xfail(strict=True)` 转为**正式断言**：任何回退都会让测试直接 FAIL。
 """
-
 from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from ai_platform.core.errors import ForbiddenError
 from ai_platform.core.identity import TrustedPrincipal
 from ai_platform.modules.rag.engine import Document, Embedder, InMemoryVectorStore, RagEngine
+from ai_platform.modules.tool.approval import ApprovalTicket, args_hash
 from ai_platform.modules.tool.registry import ToolRegistry, ToolRisk, ToolSpec
 
 PRINCIPAL = TrustedPrincipal(tenant_id=1, user_id=100, roles=("ADMIN",), trace_id="t-sec")
 
 
+def _ticket(**overrides: object) -> ApprovalTicket:
+    """构造一张结构合法的审批票据（默认匹配 PRINCIPAL + risky 工具 + 空参数）。"""
+    base: dict[str, object] = {
+        "approval_id": "70001",
+        "tenant_id": 1,
+        "user_id": 100,
+        "tool_version_id": "50002",
+        "action": "tool:risky:execute",
+        "args_hash": args_hash({}),
+        "nonce": "nonce-7f3c9a2e4b1d",
+        "expiry": datetime.now(UTC) + timedelta(minutes=10),
+    }
+    base.update(overrides)
+    return ApprovalTicket(**base)  # type: ignore[arg-type]
+
+
 @pytest.mark.security
-@pytest.mark.xfail(
-    strict=True,
-    reason="已知缺陷 SEC-014：ToolRegistry 只判 approval_token 非空，任意非空字符串放行"
-    "（非一次性 CAS 消费）",
-)
 async def test_fake_approval_token_is_rejected() -> None:
-    """假审批反例：任意非空 token 不应构成批准证据（ADR-207 / SEC-014）。"""
+    """假审批反例：任意非空字符串/裸 token 不构成批准证据（ADR-207 / SEC-014）。"""
     ran = False
 
     async def handler(principal: TrustedPrincipal, args: dict[str, object]) -> object:
@@ -63,18 +67,71 @@ async def test_fake_approval_token_is_rejected() -> None:
         )
     )
 
-    # 安全要求：伪造的任意非空字符串必须被拒，且不得执行 handler
+    # 1) 无票据 → 拒
     with pytest.raises(ForbiddenError):
-        await registry.execute("risky", PRINCIPAL, {}, approval_token="ok")
-    assert ran is False, "handler 不应在假审批下执行"
+        await registry.execute("risky", PRINCIPAL, {})
+    # 2) 任意非空字符串 → 拒（不能用「非空字符串」冒充审批）
+    with pytest.raises(ForbiddenError):
+        await registry.execute("risky", PRINCIPAL, {}, approval_ticket="ok")  # type: ignore[arg-type]
+    # 3) 非法类型 → 拒
+    with pytest.raises(ForbiddenError):
+        await registry.execute("risky", PRINCIPAL, {}, approval_ticket={"ok": True})  # type: ignore[arg-type]
+    assert ran is False, "handler 不应在任何假审批下执行"
+
+    # 4) 合法结构化票据 → 放行一次
+    ok = await registry.execute("risky", PRINCIPAL, {}, approval_ticket=_ticket())
+    assert ok == {"ok": True}
+    # 5) 同一票据重放 → 拒（一次性消费）
+    with pytest.raises(ForbiddenError, match="已消费"):
+        await registry.execute("risky", PRINCIPAL, {}, approval_ticket=_ticket())
 
 
 @pytest.mark.security
-@pytest.mark.xfail(
-    strict=True,
-    reason="已知缺陷 DATA-001：RagEngine 先取 top_k*3 候选再 visible_to 过滤（后置 ACL），"
-    "受限文档挤占候选池",
-)
+async def test_approval_ticket_is_bound_to_args_and_expiry() -> None:
+    """票据必须绑定参数哈希与过期时间：改参数/过期/跨租户/跨用户一律拒。"""
+    async def handler(principal: TrustedPrincipal, args: dict[str, object]) -> object:
+        return {"ok": True}
+
+    registry = ToolRegistry()
+    registry.register(
+        ToolSpec(
+            name="risky",
+            description="高风险工具",
+            risk=ToolRisk.APPROVAL_REQUIRED,
+            input_schema={},
+            handler=handler,  # type: ignore[arg-type]
+            required_role="ADMIN",
+        )
+    )
+
+    # 参数变化 → 拒（批准的是空参数，不是 {"x": 1}）
+    with pytest.raises(ForbiddenError, match="参数"):
+        await registry.execute("risky", PRINCIPAL, {"x": 1}, approval_ticket=_ticket())
+
+    # 已过期 → 拒
+    with pytest.raises(ForbiddenError, match="过期"):
+        await registry.execute(
+            "risky", PRINCIPAL, {},
+            approval_ticket=_ticket(expiry=datetime.now(UTC) - timedelta(seconds=1)),
+        )
+
+    # 跨租户 → 拒
+    with pytest.raises(ForbiddenError, match="租户"):
+        await registry.execute("risky", PRINCIPAL, {}, approval_ticket=_ticket(tenant_id=2))
+
+    # 跨用户 → 拒
+    with pytest.raises(ForbiddenError, match="用户"):
+        await registry.execute("risky", PRINCIPAL, {}, approval_ticket=_ticket(user_id=999))
+
+    # 动作不匹配 → 拒
+    with pytest.raises(ForbiddenError, match="动作"):
+        await registry.execute(
+            "risky", PRINCIPAL, {},
+            approval_ticket=_ticket(action="tool:other:execute"),
+        )
+
+
+@pytest.mark.security
 async def test_post_recall_acl_does_not_starve_authorized_docs() -> None:
     """后置 ACL 反例：受限文档不得挤占候选池而挤掉授权文档（ADR-210 / DATA-001）。"""
     rag = RagEngine(

@@ -18,6 +18,7 @@ from ai_platform.core.identity import TrustedPrincipal, sign_assertion, verify_a
 from ai_platform.modules.governance.service import GovernanceService, TenantQuota, redact
 from ai_platform.modules.memory.store import LongTermMemory, Message, ShortTermMemory
 from ai_platform.modules.prompt.registry import PromptRegistry, extract_variables, render
+from ai_platform.modules.tool.approval import ApprovalTicket
 from ai_platform.modules.tool.registry import ToolRisk, ToolSpec, build_default_registry
 
 PRINCIPAL = TrustedPrincipal(tenant_id=1, user_id=100, roles=("USER",), trace_id="t-1")
@@ -113,6 +114,23 @@ async def test_write_tool_without_role_rejected() -> None:
         await registry.execute("w", PRINCIPAL, {})
 
 
+def _approval_ticket(action: str, args: dict[str, object]) -> ApprovalTicket:
+    from datetime import UTC, datetime, timedelta
+
+    from ai_platform.modules.tool.approval import args_hash
+
+    return ApprovalTicket(
+        approval_id="70001",
+        tenant_id=1,
+        user_id=9,
+        tool_version_id="50002",
+        action=action,
+        args_hash=args_hash(args),
+        nonce="nonce-7f3c9a2e4b1d",
+        expiry=datetime.now(UTC) + timedelta(minutes=10),
+    )
+
+
 async def test_approval_required_tool_needs_token() -> None:
     async def handler(principal: TrustedPrincipal, args: dict[str, object]) -> object:
         return {"ok": True}
@@ -131,7 +149,11 @@ async def test_approval_required_tool_needs_token() -> None:
     admin = TrustedPrincipal(tenant_id=1, user_id=9, roles=("ADMIN",), trace_id="t")
     with pytest.raises(ForbiddenError, match="人工审批"):
         await registry.execute("risky", admin, {})
-    assert await registry.execute("risky", admin, {}, approval_token="ok") == {"ok": True}
+    # SEC-014：任意非空字符串不再放行（必须结构化票据）
+    with pytest.raises(ForbiddenError, match="人工审批"):
+        await registry.execute("risky", admin, {}, approval_ticket="ok")  # type: ignore[arg-type]
+    ticket = _approval_ticket("tool:risky:execute", {})
+    assert await registry.execute("risky", admin, {}, approval_ticket=ticket) == {"ok": True}
 
 
 def test_write_tool_requires_role_definition() -> None:

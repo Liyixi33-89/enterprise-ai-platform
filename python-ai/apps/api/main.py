@@ -30,6 +30,7 @@ from ai_platform.modules.rag.engine import (
     InMemoryVectorStore,
     RagEngine,
 )
+from ai_platform.modules.tool.approval import ApprovalTicket
 from ai_platform.modules.tool.registry import build_default_registry
 from ai_platform.modules.workflow.engine import WorkflowEngine
 from apps.api import schemas
@@ -81,6 +82,23 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         engine.dispose()
+
+
+def _to_approval_ticket(dto: schemas.ApprovalTicketIn | None) -> ApprovalTicket | None:
+    """把请求 DTO 转成领域 ApprovalTicket（None 透传，由 registry 拒绝）。"""
+    if dto is None:
+        return None
+    return ApprovalTicket(
+        approval_id=dto.approval_id,
+        tenant_id=dto.tenant_id,
+        user_id=dto.user_id,
+        tool_version_id=dto.tool_version_id,
+        action=dto.action,
+        args_hash=dto.args_hash,
+        nonce=dto.nonce,
+        expiry=dto.expiry,
+        signature=dto.signature,
+    )
 
 
 def create_app() -> FastAPI:
@@ -333,9 +351,8 @@ def create_app() -> FastAPI:
         governance: Annotated[GovernanceService, Depends(get_governance)],
     ) -> dict[str, Any]:
         governance.audit(who, "tool.execute", tool_name)
-        result = await tools.execute(
-            tool_name, who, body.arguments, approval_token=body.approval_token
-        )
+        ticket = _to_approval_ticket(body.approval_ticket)
+        result = await tools.execute(tool_name, who, body.arguments, approval_ticket=ticket)
         return {"tool": tool_name, "result": result}
 
     # -------------------------------------------------------------- workflow

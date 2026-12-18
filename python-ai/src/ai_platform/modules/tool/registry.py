@@ -13,6 +13,11 @@ from typing import Any, Protocol
 
 from ai_platform.core.errors import ForbiddenError, NotFoundError, ValidationError
 from ai_platform.core.identity import TrustedPrincipal
+from ai_platform.modules.tool.approval import (
+    ApprovalLedger,
+    ApprovalTicket,
+    verify_ticket,
+)
 
 
 class ToolRisk(StrEnum):
@@ -47,6 +52,7 @@ def _require_str(args: dict[str, Any], key: str, max_length: int = 64) -> str:
 class ToolRegistry:
     def __init__(self) -> None:
         self._tools: dict[str, ToolSpec] = {}
+        self._approvals = ApprovalLedger()
 
     def register(self, spec: ToolSpec) -> None:
         if spec.name in self._tools:
@@ -87,8 +93,14 @@ class ToolRegistry:
         principal: TrustedPrincipal,
         args: dict[str, Any],
         *,
-        approval_token: str | None = None,
+        approval_ticket: ApprovalTicket | None = None,
     ) -> Any:
+        """执行工具。
+
+        ⚠️ SEC-014 / ADR-207：高风险的 APPROVAL_REQUIRED 工具**只接受结构化
+        ApprovalTicket**（校验 tenant/user/action/argsHash/expiry/nonce 并一次性消费）；
+        任意非空字符串、裸 token 一律拒绝（「非空字符串绝不放行」）。
+        """
         spec = self.get(name)
         if spec.risk is ToolRisk.READ:
             return await spec.handler(principal, args)
@@ -96,10 +108,20 @@ class ToolRegistry:
             if spec.required_role and not principal.has_role(spec.required_role):
                 raise ForbiddenError(f"工具 {name} 需要角色 {spec.required_role}")
             return await spec.handler(principal, args)
-        if not approval_token:
-            raise ForbiddenError(f"工具 {name} 需要人工审批")
+
+        # APPROVAL_REQUIRED：结构化票据 + 绑定校验 + 一次性消费
+        if approval_ticket is None or not isinstance(approval_ticket, ApprovalTicket):
+            raise ForbiddenError(f"工具 {name} 需要人工审批（须提供结构化审批票据）")
         if spec.required_role and not principal.has_role(spec.required_role):
             raise ForbiddenError(f"工具 {name} 需要角色 {spec.required_role}")
+        verify_ticket(
+            approval_ticket,
+            tenant_id=principal.tenant_id,
+            user_id=principal.user_id,
+            action=f"tool:{name}:execute",
+            arguments=args,
+        )
+        self._approvals.consume(approval_ticket)
         return await spec.handler(principal, args)
 
 

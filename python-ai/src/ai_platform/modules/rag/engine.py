@@ -143,14 +143,28 @@ class InMemoryVectorStore:
         return sum(1 for c in self._chunks.values() if c.tenant_id == tenant_id)
 
     def search(
-        self, tenant_id: int, vector: tuple[float, ...], limit: int
+        self,
+        tenant_id: int,
+        vector: tuple[float, ...],
+        limit: int,
+        *,
+        principal: TrustedPrincipal | None = None,
     ) -> list[tuple[Chunk, float]]:
+        """检索候选。
+
+        ⚠️ ACL 必须在**召回前**过滤（AUTH-SPEC-001 / ADR-210 / DATA-001）：
+        传入 ``principal`` 时，非可见 chunk 不参与打分，避免受限文档挤占候选池
+        把授权文档挤出 top_k。不传 ``principal`` 时保持旧行为（仅按 tenant 过滤），
+        供内部/测试用；生产路径必须传 principal。
+        """
         if limit <= 0 or limit > 100:
             raise ValidationError("TOP_K_INVALID", "top_k 必须在 1..100")
         scored = [
             (chunk, cosine(vector, chunk.embedding))
             for chunk in self._chunks.values()
-            if chunk.tenant_id == tenant_id and chunk.embedding
+            if chunk.tenant_id == tenant_id
+            and chunk.embedding
+            and (principal is None or chunk.visible_to(principal))
         ]
         scored.sort(key=lambda item: item[1], reverse=True)
         return scored[:limit]
@@ -232,11 +246,18 @@ class RagEngine:
         if not query.strip():
             raise ValidationError("QUERY_EMPTY", "查询不能为空")
         vectors = await self._embedder.embed([query])
-        candidates = self._store.search(principal.tenant_id, vectors[0], top_k * 3)
+        # ACL 在召回前过滤（DATA-001）：不可见 chunk 不进入候选池，
+        # 避免受限文档挤占 top_k*3 候选把授权文档挤掉。
+        candidates = self._store.search(
+            principal.tenant_id, vectors[0], top_k * 3, principal=principal
+        )
 
         scored: list[tuple[Chunk, float]] = []
         for chunk, base in candidates:
-            if base < self._min_score or not chunk.visible_to(principal):
+            if base < self._min_score:
+                continue
+            # 二次校验：检索后/输出前仍复查可见性（双重防线，DATA-004）
+            if not chunk.visible_to(principal):
                 continue
             scored.append((chunk, self._reranker.score(query, chunk, base)))
         scored.sort(key=lambda item: item[1], reverse=True)

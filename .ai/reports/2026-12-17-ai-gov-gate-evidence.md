@@ -148,9 +148,23 @@
 
 **设计对应**：`AUTH-SPEC-001 §8.4`（默认拒绝）/ `§9.3`（判定流程）/ `§9.4`（ALLOW/DENY/INDETERMINATE 不默认转 ALLOW）；`ARCH-002 §11.1`（principal 含 userId/tenantId/authEpoch/permissionEpoch）。**范围**：仅领域层（无持久化/API/认证）；Action Registry 状态、审批、Delegation 属 M1.2。
 
+## 3H. 第八轮：修复两个已登记安全缺陷（2026-12-18）
+
+| 缺陷 | 修复 | 验证 |
+|---|---|---|
+| **DATA-001** 后置 ACL（`RagEngine` 召回后才 `visible_to`） | `InMemoryVectorStore.search(..., principal=)` 在**召回前**做 ACL 过滤；`RagEngine.retrieve` 传 `principal` 并保留输出前二次校验（DATA-004） | 后置 ACL 反例转**正式断言**（不再 xfail）；受限文档不再挤掉授权文档 |
+| **SEC-014** 假审批（`ToolRegistry` 只判 `approval_token` 非空） | 新增 `modules/tool/approval.py`：`ApprovalTicket`（approval_id/tenant_id/user_id/tool_version_id/action/args_hash/nonce/expiry）+ `args_hash`（canonical JSON sha256）+ `verify_ticket`（租户/用户/动作/参数哈希/nonce/过期校验）+ `ApprovalLedger`（一次性消费防重放）；`ToolRegistry.execute` 只接受 `ApprovalTicket`，任意非空字符串/非法类型 → `ForbiddenError`；API `ToolExecuteIn.approval_ticket` 结构化 DTO | `test_fake_approval_token_is_rejected` 转**正式断言** + 新增 `test_approval_ticket_is_bound_to_args_and_expiry`（改参数/过期/跨租户/跨用户/动作不匹配全部拒 + 重放拒） |
+
+**测试结果**：`python -m pytest` → **76 passed**（此前 73 passed + 2 xfailed；2 个反例转正式断言，新增 1 个票据绑定测试）。
+**静态**：ruff `All checks passed`；mypy 34 source files 无问题。
+**统一门禁**：`python scripts/verify.py` → PASS 13/13。
+
+**范围限制（如实）**：Python 的 `ApprovalLedger` 是本地票据闸门，**不是** Java 权威审批状态机；Java 侧 `ai_approval` 原子 CAS 消费属 M1.2。RAG 真实 pgvector ANN 前过滤未验（环境无 `vector` 扩展）。
+
 ## 4. 尚未验证（如实）
 
 - 运行期测试：真实 PostgreSQL（已部分验证：Flyway 空库迁移 + 双库角色隔离 + engine Alembic 链 + 复合 tenant FK/私有会话/撤权约束）；pgvector 真实扩展未验；MQ / Provider / E2E → `NOT_RUN`
+- 审批权威状态机在 Java（M1.2）：Python 侧仅为本地结构化票据闸门（argsHash/expiry/nonce/一次性），**不是** Java 的原子 CAS 消费
 - 授权判定领域层**只是领域逻辑**：无 JDBC 持久化、无 HTTP API、无 JWT 认证、无 Spring Security 接入 → `NOT_RUN`（M1.2+）
 - ArchUnit 业务模块实现期检查（当前业务模块仅有分层空包 + common 基础类型）→ 部分（骨架门禁已 PASS）
 - CI：`f1d8988` 首次真实运行通过；后续提交的 CI 结果待确认

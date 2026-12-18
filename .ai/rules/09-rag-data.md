@@ -35,7 +35,7 @@
 
 **检查方法**：检索集成测试（ANN 前过滤）+ 反例（ANN 后才过滤必须 FAIL——检索集成测试）。
 
-**当前检查状态**：`MANUAL`（原型为后置过滤；无 pgvector 真实测试）。
+**当前检查状态**：`PARTIAL`（已修复：`InMemoryVectorStore.search(..., principal=)` 在**召回前**做 `visible_to` 过滤，`RagEngine.retrieve` 传入 principal 并保留输出前二次校验（DATA-004）；`tests/security/test_negative_security.py` 后置 ACL 反例转正式断言；⚠️ 无 pgvector 真实 ANN 测试）。
 
 ---
 
@@ -257,6 +257,7 @@
 
 | 规则 | 当前检查状态 |
 |---|---|
-| DATA-001 ~ DATA-022（全部 22 条） | `MANUAL`（无 pgvector 真实测试、无固定评测集、无 MQ 重复投递测试） |
+| DATA-001 | `PARTIAL`（`search(..., principal=)` 召回前 ACL 过滤 + `retrieve` 二次校验；后置 ACL 反例转正式断言；无 pgvector ANN 真实测试） |
+| DATA-002 ~ DATA-022 | `MANUAL`（无 pgvector 真实测试、无固定评测集、无 MQ 重复投递测试） |
 
 **说明**：`DEC-RAG-001`（RAG 七项决策）与 `CONTRACT-012` 作为设计依据已存在；但设计已定 ≠ 已实现 ≠ 已验证。

@@ -169,7 +169,7 @@
 
 **检查方法**：反例测试（伪造任意非空 token 必须被拒）。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`PARTIAL`（已修复：`ToolRegistry.execute` 只接受结构化 `ApprovalTicket`（tenant/user/action/argsHash/expiry/nonce + 一次性消费台账），任意非空字符串一律 `ForbiddenError`；`tests/security/test_negative_security.py` 2 个反例转为正式断言 + `test_approval_ticket_is_bound_to_args_and_expiry`；⚠️ 这是 Python 本地票据闸门——**权威审批状态机仍在 Java**（M1.2 接入））。
 
 ---
 
@@ -272,6 +272,7 @@
 | SEC-003、SEC-011、SEC-017 | `PARTIAL`（契约/Schema 已建；运行期测试未建） |
 | SEC-004、SEC-005、SEC-018、SEC-022 | `PARTIAL`（`.ai/scripts/verify_security.py` + 反例 SV-003 / SV-004 / SV-001·SV-002 / SV-005；`frontend/eslint.config.js` 覆盖 SEC-022） |
 | SEC-001 | `PARTIAL`（`platform-security` 授权判定领域层：`AuthorizationPolicy` + `AclEntry` + `ReasonCode`（SC-016 17 词表）→ 10 个 domain 测试；Python 仍 HMAC 原型） |
-| SEC-002、SEC-006 ~ SEC-010、SEC-012 ~ SEC-016、SEC-019 ~ SEC-021、SEC-023 | `MANUAL` |
+| SEC-014 | `PARTIAL`（`ToolRegistry.execute` 只接受结构化 `ApprovalTicket`（绑定 tenant/user/action/argsHash/expiry/nonce + 一次性消费），任意非空字符串一律拒；`tests/security/test_negative_security.py` 正式断言；权威审批仍在 Java，M1.2 接入） |
+| SEC-002、SEC-006 ~ SEC-010、SEC-012、SEC-013、SEC-015、SEC-016、SEC-019 ~ SEC-021、SEC-023 | `MANUAL` |
 
 **现有脚本的间接覆盖**：`scripts/contracts/validate_contracts.py` 的 `check_security_semantics`（6 项 Delegation 语义断言）与 `authorization-check-response` 的 `reasonCode` 门禁——属**契约层**，不等同于运行期安全测试。
