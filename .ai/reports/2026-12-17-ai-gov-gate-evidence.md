@@ -180,10 +180,31 @@
 - 前端五个原型页仍走 Python 8090（`/api/v1/ai` 过渡），尚未迁移到 Java。
 - `TenantProvisionerImpl` 只授予保守的最小权限集，不是完整权限矩阵。
 
+## 3J. 第十轮：M1.2 内部 API（Delegation / 授权检查 / 审批消费 / 服务身份）（2026-12-18）
+
+| 交付 | 实现 | 验证 |
+|---|---|---|
+| **Delegation 签发与校验**（`platform-security`） | `DelegationClaims`（对齐 delegation.schema.json：iss/aud/sub/tenantId/userId/runId/manifestHash/allowedActions/resourceScopes/authEpoch/iat/exp/jti + 交叉约束 sub==userId、exp>iat、scope⊆actions、禁通配）；`DelegationIssuer`（TTL ≤ 3600s，jti UUID，落 `auth_delegation_issuance`）；`DelegationVerifier`（iss/aud/exp/runId/manifestHash/动作+资源范围/签发记录/撤销/authEpoch）；`JwtDelegationTokenService`（jjwt **ES256 非对称**：verifyWith 公钥、拒绝 alg:none、严格 exp）；`DelegationMapper` + `DelegationRepositoryAdapter` | `JwtDelegationTokenServiceTest` 7；`DelegationVerifierTest` 13（逐字段负例）；`InternalApiIT`（签发落库 + 真实 HTTP 校验） |
+| **内部授权检查** `POST /internal/v1/authorizations/check` | `InternalAuthorizationController`：服务身份租户一致性（请求体 tenantId ≠ 服务身份租户 → 403 TENANT_CONTEXT_MISMATCH）、`X-Delegation-Token` 验签 + delegationId(jti) 一致性 → `AuthorizationCheckService`（authEpoch → STALE、用户状态、动作→权限码映射、权限+ACL 显式 DENY 优先 → `AuthorizationPolicy`） | `AuthorizationCheckServiceTest` 8；`InternalApiIT`（ALLOW / 无权限 DENY / STALE / 超范围 403 / 租户不一致 403） |
+| **审批一次性 CAS 消费** `POST /internal/v1/approvals/{approvalId}/consume` | `ApprovalConsumeService`（绑定校验 tenant/requester/runId/toolVersionId/action/inputHash；状态 APPROVED 才可消费；过期 → EXPIRED；CAS `UPDATE ... WHERE status='APPROVED'` 影响行数必须为 1；同 Idempotency-Key 返回原消费结果；不同键二次消费 → 409 APPROVAL_ALREADY_CONSUMED；消费记录与状态同事务）；`ApprovalMapper` + `ApprovalRepositoryAdapter`（`SELECT ... FOR UPDATE`）；响应 `Cache-Control: no-store` | `ApprovalConsumeServiceTest` 9；`InternalApiIT`（CAS 成功 / 同键重放 / 异键 409 / PENDING 409 / 过期 409 / 不存在 404 / argsHash 不符 409 / 消费记录唯一） |
+| **服务身份断言**（内部 API 入口） | `ServiceIdentityVerifier`（HMAC-SHA256 断言：base64url(json).hex，字段 serviceId/serviceType/environment/tenantId/exp；校验签名、时间窗、白名单 `python-ai-engine`、环境一致；未配置密钥 → 拒绝）；`ServiceIdentityFilter`（`/internal/v1/**` 强制，失败 403 SERVICE_IDENTITY_REJECTED）；`SecurityConfig` 注册过滤器、内部 API 不走 JWT | `ServiceIdentityVerifierTest` 9；`InternalApiIT`（缺断言/错误断言 403） |
+| **bootstrap 装配** | `PersistenceWiring` 装配 `ServiceIdentityVerifier`/`ServiceIdentityFilter`/`DelegationRepository`/`DelegationTokenService`（ES256 密钥配置或进程内随机）/`DelegationVerifier`/`DelegationIssuer`/`AuthorizationCheckRepository`/`AuthorizationCheckService`/`ApprovalRepository`/`ApprovalConsumeService` | `mvn -o test` **93**（common 4 / tenant 6 / security 63 / tool 9 / bootstrap 11） |
+
+**统一门禁**：`python scripts/verify.py` → **PASS 13/13**（含 `backend-java IT (.../InternalApi)`）。
+**真实 PG IT**：5 个（Flyway / RoleIsolation / TenantConstraint / AuthTenant / InternalApi）全部 PASS。
+
+**范围限制（如实）**：
+- 服务身份是 **HMAC 断言过渡方案**（mTLS 未落地）；密钥由配置注入，未配置时拒绝全部内部请求。
+- 密钥未配置时 Delegation ES256 密钥对进程内随机（重启旧令牌失效）；生产需注入 `platform.security.delegation-signing-key` / `-verify-key`。
+- **动作→权限码映射只登记种子权限目录已落地的 4 项**（`rag.retrieve→retrieval:execute`、`model.invoke→model:use`、`document.process→document:reprocess`、`evaluation.execute→evaluation:create`）；`agent.execute`/`workflow.execute`/`tool.invoke`/`embedding.invoke`/`rerank.invoke`/`memory.*` 因种子权限目录缺对应权限码按 `ACTION_NOT_REGISTERED` 拒绝（种子与 AUTH-SPEC-001 §14.6 漂移，待补种子）。
+- manifest 冻结/秘密租约（`/internal/v1/secret-leases`）、审批创建与决策端点、Delegation 续期/撤销 API 未实现。
+- 并发双 Worker / 多进程压测未建。
+
 ## 4. 尚未验证（如实）
 
-- 运行期测试：真实 PostgreSQL（已部分验证：Flyway 空库迁移 + 双库角色隔离 + engine Alembic 链 + 复合 tenant FK/私有会话/撤权约束 + **AuthTenantIT 登录/租户 CRUD 全链路**）；pgvector 真实扩展未验；MQ / Provider / E2E → `NOT_RUN`
-- 审批权威状态机在 Java（M1.2）：Python 侧仅为本地结构化票据闸门（argsHash/expiry/nonce/一次性），**不是** Java 的原子 CAS 消费
+- 运行期测试：真实 PostgreSQL（已部分验证：Flyway 空库迁移 + 双库角色隔离 + engine Alembic 链 + 复合 tenant FK/私有会话/撤权约束 + **AuthTenantIT 登录/租户 CRUD 全链路** + **InternalApiIT 内部 API（Delegation/授权检查/审批消费/服务身份）**）；pgvector 真实扩展未验；MQ / Provider / E2E → `NOT_RUN`
+- 审批权威状态机在 Java：**消费侧已落地**（`ApprovalConsumeService` 一次性 CAS + 幂等 + 绑定，真实 PG 验证）；**创建/决策端点未实现**；Python 侧仍有本地结构化票据闸门（不是 Java 权威消费）
+- 服务身份为 HMAC 断言过渡（mTLS 未落地）
 - 授权判定领域层**只是领域逻辑**（无 JDBC 持久化、无 HTTP 授权 API）；**登录/JWT 已有持久化 + HTTP API**；ACL 持久化与授权判定 API 未接入
 - ArchUnit 业务模块实现期检查 → 首批 tenant/security/audit 已覆盖；其余模块仍分层空包
 - CI：`f1d8988` 首次真实运行通过；后续提交的 CI 结果待确认

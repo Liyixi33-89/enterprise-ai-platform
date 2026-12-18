@@ -49,6 +49,26 @@ public final class ErrorCode {
     public static final String TENANT_STATE_CONFLICT = "TENANT_STATE_CONFLICT";
     /** 请求身份与租户上下文不匹配（403，含伪造 tenantId）。 */
     public static final String TENANT_CONTEXT_MISMATCH = "TENANT_CONTEXT_MISMATCH";
+    /** Delegation 无效（403：签名/issuer/audience/绑定校验失败）。 */
+    public static final String DELEGATION_INVALID = "DELEGATION_INVALID";
+    /** Delegation 已过期（403）。 */
+    public static final String DELEGATION_EXPIRED = "DELEGATION_EXPIRED";
+    /** 操作超出 Delegation 允许范围（403）。 */
+    public static final String DELEGATION_SCOPE_EXCEEDED = "DELEGATION_SCOPE_EXCEEDED";
+    /** Delegation 已被撤销（403）。 */
+    public static final String SEC_DELEGATION_REVOKED = "SEC_DELEGATION_REVOKED";
+    /** 服务身份被拒（403）。 */
+    public static final String SERVICE_IDENTITY_REJECTED = "SERVICE_IDENTITY_REJECTED";
+    /** 审批不存在（404）。 */
+    public static final String APPROVAL_NOT_FOUND = "APPROVAL_NOT_FOUND";
+    /** 审批状态不允许该操作（409）。 */
+    public static final String APPROVAL_STATE_INVALID = "APPROVAL_STATE_INVALID";
+    /** 审批已过期（409）。 */
+    public static final String APPROVAL_EXPIRED = "APPROVAL_EXPIRED";
+    /** 审批已被消费（409，不同幂等键的二次消费）。 */
+    public static final String APPROVAL_ALREADY_CONSUMED = "APPROVAL_ALREADY_CONSUMED";
+    /** 审批绑定字段不匹配（409：tenant/run/toolVersion/action/argsHash）。 */
+    public static final String APPROVAL_BINDING_MISMATCH = "APPROVAL_BINDING_MISMATCH";
 
     private ErrorCode() {
     }

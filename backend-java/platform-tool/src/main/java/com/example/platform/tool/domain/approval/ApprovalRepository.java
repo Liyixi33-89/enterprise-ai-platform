@@ -1,0 +1,48 @@
+package com.example.platform.tool.domain.approval;
+
+import java.util.Optional;
+
+/**
+ * 审批仓储端口（domain 定义，infrastructure 用 MyBatis 实现）。
+ *
+ * <p>表所有权：Tool 模块拥有 ai_approval / ai_approval_consumption（ARCH-002 §7.2）。
+ */
+public interface ApprovalRepository {
+
+    /** 加行锁读取审批申请（SELECT ... FOR UPDATE），用于消费事务。 */
+    Optional<ApprovalRecord> lockById(long tenantId, long approvalId);
+
+    /** 读取消费记录（按 approval 唯一）。 */
+    Optional<ApprovalConsumption> findConsumptionByApproval(long tenantId, long approvalId);
+
+    /**
+     * CAS：仅当 status=APPROVED 且未过期时置为 CONSUMED。
+     *
+     * @return 受影响行数（1 成功，0 表示状态已变/并发失败）
+     */
+    int casConsume(long tenantId, long approvalId);
+
+    /** 插入消费记录；唯一冲突（同 approval 或同幂等键）抛 {@link ConsumptionConflictException}。 */
+    void insertConsumption(ApprovalConsumptionInsert insertion);
+
+    /** 将已过期的 APPROVED 审批标记为 EXPIRED（可选清理）。 */
+    int markExpired(long tenantId, long approvalId);
+
+    /** 消费记录插入参数（id 由应用层生成）。 */
+    record ApprovalConsumptionInsert(
+            long id,
+            long tenantId,
+            long approvalRequestId,
+            long runId,
+            long toolVersionId,
+            String inputHash,
+            String consumptionId) {
+    }
+
+    /** 消费记录唯一冲突。 */
+    final class ConsumptionConflictException extends RuntimeException {
+        public ConsumptionConflictException(String message) {
+            super(message);
+        }
+    }
+}

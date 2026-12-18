@@ -57,7 +57,7 @@
 
 **检查方法**：正负例测试（逐字段不匹配必须被拒）+ 契约校验（`validate_contracts.py` 的 `check_security_semantics` 已做部分语义断言）。
 
-**当前检查状态**：`PARTIAL`（契约层语义断言存在；**运行期**负例测试未建立）。
+**当前检查状态**：`PARTIAL`（契约层语义断言 + **运行期** `DelegationVerifierTest`（issuer/audience/过期/runId/manifestHash/动作/资源/撤销/epoch 逐项负例）+ `JwtDelegationTokenServiceTest`（ES256 往返/篡改/异密钥/过期/claims 交叉约束）；⚠️ 仅 Java 侧校验；Python 侧校验与真实 mTLS 未落地）。
 
 ---
 
@@ -77,7 +77,7 @@
 
 **检查方法**：边界测试（过期 Delegation 必须被拒；边界时钟偏差用例）。
 
-**当前检查状态**：`PARTIAL`（`verify_security.py` 扫描 verify_signature=False / verify=False + 反例 SV-004；边界时钟偏差测试未建）。
+**当前检查状态**：`PARTIAL`（`verify_security.py` 扫描 verify_signature=False / verify=False + 反例 SV-004；`JwtDelegationTokenServiceTest` 过期 → TokenExpired、`DelegationVerifierTest` 过期 → DELEGATION_EXPIRED；⚠️ 边界时钟偏差用例未建）。
 
 ---
 
@@ -97,7 +97,7 @@
 
 **检查方法**：故障注入（授权服务超时/不可用 → 必须拒绝执行）。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`PARTIAL`（Java 侧缺服务身份/缺断言 → 403 SERVICE_IDENTITY_REJECTED（`ServiceIdentityVerifierTest` + `InternalApiIT`）；⚠️ Python 侧 fail-closed 超时注入未建）。
 
 ---
 
@@ -107,7 +107,7 @@
 
 **检查方法**：反例测试（过期 Delegation 访问受保护操作必须失败）。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`PARTIAL`（`DelegationVerifierTest` 过期 → DELEGATION_EXPIRED；`JwtDelegationTokenServiceTest` 过期 → TokenExpired；⚠️ Python 运行时未接入）。
 
 ---
 
@@ -139,7 +139,7 @@
 
 **检查方法**：参数绑定测试（逐字段不匹配必须拒绝）+ 契约校验。
 
-**当前检查状态**：`PARTIAL`（`contracts/security/approval-ticket.schema.json` 结构已建；运行期绑定测试未建）。
+**当前检查状态**：`PARTIAL`（`contracts/security/approval-ticket.schema.json` 结构已建；**运行期** `ApprovalConsumeServiceTest`（runId/toolVersionId/userId/action/argsHash 逐项不匹配 → APPROVAL_BINDING_MISMATCH）+ `InternalApiIT`（argsHash 不符 409）；⚠️ 审批创建/决策端点未实现）。
 
 ---
 
@@ -149,7 +149,7 @@
 
 **检查方法**：并发测试（两个并发消费只有一个成功；重复消费必须失败）。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`PARTIAL`（`ApprovalConsumeServiceTest` 一次性 CAS 失败 → STATE_INVALID、不同幂等键 409 ALREADY_CONSUMED、同幂等键返回原结果；`InternalApiIT` 真实 PG 验证消费记录唯一；⚠️ 真正并发双 Worker / 多进程压测未建）。
 
 ---
 
@@ -273,6 +273,7 @@
 | SEC-004、SEC-005、SEC-018、SEC-022 | `PARTIAL`（`.ai/scripts/verify_security.py` + 反例 SV-003 / SV-004 / SV-001·SV-002 / SV-005；`frontend/eslint.config.js` 覆盖 SEC-022） |
 | SEC-001 | `PARTIAL`（`platform-security` 授权判定领域层：`AuthorizationPolicy` + `AclEntry` + `ReasonCode`（SC-016 17 词表）→ 10 个 domain 测试；Python 仍 HMAC 原型） |
 | SEC-014 | `PARTIAL`（`ToolRegistry.execute` 只接受结构化 `ApprovalTicket`（绑定 tenant/user/action/argsHash/expiry/nonce + 一次性消费），任意非空字符串一律拒；`tests/security/test_negative_security.py` 正式断言；权威审批仍在 Java，M1.2 接入） |
-| SEC-002、SEC-006 ~ SEC-010、SEC-012、SEC-013、SEC-015、SEC-016、SEC-019 ~ SEC-021、SEC-023 | `MANUAL` |
+| SEC-003、SEC-005、SEC-007、SEC-008、SEC-011、SEC-012 | `PARTIAL`（Java 运行期负例：`DelegationVerifierTest` / `JwtDelegationTokenServiceTest` / `ApprovalConsumeServiceTest` / `ServiceIdentityVerifierTest` / `InternalApiIT`；⚠️ Python 侧未接入、mTLS 未落地） |
+| SEC-002、SEC-006、SEC-009、SEC-010、SEC-013、SEC-015、SEC-016、SEC-019 ~ SEC-021、SEC-023 | `MANUAL` |
 
 **现有脚本的间接覆盖**：`scripts/contracts/validate_contracts.py` 的 `check_security_semantics`（6 项 Delegation 语义断言）与 `authorization-check-response` 的 `reasonCode` 门禁——属**契约层**，不等同于运行期安全测试。

@@ -3,6 +3,7 @@ package com.example.platform.bootstrap.security;
 import com.example.platform.security.application.AuthenticationService;
 import com.example.platform.security.domain.AccessTokenService;
 import com.example.platform.security.infrastructure.JwtAuthenticationFilter;
+import com.example.platform.security.infrastructure.service.ServiceIdentityFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
@@ -47,16 +48,24 @@ public class SecurityConfig {
             "/api/v1/auth/login"
     };
 
+    /** 内部 API（仅服务身份断言；不走浏览器 JWT）。 */
+    private static final String INTERNAL_PATHS = "/internal/v1/**";
+
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             ObjectProvider<AccessTokenService> tokenServiceProvider,
-            ObjectProvider<AuthenticationService> authenticationServiceProvider) throws Exception {
+            ObjectProvider<AuthenticationService> authenticationServiceProvider,
+            ObjectProvider<ServiceIdentityFilter> serviceIdentityFilterProvider) throws Exception {
         AccessTokenService tokenService = tokenServiceProvider.getIfAvailable();
         AuthenticationService authenticationService = authenticationServiceProvider.getIfAvailable();
         if (tokenService != null && authenticationService != null) {
             http.addFilterBefore(new JwtAuthenticationFilter(tokenService, authenticationService),
                     UsernamePasswordAuthenticationFilter.class);
+        }
+        ServiceIdentityFilter serviceIdentityFilter = serviceIdentityFilterProvider.getIfAvailable();
+        if (serviceIdentityFilter != null) {
+            http.addFilterBefore(serviceIdentityFilter, UsernamePasswordAuthenticationFilter.class);
         }
         return http
                 // 公网 API 无浏览器会话态；CSRF 关闭以配合 stateless（Bearer 非 Cookie）
@@ -64,6 +73,8 @@ public class SecurityConfig {
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_PATHS).permitAll()
+                        // 内部 API 由 ServiceIdentityFilter 校验服务身份（fail-closed）；不用 JWT
+                        .requestMatchers(INTERNAL_PATHS).permitAll()
                         .anyRequest().authenticated())
                 .formLogin(form -> form.disable())
                 .httpBasic(basic -> basic.disable())

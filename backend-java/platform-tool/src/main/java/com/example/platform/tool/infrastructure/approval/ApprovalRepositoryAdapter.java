@@ -1,0 +1,103 @@
+package com.example.platform.tool.infrastructure.approval;
+
+import com.example.platform.tool.domain.approval.ApprovalConsumption;
+import com.example.platform.tool.domain.approval.ApprovalRecord;
+import com.example.platform.tool.domain.approval.ApprovalRepository;
+import com.example.platform.tool.domain.approval.ApprovalStatus;
+
+import java.sql.SQLException;
+import java.util.Optional;
+
+/**
+ * ApprovalRepository 的 MyBatis 实现（Infrastructure 层）。
+ */
+public class ApprovalRepositoryAdapter implements ApprovalRepository {
+
+    private final ApprovalMapper mapper;
+
+    public ApprovalRepositoryAdapter(ApprovalMapper mapper) {
+        this.mapper = mapper;
+    }
+
+    @Override
+    public Optional<ApprovalRecord> lockById(long tenantId, long approvalId) {
+        ApprovalMapper.ApprovalRow row = mapper.lockById(tenantId, approvalId);
+        if (row == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new ApprovalRecord(
+                row.getId() == null ? 0L : row.getId(),
+                row.getTenantId() == null ? 0L : row.getTenantId(),
+                row.getApprovalCode(),
+                row.getRunId() == null ? 0L : row.getRunId(),
+                row.getTaskId(),
+                row.getRequesterUserId() == null ? 0L : row.getRequesterUserId(),
+                row.getToolId() == null ? 0L : row.getToolId(),
+                row.getToolVersionId() == null ? 0L : row.getToolVersionId(),
+                row.getPolicyId() == null ? 0L : row.getPolicyId(),
+                row.getPolicyVersion() == null ? 0 : row.getPolicyVersion(),
+                row.getActionCode(),
+                row.getInputHash(),
+                ApprovalStatus.valueOf(row.getStatus()),
+                row.getExpiresAt(),
+                row.getRowVersion() == null ? 0L : row.getRowVersion()));
+    }
+
+    @Override
+    public Optional<ApprovalConsumption> findConsumptionByApproval(long tenantId, long approvalId) {
+        ApprovalMapper.ConsumptionRow row = mapper.findConsumptionByApproval(tenantId, approvalId);
+        if (row == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new ApprovalConsumption(
+                row.getId() == null ? 0L : row.getId(),
+                row.getTenantId() == null ? 0L : row.getTenantId(),
+                row.getApprovalRequestId() == null ? 0L : row.getApprovalRequestId(),
+                row.getRunId() == null ? 0L : row.getRunId(),
+                row.getToolVersionId() == null ? 0L : row.getToolVersionId(),
+                row.getInputHash(),
+                row.getConsumptionId(),
+                row.getConsumedAt()));
+    }
+
+    @Override
+    public int casConsume(long tenantId, long approvalId) {
+        return mapper.casConsume(tenantId, approvalId);
+    }
+
+    @Override
+    public void insertConsumption(ApprovalConsumptionInsert insertion) {
+        ApprovalMapper.ConsumptionInsertRow row = new ApprovalMapper.ConsumptionInsertRow();
+        row.setId(insertion.id());
+        row.setTenantId(insertion.tenantId());
+        row.setApprovalRequestId(insertion.approvalRequestId());
+        row.setRunId(insertion.runId());
+        row.setToolVersionId(insertion.toolVersionId());
+        row.setInputHash(insertion.inputHash());
+        row.setConsumptionId(insertion.consumptionId());
+        try {
+            mapper.insertConsumption(row);
+        } catch (RuntimeException ex) {
+            if (isUniqueViolation(ex)) {
+                throw new ConsumptionConflictException("approval consumption conflict");
+            }
+            throw ex;
+        }
+    }
+
+    @Override
+    public int markExpired(long tenantId, long approvalId) {
+        return mapper.markExpired(tenantId, approvalId);
+    }
+
+    private static boolean isUniqueViolation(Throwable ex) {
+        Throwable cur = ex;
+        while (cur != null) {
+            if (cur instanceof SQLException sql && "23505".equals(sql.getSQLState())) {
+                return true;
+            }
+            cur = cur.getCause();
+        }
+        return false;
+    }
+}

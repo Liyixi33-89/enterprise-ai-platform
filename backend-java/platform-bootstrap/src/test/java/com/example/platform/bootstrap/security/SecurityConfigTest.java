@@ -42,6 +42,18 @@ class SecurityConfigTest {
     @MockitoBean
     private AuthenticationService authenticationService;
 
+    @MockitoBean
+    private com.example.platform.security.application.delegation.AuthorizationCheckService authorizationCheckService;
+
+    @MockitoBean
+    private com.example.platform.security.domain.delegation.DelegationTokenService delegationTokenService;
+
+    @MockitoBean
+    private com.example.platform.tool.application.approval.ApprovalConsumeService approvalConsumeService;
+
+    @MockitoBean
+    private java.time.Clock clock;
+
     @RestController
     static class ProtectedController {
 
