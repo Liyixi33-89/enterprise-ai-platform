@@ -9,7 +9,7 @@ Java是平台业务管理与治理中心；Python是AI能力执行中心；React
 ## 当前真实状态
 
 - 本轮完成**文档架构升级**，没有生成Java后端、修改Python/React代码、安装依赖或启动服务。
-- 当前代码仍以 `python-ai/` 与 `frontend/` 原型为主；`backend-java/`（17 模块 + ArchUnit 门禁，2026-12-18）已落地业务实现：`platform-security` 登录/JWT/`/auth/login`/`/auth/me` + **Delegation 签发与校验（ES256）** + **内部授权检查 `/internal/v1/authorizations/check`**、`platform-tenant` `/tenants`、`platform-tool` **审批一次性 CAS 消费 `/internal/v1/approvals/{id}/consume`**、`platform-audit` `ai_audit_log`、服务身份断言过滤器；其余业务模块仍为分层空包。前端已接入 Java 网关（auth store + 登录页 + 租户页，`API_BASE=/api/v1`），五个原型页过渡仍走 Python 8090（`/api/v1/ai`）。
+- 当前代码仍以 `python-ai/` 与 `frontend/` 原型为主；`backend-java/`（17 模块 + ArchUnit 门禁，2026-12-18）已落地业务实现：`platform-security` 登录/JWT/`/auth/login`/`/auth/me`/`/auth/refresh`（Refresh Token 轮换）+ **Delegation 签发与校验（ES256）** + **内部授权检查** + **资源 ACL 管理** + **角色/用户管理 API**、`platform-tenant` `/tenants`、`platform-tool` **审批决策/审批创建/审批策略/一次性 CAS 消费**、`platform-task` **冻结 Manifest**/**runtime-events**、`platform-model` **秘密租约（AES-256-GCM 信封）**、`platform-audit` `ai_audit_log`、服务身份断言过滤器；种子权限目录补齐 AUTH-SPEC §15 的 agent/tool/workflow 26 条（101→127）。其余业务模块仍为分层空包。前端已接入 Java 网关（auth store + 登录页 + 租户页，`API_BASE=/api/v1`），五个原型页过渡仍走 Python 8090（`/api/v1/ai`）。
 - Python有模型网关接口、内存Prompt/RAG/Memory、手写Agent循环、基础Workflow、SQLAlchemy模型/Alembic环境；没有正式迁移、真实Provider、pgvector、持久Worker或实际LangGraph图。
 - 前端当前单SPA五页：对话、RAG、Prompt、Tool、Monitoring；不是已完成双工作区/三复杂工作台。
 - 历史73项Python/16项前端测试只证明原型部分行为，本轮未重跑业务门禁；旧Java/电商测试不能用于此架构。

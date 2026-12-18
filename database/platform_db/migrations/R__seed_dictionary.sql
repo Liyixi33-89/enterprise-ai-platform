@@ -479,6 +479,116 @@ INSERT INTO sys_permission
 VALUES (0, 'notification:manage', '管理通知渠道与策略', 'manage', 'notification', 'HIGH', '管理通知渠道与策略', 'ACTIVE')
 ON CONFLICT (tenant_id, code) DO NOTHING;
 
+
+-- ---------- AUTH-SPEC §15 后续业务模块建议动作（agent 8 / tool 8 / workflow 10） ----------
+-- ---------- agent（8 个） ----------
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'agent:view', '查看 Agent', 'view', 'agent', 'LOW', '查看 Agent', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'agent:create', '创建 Agent', 'create', 'agent', 'LOW', '创建 Agent', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'agent:update', '修改 Agent', 'update', 'agent', 'MEDIUM', '修改 Agent', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'agent:publish', '发布 Agent', 'publish', 'agent', 'HIGH', '发布 Agent', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'agent:disable', '停用 Agent', 'disable', 'agent', 'HIGH', '停用 Agent', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'agent:rollback', '回滚 Agent 发布引用', 'rollback', 'agent', 'HIGH', '回滚 Agent 发布引用', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'agent:execute', '执行 Agent', 'execute', 'agent', 'MEDIUM', '执行 Agent', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'agent:view_trace', '查看 Agent 调用 Trace', 'view_trace', 'agent', 'MEDIUM', '查看 Agent 调用 Trace', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+-- ---------- tool（8 个） ----------
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'tool:view', '查看 Tool', 'view', 'tool', 'LOW', '查看 Tool', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'tool:create', '创建 Tool', 'create', 'tool', 'MEDIUM', '创建 Tool', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'tool:update', '修改 Tool', 'update', 'tool', 'MEDIUM', '修改 Tool', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'tool:publish', '发布 Tool', 'publish', 'tool', 'HIGH', '发布 Tool', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'tool:disable', '停用 Tool', 'disable', 'tool', 'HIGH', '停用 Tool', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'tool:execute', '执行 Tool', 'execute', 'tool', 'HIGH', '执行 Tool', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'tool:approve', '审批 Tool 高风险操作', 'approve', 'tool', 'HIGH', '审批 Tool 高风险操作', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'tool:view_trace', '查看 Tool 调用 Trace', 'view_trace', 'tool', 'MEDIUM', '查看 Tool 调用 Trace', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+-- ---------- workflow（10 个） ----------
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'workflow:view', '查看 Workflow', 'view', 'workflow', 'LOW', '查看 Workflow', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'workflow:create', '创建 Workflow', 'create', 'workflow', 'LOW', '创建 Workflow', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'workflow:update', '修改 Workflow', 'update', 'workflow', 'MEDIUM', '修改 Workflow', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'workflow:validate', '校验 Workflow', 'validate', 'workflow', 'MEDIUM', '校验 Workflow', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'workflow:publish', '发布 Workflow', 'publish', 'workflow', 'HIGH', '发布 Workflow', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'workflow:disable', '停用 Workflow', 'disable', 'workflow', 'HIGH', '停用 Workflow', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'workflow:execute', '执行 Workflow', 'execute', 'workflow', 'MEDIUM', '执行 Workflow', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'workflow:cancel', '取消 Workflow 运行', 'cancel', 'workflow', 'MEDIUM', '取消 Workflow 运行', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'workflow:resume', '恢复 Workflow 运行', 'resume', 'workflow', 'HIGH', '恢复 Workflow 运行', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'workflow:view_trace', '查看 Workflow 调用 Trace', 'view_trace', 'workflow', 'MEDIUM', '查看 Workflow 调用 Trace', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+
 COMMIT;
 
--- 校验：SELECT count(*) FROM sys_permission WHERE tenant_id = 0;  -- 期望 101
+-- 校验：SELECT count(*) FROM sys_permission WHERE tenant_id = 0;  -- 期望 127

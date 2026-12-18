@@ -97,7 +97,7 @@ database/
 │   ├── migrations/                  ← 【工具产物】Flyway V###__ + R__（15+1 文件）
 │   ├── rollback/                    ← 【手工执行】R###__ 反向 SQL（15+1 文件）
 │   └── seeds/
-│       └── 01_dictionary.sql        ← 系统租户 + 101 条动作码
+│       └── 01_dictionary.sql        ← 系统租户 + 127 条动作码
 └── ai_engine_db/                    ← Python 唯一管理（Alembic）
     ├── ddl/                         ← 【权威源】（7 文件 / 26 表）
     │   ├── 00_extensions.sql        ← pgvector

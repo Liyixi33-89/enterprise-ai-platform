@@ -8,12 +8,18 @@ import com.example.platform.common.audit.AuditSink;
 import com.example.platform.security.application.AuthenticationService;
 import com.example.platform.security.application.acl.ResourceAclService;
 import com.example.platform.security.application.delegation.AuthorizationCheckService;
+import com.example.platform.security.application.management.RoleService;
+import com.example.platform.security.application.management.UserService;
+import com.example.platform.security.application.session.SessionTokenService;
 import com.example.platform.security.application.delegation.DelegationIssuer;
 import com.example.platform.security.application.delegation.DelegationVerifier;
 import com.example.platform.security.application.service.ServiceIdentityVerifier;
 import com.example.platform.security.domain.AccessTokenService;
 import com.example.platform.security.domain.AuthorizationCheckRepository;
 import com.example.platform.security.domain.acl.ResourceAclRepository;
+import com.example.platform.security.domain.management.RoleRepository;
+import com.example.platform.security.domain.management.UserRepository;
+import com.example.platform.security.domain.session.SessionRepository;
 import com.example.platform.security.domain.PasswordHasher;
 import com.example.platform.security.domain.SecurityRepository;
 import com.example.platform.security.domain.delegation.DelegationRepository;
@@ -28,6 +34,12 @@ import com.example.platform.security.infrastructure.acl.ResourceAclMapper;
 import com.example.platform.security.infrastructure.acl.ResourceAclRepositoryAdapter;
 import com.example.platform.security.infrastructure.delegation.AuthorizationCheckMapper;
 import com.example.platform.security.infrastructure.delegation.AuthorizationCheckRepositoryAdapter;
+import com.example.platform.security.infrastructure.management.RoleMapper;
+import com.example.platform.security.infrastructure.management.RoleRepositoryAdapter;
+import com.example.platform.security.infrastructure.management.UserMapper;
+import com.example.platform.security.infrastructure.management.UserRepositoryAdapter;
+import com.example.platform.security.infrastructure.session.SessionMapper;
+import com.example.platform.security.infrastructure.session.SessionRepositoryAdapter;
 import com.example.platform.security.infrastructure.delegation.DelegationMapper;
 import com.example.platform.security.infrastructure.delegation.DelegationRepositoryAdapter;
 import com.example.platform.security.infrastructure.delegation.JwtDelegationTokenService;
@@ -39,8 +51,27 @@ import com.example.platform.tenant.infrastructure.TenantMapper;
 import com.example.platform.tenant.infrastructure.TenantRepositoryAdapter;
 import com.example.platform.tool.application.approval.ApprovalConsumeService;
 import com.example.platform.tool.application.approval.ApprovalDecisionService;
+import com.example.platform.model.application.secret.SecretLeaseService;
+import com.example.platform.model.domain.secret.SecretDecryptor;
+import com.example.platform.model.domain.secret.SecretLeaseRepository;
+import com.example.platform.model.infrastructure.secret.AesGcmSecretDecryptor;
+import com.example.platform.model.infrastructure.secret.SecretLeaseMapper;
+import com.example.platform.model.infrastructure.secret.SecretLeaseRepositoryAdapter;
+import com.example.platform.task.application.manifest.ManifestQueryService;
+import com.example.platform.task.application.runtime.RuntimeEventService;
+import com.example.platform.task.domain.manifest.ManifestRepository;
+import com.example.platform.task.domain.runtime.RuntimeEventRepository;
+import com.example.platform.task.infrastructure.manifest.ManifestMapper;
+import com.example.platform.task.infrastructure.manifest.ManifestRepositoryAdapter;
+import com.example.platform.task.infrastructure.runtime.RuntimeEventMapper;
+import com.example.platform.task.infrastructure.runtime.RuntimeEventRepositoryAdapter;
+import com.example.platform.tool.application.approval.ApprovalPolicyService;
+import com.example.platform.tool.application.approval.ApprovalRequestService;
+import com.example.platform.tool.domain.approval.ApprovalPolicyRepository;
 import com.example.platform.tool.domain.approval.ApprovalRepository;
 import com.example.platform.tool.infrastructure.approval.ApprovalMapper;
+import com.example.platform.tool.infrastructure.approval.ApprovalPolicyMapper;
+import com.example.platform.tool.infrastructure.approval.ApprovalPolicyRepositoryAdapter;
 import com.example.platform.tool.infrastructure.approval.ApprovalRepositoryAdapter;
 import org.apache.ibatis.annotations.Mapper;
 import org.mybatis.spring.annotation.MapperScan;
@@ -128,11 +159,33 @@ public class PersistenceWiring {
     }
 
     @Bean
+    public SessionRepository sessionRepository(SessionMapper mapper) {
+        return new SessionRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public SessionTokenService sessionTokenService(SessionRepository sessionRepository,
+                                                   SecurityRepository securityRepository,
+                                                   AccessTokenService tokenService,
+                                                   Clock clock,
+                                                   org.springframework.transaction.PlatformTransactionManager txManager) {
+        // 重放撤销必须在独立事务（REQUIRES_NEW）提交：随后抛 401 会让当前事务回滚
+        org.springframework.transaction.support.TransactionTemplate revokeTx =
+                new org.springframework.transaction.support.TransactionTemplate(txManager);
+        revokeTx.setPropagationBehavior(
+                org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return new SessionTokenService(sessionRepository, securityRepository, tokenService, clock,
+                revokeTx);
+    }
+
+    @Bean
     public AuthenticationService authenticationService(SecurityRepository repository,
                                                        PasswordHasher passwordHasher,
                                                        AccessTokenService tokenService,
-                                                       Clock clock) {
-        return new AuthenticationService(repository, passwordHasher, tokenService, clock);
+                                                       Clock clock,
+                                                       SessionTokenService sessionTokenService) {
+        return new AuthenticationService(repository, passwordHasher, tokenService, clock,
+                sessionTokenService);
     }
 
     // ------------------------------------------------------------------ 服务身份（内部 API）
@@ -199,6 +252,27 @@ public class PersistenceWiring {
         return new ResourceAclService(repository, clock);
     }
 
+    // ------------------------------------------------------------------ 角色 / 用户管理
+    @Bean
+    public RoleRepository roleRepository(RoleMapper mapper) {
+        return new RoleRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public RoleService roleService(RoleRepository repository) {
+        return new RoleService(repository);
+    }
+
+    @Bean
+    public UserRepository userRepository(UserMapper mapper) {
+        return new UserRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public UserService userService(UserRepository repository, PasswordHasher passwordHasher) {
+        return new UserService(repository, passwordHasher);
+    }
+
     // ------------------------------------------------------------------ 审批消费
     @Bean
     public ApprovalRepository approvalRepository(ApprovalMapper mapper) {
@@ -217,6 +291,65 @@ public class PersistenceWiring {
                                                            IdGenerator idGenerator,
                                                            Clock clock) {
         return new ApprovalDecisionService(repository, idGenerator, clock);
+    }
+
+    @Bean
+    public ApprovalPolicyRepository approvalPolicyRepository(ApprovalPolicyMapper mapper) {
+        return new ApprovalPolicyRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public ApprovalPolicyService approvalPolicyService(ApprovalPolicyRepository repository,
+                                                       IdGenerator idGenerator,
+                                                       Clock clock) {
+        return new ApprovalPolicyService(repository, idGenerator, clock);
+    }
+
+    @Bean
+    public ApprovalRequestService approvalRequestService(ApprovalRepository repository,
+                                                         ApprovalPolicyRepository policyRepository,
+                                                         IdGenerator idGenerator,
+                                                         Clock clock) {
+        return new ApprovalRequestService(repository, policyRepository, idGenerator, clock);
+    }
+
+    // ------------------------------------------------------------------ 冻结 Manifest
+    @Bean
+    public ManifestRepository manifestRepository(ManifestMapper mapper) {
+        return new ManifestRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public ManifestQueryService manifestQueryService(ManifestRepository repository) {
+        return new ManifestQueryService(repository);
+    }
+
+    // ------------------------------------------------------------------ 运行期事件
+    @Bean
+    public RuntimeEventRepository runtimeEventRepository(RuntimeEventMapper mapper) {
+        return new RuntimeEventRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public RuntimeEventService runtimeEventService(RuntimeEventRepository repository) {
+        return new RuntimeEventService(repository);
+    }
+
+    // ------------------------------------------------------------------ 秘密租约
+    @Bean
+    public SecretLeaseRepository secretLeaseRepository(SecretLeaseMapper mapper) {
+        return new SecretLeaseRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public SecretDecryptor secretDecryptor(@Value("${platform.security.kek:}") String kekBase64) {
+        return new AesGcmSecretDecryptor(kekBase64);
+    }
+
+    @Bean
+    public SecretLeaseService secretLeaseService(SecretLeaseRepository repository,
+                                                 SecretDecryptor decryptor, Clock clock) {
+        return new SecretLeaseService(repository, decryptor, clock);
     }
 
     /**

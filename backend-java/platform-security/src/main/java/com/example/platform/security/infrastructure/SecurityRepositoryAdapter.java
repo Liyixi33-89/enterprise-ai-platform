@@ -65,6 +65,11 @@ public class SecurityRepositoryAdapter implements SecurityRepository {
         mapper.touchLastLogin(userId);
     }
 
+    @Override
+    public Optional<Long> findAuthEpoch(long userId) {
+        return Optional.ofNullable(mapper.findAuthEpoch(userId));
+    }
+
     private static UserAccount toUser(SecurityMapper.UserRow row) {
         return new UserAccount(
                 row.getId() == null ? 0L : row.getId(),

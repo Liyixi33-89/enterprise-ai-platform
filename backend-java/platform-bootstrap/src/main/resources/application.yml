@@ -17,6 +17,7 @@ spring:
 mybatis:
   mapper-locations: classpath*:mapper/**/*.xml
   type-aliases-package: com.example.platform
+  type-handlers-package: com.example.platform.bootstrap.config
   configuration:
     map-underscore-to-camel-case: true
 

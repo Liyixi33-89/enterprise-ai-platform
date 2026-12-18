@@ -11,7 +11,7 @@
 | `ddl/` | ✅ **已完成**：108 表（platform 82 + engine 26），22 个工具无关 SQL 文件 |
 | `migrations/` | ✅ **platform_db 完成**（Flyway）；⚠️ **ai_engine_db 刻意留空**（Alembic，见 M6） |
 | `rollback/` | ✅ **已完成**：两库共 24 个反向 SQL（platform 16 + engine 8），实机验证可回滚至空库 |
-| `seeds/` | ✅ **已完成**：L1 字典（101 动作）+ L2 系统默认（7 内置角色）；engine 侧占位 |
+| `seeds/` | ✅ **已完成**：L1 字典（127 动作）+ L2 系统默认（7 内置角色）；engine 侧占位 |
 | `scripts/check_ddl.py` | ✅ 静态校验（结构 + 唯一约束 + C3 + C4 + **M6** + migrations + **rollback**） |
 
 ## ⚠️ 迁移工具归属（M6 硬约束）
@@ -33,7 +33,7 @@
 | **C1 空库全量执行 `ddl/`** | ✅ **PASS** — platform 82 表（含 DEC-DB-006 邀请表），engine 26 表/86 索引 |
 | **C2 迁移链执行 `migrations/`** | ✅ **PASS** — platform 82 表（含 DEC-DB-006 邀请表） |
 | **C2 等价性（ddl vs migrations）** | ✅ **PASS** — 列 1127、索引 350、约束 595 **完全一致** |
-| **Seeds 执行 + 幂等复跑** | ✅ **PASS** — `sys_permission(tenant=0)` = **101 条 / 24 资源类型**；`sys_role` = **7 个内置角色** |
+| **Seeds 执行 + 幂等复跑** | ✅ **PASS** — `sys_permission(tenant=0)` = **127 条 / 27 资源类型**；`sys_role` = **7 个内置角色** |
 | **回滚链（platform）** | ✅ **PASS** — 正向 82 表 → 逆序回滚 → **0 表**（含 seed 回滚） |
 | **回滚链（engine）** | ✅ **PASS** — 正向 26 表 → 逆序回滚 → **0 表** |
 | **Alembic 迁移链（engine）** | ✅ **PASS** — `upgrade head` 建 26 表；与 ddl 等价：列 421 / 索引 86 / 约束 183 |
@@ -89,7 +89,7 @@ psql -d platform_db -f rollback/R__seed_dictionary.rollback.sql
 | 14.5 运行与任务 | 12 |
 | 14.6 评估与质量管理 | 8 |
 | 14.7 运营、监控与审计 | 14 |
-| **合计（去重）** | **101** |
+| **合计（去重）** | **127** |
 
 **风险分布**：`CRITICAL` 8 / `HIGH` 37 / `MEDIUM` 33 / `LOW` 23
 
@@ -104,7 +104,7 @@ psql -d platform_db -f rollback/R__seed_dictionary.rollback.sql
 
 | 层 | 内容 | 文件 | 状态 |
 |---|---|---|---|
-| **L1 字典/枚举** | 101 个动作码 / 24 资源类型 | `seeds/01_dictionary.sql` | ✅ |
+| **L1 字典/枚举** | 127 个动作码 / 27 资源类型 | `seeds/01_dictionary.sql` | ✅ |
 | **L2 平台默认** | 7 个内置角色（`is_system=TRUE`） | `seeds/02_system_defaults.sql` | ✅ |
 | **L3 演示数据** | 示例 Agent / KB | — | ❌ 不进生产 |
 | **L4 业务配置版本** | `ai_*_version` | — | ❌ **禁止 seed**（`ADR-205` 版本不可变） |

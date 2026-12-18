@@ -229,6 +229,28 @@
 - ACL 资源存在性由资源所属业务模块校验（Security 只认 type/id 字符串，ARCH-006 §8.3 分工）。
 - 直接 USER 自授被禁止；通过「给自己所在 ROLE 授权」的间接自授未拦截（需权限边界校验）。
 
+## 3M. 第十三轮：种子补齐 + 管理/内部 API 收口（2026-12-18）
+
+| 交付 | 实现 | 验证 |
+|---|---|---|
+| **种子权限目录补齐**（AUTH-SPEC §15） | agent 8 / tool 8 / workflow 10 共 26 条 → 101→**127 条**（资源类型 24→27）；`seeds/01_dictionary.sql` + `migrations/R__seed_dictionary.sql` 同步；`DelegationActionPermissions` 登记 agent.execute→agent:execute / workflow.execute→workflow:execute / tool.invoke→tool:execute；剩余未登记（embedding/rerank/memory.*）按 ACTION_NOT_REGISTERED 拒绝 | `FlywayMigrationIT`（127 断言）、`AuthTenantIT`（新租户实例化 127）、`AuthorizationCheckServiceTest`（tool.invoke 映射测试） |
+| **角色/用户管理 API** | `/api/v1/roles`（POST 创建 / GET 列表·详情 / POST `{id}/permissions` 授予 / DELETE `{id}/permissions/{code}` 撤销，`@PreAuthorize` role:view/create/grant/revoke）；`/api/v1/users`（POST 创建 + 成员关系 + 角色绑定 / GET 列表·详情 / POST `{userId}/roles`，user:view/create + role:grant）；系统内置角色权限不可改（409）；角色码/用户名/邮箱全局唯一（409）；BCrypt 哈希 | `RoleServiceTest` 7、`UserServiceTest` 6；`ManagementAndInternalIT`（角色/用户全链路 + 重复 409 + 目录外权限 422 + 新用户可登录） |
+| **Refresh Token 轮换** `POST /api/v1/auth/refresh` | `SessionTokenService`：登录建 auth_session + auth_refresh_token（仅存 SHA-256 摘要）；刷新行锁 + CAS 消费旧 token + 同事务签发新 token（同 family_key / parent_token_id）；已 CONSUMED token 重放 → **独立事务（REQUIRES_NEW）**撤销整族 + 撤销会话 → 401；过期/会话不可用 → 401 | `SessionTokenServiceTest` 7；`ManagementAndInternalIT`（登录发 refresh → 轮换 → 重放 401 → 新 refresh 也 401） |
+| **审批创建 + 审批策略** | `POST /internal/v1/approvals`（服务身份；PENDING；绑定 run/toolVersion/action/inputHash/policy；策略必须 PUBLISHED）；`/api/v1/approval-policies`（创建 DRAFT 版本自增 / 列表 / 详情 / 发布 DRAFT→PUBLISHED CAS，`@PreAuthorize` tool:publish/tool:view） | `ApprovalPolicyServiceTest` 5、`ApprovalRequestServiceTest` 5；`ManagementAndInternalIT`（策略版本 1→2 + 发布 + 创建审批 PENDING + 自审批 403） |
+| **冻结 Manifest** `GET /internal/v1/runs/{runId}/manifest` | `ManifestQueryService`：按 (tenant, run) 唯一行读取 ai_manifest（冻结快照，不提供「最新」替换）；content JSON 顶层带入 + manifestHash/schemaVersion/entryType/dependencyCount/deadlineAt；响应 no-store；不存在 404 | `ManifestQueryServiceTest` 3；`ManagementAndInternalIT`（manifest 200 + 404） |
+| **运行期事件** `POST /internal/v1/runtime-events` | `RuntimeEventService`：eventId(UUID) 为幂等键登记 platform_inbox（RECEIVED）；payload_hash = SHA-256(canonical JSON)；重复登记幂等（created=false）；202 Accepted | `RuntimeEventServiceTest` 3；`ManagementAndInternalIT`（202 + created=true/false + platform_inbox 1 行） |
+| **短期秘密租约** `POST /internal/v1/secret-leases` | `SecretLeaseService` + `AesGcmSecretDecryptor`（AES-256-GCM 信封：KEK 解包 DEK → 解密 ciphertext，AAD 绑定 tenant/provider/apiKeyId/purpose）；Delegation jti 有效校验（同租户/同 run/ACTIVE/未过期）；Provider ACTIVE + Model Version 归属校验 + Key ACTIVE（禁用拒签）；TTL 默认 300s 上限 600s；响应 no-store | `SecretLeaseServiceTest` 9；`ManagementAndInternalIT`（200 + secretValue 解密 + no-store + 无效 jti 403 + tenant 不符 403 + Key 禁用 403 + 审计无明文） |
+
+**测试**：Java 单测 115 → **161**（common 4 / tenant 6 / security 96 / model 9 / tool 29 / task 6 / bootstrap 11）；真实 PG IT 7 → **8**（新增 `ManagementAndInternalIT` 5 用例）；`verify.py` 13/13 PASS。
+
+**范围限制（如实）**：
+- Refresh 重放检测依赖 REQUIRES_NEW 独立事务（已修复：原先撤销随 401 回滚导致不生效）；`SessionTokenService` 同时保留无 Spring 事务的构造（单测）。
+- 审计/投影/usage 消费未实现：runtime-events 仅登记 platform_inbox（RECEIVED），不投递。
+- Manifest 创建/冻结（写入 ai_manifest）未实现——只有读取端；入口由后续任务卡（M2/M6）写入。
+- 秘密租约的 KEK 线格式为自约定（wrapped_dek = kekNonce(12)||DEK ciphertext）；`ai_api_key` 加密写入侧未实现（仅测试工具 encryptForTest）。KEK 由配置 `platform.security.kek` 注入，未配置时拒绝解密（403）。
+- `/api/v1/approval-policies` 为补充端点（public-v1.yaml 未登记）；`tool:approve` 等 §15 动作已入种子。
+- 审批创建走内部 API（CONTRACT-010 §14.2）；没有公共 `POST /api/v1/approvals`（契约未定义）。
+
 ## 4. 尚未验证（如实）
 
 - 运行期测试：真实 PostgreSQL（已部分验证：Flyway 空库迁移 + 双库角色隔离 + engine Alembic 链 + 复合 tenant FK/私有会话/撤权约束 + **AuthTenantIT 登录/租户 CRUD 全链路** + **InternalApiIT 内部 API（Delegation/授权检查/审批消费/服务身份）**）；pgvector 真实扩展未验；MQ / Provider / E2E → `NOT_RUN`

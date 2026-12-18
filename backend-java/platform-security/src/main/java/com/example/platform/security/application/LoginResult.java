@@ -5,14 +5,15 @@ import java.util.Set;
 /**
  * 登录成功结果（/auth/login 响应 data）。
  *
- * <p>契约：{data:{accessToken, refreshToken, user:{userId, tenantId, roles}}}。
- * refreshToken 为占位（M1.2 尚未实现 refresh 轮换；显式返回空串以避免前端误用）。
+ * <p>契约：{data:{accessToken, refreshToken, expiresIn, user:{userId, tenantId, roles, permissions,
+ * authEpoch, authorizationEpoch}}}。refreshToken 明文只在此响应中一次性返回（服务端仅存 SHA-256）。
  */
 public record LoginResult(
         String accessToken,
         String refreshToken,
         long expiresInSeconds,
-        UserView user) {
+        UserView user,
+        String sessionKey) {
 
     public record UserView(
             String userId,

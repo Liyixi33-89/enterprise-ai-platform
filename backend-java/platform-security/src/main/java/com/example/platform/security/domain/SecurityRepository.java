@@ -28,4 +28,7 @@ public interface SecurityRepository {
 
     /** 记录最近登录时间（sys_user.last_login_at）。 */
     void touchLastLogin(long userId);
+
+    /** 主体当前 authEpoch（sys_user.auth_epoch）；不存在 → empty。 */
+    Optional<Long> findAuthEpoch(long userId);
 }

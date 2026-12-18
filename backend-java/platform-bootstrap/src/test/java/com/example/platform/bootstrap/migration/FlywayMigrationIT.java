@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>Flyway 迁移成功（V001～V016 + R__ 可重复迁移）；</li>
  *   <li>迁移后业务表数量 = 82（与 database/platform_db/ddl 权威源一致）；</li>
  *   <li>关键表存在（sys_tenant / sys_user / sys_tenant_member / sys_member_invitation / platform_outbox / platform_inbox）；</li>
- *   <li>种子数据：sys_role = 7 个内置角色；sys_permission(tenant_id=0) = 101 条。</li>
+ *   <li>种子数据：sys_role = 7 个内置角色；sys_permission(tenant_id=0) = 127 条。</li>
  * </ul>
  */
 class FlywayMigrationIT {
@@ -86,8 +86,8 @@ class FlywayMigrationIT {
             }
 
             assertEquals(7, queryInt(st, "select count(*) from sys_role"), "内置角色应为 7 个");
-            assertEquals(101, queryInt(st, "select count(*) from sys_permission where tenant_id = 0"),
-                    "种子权限应为 101 条");
+            assertEquals(127, queryInt(st, "select count(*) from sys_permission where tenant_id = 0"),
+                    "种子权限应为 127 条");
         }
     }
 

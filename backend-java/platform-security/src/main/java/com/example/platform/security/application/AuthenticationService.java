@@ -3,6 +3,7 @@ package com.example.platform.security.application;
 import com.example.platform.common.error.ErrorCode;
 import com.example.platform.common.error.PlatformException;
 import com.example.platform.security.domain.AccessTokenClaims;
+import com.example.platform.security.application.session.SessionTokenService;
 import com.example.platform.security.domain.AccessTokenService;
 import com.example.platform.security.domain.Membership;
 import com.example.platform.security.domain.PasswordHasher;
@@ -38,6 +39,7 @@ public class AuthenticationService {
     private final PasswordHasher passwordHasher;
     private final AccessTokenService tokenService;
     private final java.time.Clock clock;
+    private final SessionTokenService sessionTokenService;
 
     public AuthenticationService(SecurityRepository repository,
                                  PasswordHasher passwordHasher,
@@ -47,6 +49,19 @@ public class AuthenticationService {
         this.passwordHasher = passwordHasher;
         this.tokenService = tokenService;
         this.clock = clock;
+        this.sessionTokenService = null;
+    }
+
+    public AuthenticationService(SecurityRepository repository,
+                                 PasswordHasher passwordHasher,
+                                 AccessTokenService tokenService,
+                                 java.time.Clock clock,
+                                 SessionTokenService sessionTokenService) {
+        this.repository = repository;
+        this.passwordHasher = passwordHasher;
+        this.tokenService = tokenService;
+        this.clock = clock;
+        this.sessionTokenService = sessionTokenService;
     }
 
     public LoginResult login(String username, String password, Long requestedTenantId) {
@@ -84,9 +99,19 @@ public class AuthenticationService {
         String accessToken = tokenService.issue(claims);
         repository.touchLastLogin(user.userId());
 
+        String refreshToken = "";
+        String sessionKey = "";
+        if (sessionTokenService != null) {
+            SessionTokenService.IssuedSession session = sessionTokenService.createSession(
+                    membership.tenantId(), user.userId(), user.authEpoch(),
+                    membership.authorizationEpoch(), "PASSWORD");
+            refreshToken = session.refreshToken();
+            sessionKey = session.sessionKey();
+        }
+
         return new LoginResult(
                 accessToken,
-                "",
+                refreshToken,
                 tokenService.accessTokenTtlSeconds(),
                 new LoginResult.UserView(
                         String.valueOf(user.userId()),
@@ -94,7 +119,8 @@ public class AuthenticationService {
                         Set.copyOf(roles),
                         Set.copyOf(permissions),
                         user.authEpoch(),
-                        membership.authorizationEpoch()));
+                        membership.authorizationEpoch()),
+                sessionKey);
     }
 
     /** 以令牌声明建立当前用户视图（/auth/me；权限从当前 DB 角色重新计算）。 */

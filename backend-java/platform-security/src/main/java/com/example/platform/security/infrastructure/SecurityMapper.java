@@ -60,6 +60,9 @@ public interface SecurityMapper {
             + "WHERE id = #{userId}")
     int touchLastLogin(@Param("userId") long userId);
 
+    @Select("SELECT auth_epoch FROM sys_user WHERE id = #{userId}")
+    Long findAuthEpoch(@Param("userId") long userId);
+
     /** sys_user 行。 */
     class UserRow {
         private Long id;

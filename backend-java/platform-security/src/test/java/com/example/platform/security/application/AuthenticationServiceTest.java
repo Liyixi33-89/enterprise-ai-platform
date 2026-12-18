@@ -76,6 +76,12 @@ class AuthenticationServiceTest {
         public void touchLastLogin(long userId) {
             lastLoginUser = userId;
         }
+
+        @Override
+        public Optional<Long> findAuthEpoch(long userId) {
+            return user != null && user.userId() == userId ? Optional.of(user.authEpoch())
+                    : Optional.empty();
+        }
     }
 
     private static final PasswordHasher HASHER = new PasswordHasher() {

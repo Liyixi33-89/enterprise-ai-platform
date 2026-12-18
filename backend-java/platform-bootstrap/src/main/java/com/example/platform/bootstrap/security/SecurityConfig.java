@@ -45,7 +45,8 @@ public class SecurityConfig {
             "/v3/api-docs/**",
             "/swagger-ui/**",
             "/swagger-ui.html",
-            "/api/v1/auth/login"
+            "/api/v1/auth/login",
+            "/api/v1/auth/refresh"
     };
 
     /** 内部 API（仅服务身份断言；不走浏览器 JWT）。 */

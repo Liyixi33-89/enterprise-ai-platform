@@ -58,6 +58,30 @@ class SecurityConfigTest {
     private com.example.platform.security.application.acl.ResourceAclService resourceAclService;
 
     @MockitoBean
+    private com.example.platform.security.application.management.RoleService roleService;
+
+    @MockitoBean
+    private com.example.platform.security.application.management.UserService userService;
+
+    @MockitoBean
+    private com.example.platform.security.application.session.SessionTokenService sessionTokenService;
+
+    @MockitoBean
+    private com.example.platform.tool.application.approval.ApprovalPolicyService approvalPolicyService;
+
+    @MockitoBean
+    private com.example.platform.tool.application.approval.ApprovalRequestService approvalRequestService;
+
+    @MockitoBean
+    private com.example.platform.task.application.manifest.ManifestQueryService manifestQueryService;
+
+    @MockitoBean
+    private com.example.platform.task.application.runtime.RuntimeEventService runtimeEventService;
+
+    @MockitoBean
+    private com.example.platform.model.application.secret.SecretLeaseService secretLeaseService;
+
+    @MockitoBean
     private java.time.Clock clock;
 
     @RestController

@@ -49,6 +49,19 @@ class ApprovalDecisionServiceTest {
         }
 
         @Override
+        public Optional<ApprovalRecord> findById(long tenantId, long approvalId) {
+            return Optional.ofNullable(record);
+        }
+
+        @Override
+        public void insertApproval(com.example.platform.tool.domain.approval.ApprovalRequestRecord r) {
+            record = new ApprovalRecord(r.id(), r.tenantId(), r.approvalCode(), r.runId(),
+                    r.taskId(), r.requesterUserId(), r.toolId(), r.toolVersionId(), r.policyId(),
+                    r.policyVersion(), r.actionCode(), r.inputHash(), ApprovalStatus.PENDING,
+                    r.expiresAt(), 0L);
+        }
+
+        @Override
         public Optional<ApprovalConsumption> findConsumptionByApproval(long tenantId, long approvalId) {
             return Optional.empty();
         }

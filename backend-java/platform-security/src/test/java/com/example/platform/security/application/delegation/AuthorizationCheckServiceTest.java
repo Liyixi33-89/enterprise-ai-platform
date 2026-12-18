@@ -198,8 +198,23 @@ class AuthorizationCheckServiceTest {
     @Test
     void 未登记委派动作返回ACTION_NOT_REGISTERED() {
         FakeCheckRepo repo = new FakeCheckRepo();
-        // tool.invoke 在委派白名单中存在且 Delegation 范围覆盖，但权限码映射未登记
-        //（种子权限目录缺 tool:execute）→ ACTION_NOT_REGISTERED
+        // memory.read 在委派动作枚举中存在且 Delegation 范围覆盖，但权限码映射未登记
+        //（种子权限目录无 memory 权限码，AUTH-SPEC §14/§15 未列）→ ACTION_NOT_REGISTERED
+        DelegationVerifier verifier = new DelegationVerifier(
+                new StubTokenService("memory.read", "memory", "60001"), new FakeDelegationRepo());
+        AuthorizationCheckService svc = new AuthorizationCheckService(verifier, repo);
+        AuthorizationCheckService.CheckContext c = new AuthorizationCheckService.CheckContext(
+                100001L, 100002L, 100004L, MANIFEST, DelegationVerifier.EXPECTED_AUDIENCE,
+                12L, "memory.read", "memory", "60001");
+        AuthorizationResult result = svc.check(TOKEN, c, NOW);
+        assertFalse(result.isAllowed());
+        assertEquals(ReasonCode.ACTION_NOT_REGISTERED, result.reasonCode());
+    }
+
+    @Test
+    void tool调用映射到tool执行权限() {
+        FakeCheckRepo repo = new FakeCheckRepo();
+        repo.permissions = List.of("tool:execute");
         DelegationVerifier verifier = new DelegationVerifier(
                 new StubTokenService("tool.invoke", "tool", "50002"), new FakeDelegationRepo());
         AuthorizationCheckService svc = new AuthorizationCheckService(verifier, repo);
@@ -207,8 +222,8 @@ class AuthorizationCheckServiceTest {
                 100001L, 100002L, 100004L, MANIFEST, DelegationVerifier.EXPECTED_AUDIENCE,
                 12L, "tool.invoke", "tool", "50002");
         AuthorizationResult result = svc.check(TOKEN, c, NOW);
-        assertFalse(result.isAllowed());
-        assertEquals(ReasonCode.ACTION_NOT_REGISTERED, result.reasonCode());
+        assertTrue(result.isAllowed());
+        assertEquals(ReasonCode.AUTHORIZATION_VALID, result.reasonCode());
     }
 
     @Test

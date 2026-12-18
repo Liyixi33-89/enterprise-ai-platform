@@ -68,6 +68,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
         })
 class InternalApiIT {
 
+    /** 租户 ID 序列（高位基准 + 进程内自增），避免多次运行/多次调用碰撞。 */
+    private static final java.util.concurrent.atomic.AtomicLong TENANT_SEQ = new java.util.concurrent.atomic.AtomicLong(
+            System.currentTimeMillis() % 1000000L);
+
+
     private static final String URL =
             "jdbc:postgresql://127.0.0.1:15437/platform_it_db?user=postgres";
     private static final String MANIFEST = "a".repeat(64);
@@ -156,7 +161,7 @@ class InternalApiIT {
     void 授权检查_允许与拒绝全链路() throws Exception {
         try (Connection c = DriverManager.getConnection(URL)) {
             // 夹具：租户 + 用户 + 角色 + 权限 + 成员
-            long tenant = 900000L + (System.nanoTime() % 100000L);
+            long tenant = 900000L * 1000000L + TENANT_SEQ.incrementAndGet() * 1000L;
             long user = tenant + 1;
             try (Statement st = c.createStatement()) {
                 st.execute("INSERT INTO sys_tenant (id, code, name, contact_name, contact_email, "
@@ -279,7 +284,7 @@ class InternalApiIT {
     @Test
     void 审批消费_一次性CAS与幂等全链路() throws Exception {
         try (Connection c = DriverManager.getConnection(URL)) {
-            long tenant = 910000L + (System.nanoTime() % 100000L);
+            long tenant = 910000L * 1000000L + TENANT_SEQ.incrementAndGet() * 1000L;
             long runId = tenant + 1;
             long toolVersion = tenant + 2;
             long policyId = tenant + 3;
@@ -354,7 +359,7 @@ class InternalApiIT {
     @Test
     void 审批消费_绑定不符与过期与状态非法() throws Exception {
         try (Connection c = DriverManager.getConnection(URL)) {
-            long tenant = 920000L + (System.nanoTime() % 100000L);
+            long tenant = 920000L * 1000000L + TENANT_SEQ.incrementAndGet() * 1000L;
             long runId = tenant + 1;
             long approvalPending = tenant + 2;
             long approvalExpired = tenant + 3;

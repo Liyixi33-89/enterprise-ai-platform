@@ -34,6 +34,72 @@ public interface ApprovalMapper {
             + "WHERE tenant_id = #{tenantId} AND id = #{approvalId} AND status = 'APPROVED'")
     int casConsume(@Param("tenantId") long tenantId, @Param("approvalId") long approvalId);
 
+    @Insert("INSERT INTO ai_approval "
+            + "(id, tenant_id, approval_code, run_id, task_id, requester_user_id, tool_id, "
+            + "tool_version_id, policy_id, policy_version, resource_scope, action_code, "
+            + "input_hash, request_summary, status, expires_at) "
+            + "VALUES (#{id}, #{tenantId}, #{approvalCode}, #{runId}, #{taskId}, #{requesterUserId}, "
+            + "#{toolId}, #{toolVersionId}, #{policyId}, #{policyVersion}, "
+            + "CAST(#{resourceScope} AS jsonb), #{actionCode}, #{inputHash}, "
+            + "CAST(#{requestSummary} AS jsonb), 'PENDING', #{expiresAt})")
+    int insertApproval(ApprovalInsertRow row);
+
+    @Select("SELECT id, tenant_id, approval_code, run_id, task_id, requester_user_id, "
+            + "tool_id, tool_version_id, policy_id, policy_version, action_code, input_hash, "
+            + "status, expires_at, row_version "
+            + "FROM ai_approval WHERE tenant_id = #{tenantId} AND id = #{approvalId}")
+    ApprovalRow findById(@Param("tenantId") long tenantId, @Param("approvalId") long approvalId);
+
+    /** ai_approval 插入参数。 */
+    class ApprovalInsertRow {
+        private Long id;
+        private Long tenantId;
+        private String approvalCode;
+        private Long runId;
+        private Long taskId;
+        private Long requesterUserId;
+        private Long toolId;
+        private Long toolVersionId;
+        private Long policyId;
+        private Integer policyVersion;
+        private String resourceScope;
+        private String actionCode;
+        private String inputHash;
+        private String requestSummary;
+        private java.time.Instant expiresAt;
+
+        public Long getId() { return id; }
+        public void setId(Long id) { this.id = id; }
+        public Long getTenantId() { return tenantId; }
+        public void setTenantId(Long tenantId) { this.tenantId = tenantId; }
+        public String getApprovalCode() { return approvalCode; }
+        public void setApprovalCode(String approvalCode) { this.approvalCode = approvalCode; }
+        public Long getRunId() { return runId; }
+        public void setRunId(Long runId) { this.runId = runId; }
+        public Long getTaskId() { return taskId; }
+        public void setTaskId(Long taskId) { this.taskId = taskId; }
+        public Long getRequesterUserId() { return requesterUserId; }
+        public void setRequesterUserId(Long requesterUserId) { this.requesterUserId = requesterUserId; }
+        public Long getToolId() { return toolId; }
+        public void setToolId(Long toolId) { this.toolId = toolId; }
+        public Long getToolVersionId() { return toolVersionId; }
+        public void setToolVersionId(Long toolVersionId) { this.toolVersionId = toolVersionId; }
+        public Long getPolicyId() { return policyId; }
+        public void setPolicyId(Long policyId) { this.policyId = policyId; }
+        public Integer getPolicyVersion() { return policyVersion; }
+        public void setPolicyVersion(Integer policyVersion) { this.policyVersion = policyVersion; }
+        public String getResourceScope() { return resourceScope; }
+        public void setResourceScope(String resourceScope) { this.resourceScope = resourceScope; }
+        public String getActionCode() { return actionCode; }
+        public void setActionCode(String actionCode) { this.actionCode = actionCode; }
+        public String getInputHash() { return inputHash; }
+        public void setInputHash(String inputHash) { this.inputHash = inputHash; }
+        public String getRequestSummary() { return requestSummary; }
+        public void setRequestSummary(String requestSummary) { this.requestSummary = requestSummary; }
+        public java.time.Instant getExpiresAt() { return expiresAt; }
+        public void setExpiresAt(java.time.Instant expiresAt) { this.expiresAt = expiresAt; }
+    }
+
     @Update("UPDATE ai_approval SET status = 'EXPIRED', updated_at = CURRENT_TIMESTAMP, "
             + "row_version = row_version + 1 "
             + "WHERE tenant_id = #{tenantId} AND id = #{approvalId} AND status = 'APPROVED'")

@@ -3,6 +3,7 @@ package com.example.platform.tool.infrastructure.approval;
 import com.example.platform.tool.domain.approval.ApprovalConsumption;
 import com.example.platform.tool.domain.approval.ApprovalRecord;
 import com.example.platform.tool.domain.approval.ApprovalRepository;
+import com.example.platform.tool.domain.approval.ApprovalRequestRecord;
 import com.example.platform.tool.domain.approval.ApprovalStatus;
 
 import java.sql.SQLException;
@@ -22,10 +23,11 @@ public class ApprovalRepositoryAdapter implements ApprovalRepository {
     @Override
     public Optional<ApprovalRecord> lockById(long tenantId, long approvalId) {
         ApprovalMapper.ApprovalRow row = mapper.lockById(tenantId, approvalId);
-        if (row == null) {
-            return Optional.empty();
-        }
-        return Optional.of(new ApprovalRecord(
+        return Optional.ofNullable(row).map(ApprovalRepositoryAdapter::toRecord);
+    }
+
+    private static ApprovalRecord toRecord(ApprovalMapper.ApprovalRow row) {
+        return new ApprovalRecord(
                 row.getId() == null ? 0L : row.getId(),
                 row.getTenantId() == null ? 0L : row.getTenantId(),
                 row.getApprovalCode(),
@@ -40,7 +42,7 @@ public class ApprovalRepositoryAdapter implements ApprovalRepository {
                 row.getInputHash(),
                 ApprovalStatus.valueOf(row.getStatus()),
                 row.getExpiresAt(),
-                row.getRowVersion() == null ? 0L : row.getRowVersion()));
+                row.getRowVersion() == null ? 0L : row.getRowVersion());
     }
 
     @Override
@@ -98,6 +100,36 @@ public class ApprovalRepositoryAdapter implements ApprovalRepository {
     @Override
     public boolean hasDecision(long tenantId, long approvalId, long approverUserId) {
         return mapper.countDecisionByApprover(tenantId, approvalId, approverUserId) > 0;
+    }
+
+    @Override
+    public void insertApproval(ApprovalRequestRecord record) {
+        ApprovalMapper.ApprovalInsertRow row = new ApprovalMapper.ApprovalInsertRow();
+        row.setId(record.id());
+        row.setTenantId(record.tenantId());
+        row.setApprovalCode(record.approvalCode());
+        row.setRunId(record.runId());
+        row.setTaskId(record.taskId());
+        row.setRequesterUserId(record.requesterUserId());
+        row.setToolId(record.toolId());
+        row.setToolVersionId(record.toolVersionId());
+        row.setPolicyId(record.policyId());
+        row.setPolicyVersion(record.policyVersion());
+        row.setResourceScope(record.resourceScopeJson());
+        row.setActionCode(record.actionCode());
+        row.setInputHash(record.inputHash());
+        row.setRequestSummary(record.requestSummaryJson());
+        row.setExpiresAt(record.expiresAt());
+        mapper.insertApproval(row);
+    }
+
+    @Override
+    public Optional<ApprovalRecord> findById(long tenantId, long approvalId) {
+        ApprovalMapper.ApprovalRow row = mapper.findById(tenantId, approvalId);
+        if (row == null) {
+            return Optional.empty();
+        }
+        return Optional.of(toRecord(row));
     }
 
     @Override

@@ -272,6 +272,7 @@
 | SEC-003、SEC-011、SEC-017 | `PARTIAL`（契约/Schema 已建；运行期测试未建） |
 | SEC-004、SEC-005、SEC-018、SEC-022 | `PARTIAL`（`.ai/scripts/verify_security.py` + 反例 SV-003 / SV-004 / SV-001·SV-002 / SV-005；`frontend/eslint.config.js` 覆盖 SEC-022） |
 | SEC-001 | `PARTIAL`（`platform-security` 授权判定领域层：`AuthorizationPolicy` + `AclEntry` + `ReasonCode`（SC-016 17 词表）→ 10 个 domain 测试；**资源 ACL 管理端点** `GET/PUT /api/v1/resources/{type}/{id}/acl`（白名单/If-Match/禁自授/epoch 递增）+ `ResourceAclIT`；Python 仍 HMAC 原型） |
+| SEC-002 | `PARTIAL`（服务身份断言 HMAC 过渡 + `ServiceIdentityFilter`；`/internal/v1/secret-leases` 租约绑定 Delegation jti/run/provider/modelVersion/purpose，Key 禁用拒绝签发；`ServiceIdentityVerifierTest` + `ManagementAndInternalIT`） |
 | SEC-014 | `PARTIAL`（`ToolRegistry.execute` 只接受结构化 `ApprovalTicket`（绑定 tenant/user/action/argsHash/expiry/nonce + 一次性消费），任意非空字符串一律拒；`tests/security/test_negative_security.py` 正式断言；权威审批仍在 Java，M1.2 接入） |
 | SEC-003、SEC-005、SEC-007、SEC-008、SEC-011、SEC-012 | `PARTIAL`（Java 运行期负例：`DelegationVerifierTest` / `JwtDelegationTokenServiceTest` / `ApprovalConsumeServiceTest` / `ServiceIdentityVerifierTest` / `InternalApiIT`；⚠️ Python 侧未接入、mTLS 未落地） |
 | SEC-002、SEC-006、SEC-009、SEC-010、SEC-013、SEC-015、SEC-016、SEC-019 ~ SEC-021、SEC-023 | `MANUAL` |

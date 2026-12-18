@@ -44,6 +44,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
         })
 class ApprovalDecisionIT {
 
+    /** 租户 ID 序列（高位基准 + 进程内自增），避免多次运行/多次调用碰撞。 */
+    private static final java.util.concurrent.atomic.AtomicLong TENANT_SEQ = new java.util.concurrent.atomic.AtomicLong(
+            System.currentTimeMillis() % 1000000L);
+
+
     private static final String URL =
             "jdbc:postgresql://127.0.0.1:15437/platform_it_db?user=postgres";
     private static final String MANIFEST = "a".repeat(64);
@@ -177,7 +182,7 @@ class ApprovalDecisionIT {
 
     @Test
     void 审批决策_APPROVE与REJECT与负例全链路() throws Exception {
-        long tenant = 930000L + (System.nanoTime() % 50000L);
+        long tenant = 930000L * 1000000L + TENANT_SEQ.incrementAndGet() * 1000L;
         long[] users = seedTenantAndUsers(tenant);
         long requester = users[0];
         long approver = users[1];
@@ -248,7 +253,7 @@ class ApprovalDecisionIT {
 
     @Test
     void 审批决策_禁止自审批与过期与非法状态() throws Exception {
-        long tenant = 940000L + (System.nanoTime() % 50000L);
+        long tenant = 940000L * 1000000L + TENANT_SEQ.incrementAndGet() * 1000L;
         long[] users = seedTenantAndUsers(tenant);
         long requester = users[0];
         long approver = users[1];

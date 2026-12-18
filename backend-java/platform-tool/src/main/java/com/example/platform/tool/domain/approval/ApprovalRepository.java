@@ -78,4 +78,15 @@ public interface ApprovalRepository {
             super(message);
         }
     }
+
+    // ------------------------------------------------------------------ 创建（内部 API）
+
+    /**
+     * 插入审批申请（PENDING）。id 由应用层 IdGenerator 生成。
+     * 同 (tenant_id, approval_code) 唯一。
+     */
+    void insertApproval(ApprovalRequestRecord record);
+
+    /** 按 id 读取审批（不锁）。 */
+    Optional<ApprovalRecord> findById(long tenantId, long approvalId);
 }
