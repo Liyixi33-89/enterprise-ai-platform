@@ -6,12 +6,14 @@ import com.example.platform.common.IdGenerator;
 import com.example.platform.common.SnowflakeIdGenerator;
 import com.example.platform.common.audit.AuditSink;
 import com.example.platform.security.application.AuthenticationService;
+import com.example.platform.security.application.acl.ResourceAclService;
 import com.example.platform.security.application.delegation.AuthorizationCheckService;
 import com.example.platform.security.application.delegation.DelegationIssuer;
 import com.example.platform.security.application.delegation.DelegationVerifier;
 import com.example.platform.security.application.service.ServiceIdentityVerifier;
 import com.example.platform.security.domain.AccessTokenService;
 import com.example.platform.security.domain.AuthorizationCheckRepository;
+import com.example.platform.security.domain.acl.ResourceAclRepository;
 import com.example.platform.security.domain.PasswordHasher;
 import com.example.platform.security.domain.SecurityRepository;
 import com.example.platform.security.domain.delegation.DelegationRepository;
@@ -22,6 +24,8 @@ import com.example.platform.security.infrastructure.SecurityMapper;
 import com.example.platform.security.infrastructure.SecurityRepositoryAdapter;
 import com.example.platform.security.infrastructure.TenantProvisionerImpl;
 import com.example.platform.security.infrastructure.TenantProvisioningMapper;
+import com.example.platform.security.infrastructure.acl.ResourceAclMapper;
+import com.example.platform.security.infrastructure.acl.ResourceAclRepositoryAdapter;
 import com.example.platform.security.infrastructure.delegation.AuthorizationCheckMapper;
 import com.example.platform.security.infrastructure.delegation.AuthorizationCheckRepositoryAdapter;
 import com.example.platform.security.infrastructure.delegation.DelegationMapper;
@@ -182,6 +186,17 @@ public class PersistenceWiring {
     public AuthorizationCheckService authorizationCheckService(DelegationVerifier verifier,
                                                                 AuthorizationCheckRepository repository) {
         return new AuthorizationCheckService(verifier, repository);
+    }
+
+    // ------------------------------------------------------------------ 资源 ACL 管理
+    @Bean
+    public ResourceAclRepository resourceAclRepository(ResourceAclMapper mapper) {
+        return new ResourceAclRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public ResourceAclService resourceAclService(ResourceAclRepository repository, Clock clock) {
+        return new ResourceAclService(repository, clock);
     }
 
     // ------------------------------------------------------------------ 审批消费

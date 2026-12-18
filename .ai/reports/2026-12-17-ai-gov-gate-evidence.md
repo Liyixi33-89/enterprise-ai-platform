@@ -215,6 +215,20 @@
 - 审批过期状态不会自动标记为 EXPIRED（每次判断时拒绝，不落库）。
 - nonce 未做独立防重放表（消费幂等由 Idempotency-Key 承担）。
 
+## 3L. 第十二轮：资源 ACL 管理端点（2026-12-18）
+
+| 交付 | 实现 | 验证 |
+|---|---|---|
+| **资源 ACL 管理** `GET/PUT /api/v1/resources/{type}/{id}/acl` | `ResourceAclController`（`@PreAuthorize('role:view'/'role:update')`；租户/操作者取自已认证 JWT 主体）；`ResourceAclService`：type 白名单 `prompts/agents/tools/workflows/models`（否则 400）；If-Match 缺失 428 `COMMON_PRECONDITION_REQUIRED` / 不匹配 412 `COMMON_VERSION_MISMATCH`；整体替换（按绑定键 diff 删除/更新/插入）；同租户主体存在性（USER → ACTIVE 成员；ROLE → ACTIVE 角色，否则 400）；**禁止自授 ALLOW**（403 `ACCESS_DENIED`）；ACL 变更递增 `sys_tenant.authorization_epoch` 与受影响用户 `sys_user.auth_epoch`（ARCH-006 §7.1）；响应带 ETag `"acl-<version>"`；`ResourceAclMapper`/`ResourceAclRepositoryAdapter` | `ResourceAclServiceTest` 12；`ResourceAclIT` 2（真实 PG + HTTP：GET 空视图 + ETag、缺 If-Match 428、不匹配 412、PUT 成功 + epoch 递增、GET 读回、整体替换 DENY、空 entries 422、白名单外 type 400、主体不存在 400、禁自授 403、未认证 401） |
+
+**测试**：Java 单测 103 → **115**（security 75）；真实 PG IT 6 → **7**；`verify.py` 13/13 PASS。
+
+**范围限制（如实）**：
+- ACL 端点暂以 `role:view`/`role:update` 授权（种子权限目录无独立 ACL 权限码；`knowledge_base:manage_acl` 仅知识库场景）。
+- PUT 空 entries 触发 `@NotEmpty` → 422 `COMMON_SCHEMA_INVALID`（整体替换清空 ACL 需后续放开）。
+- ACL 资源存在性由资源所属业务模块校验（Security 只认 type/id 字符串，ARCH-006 §8.3 分工）。
+- 直接 USER 自授被禁止；通过「给自己所在 ROLE 授权」的间接自授未拦截（需权限边界校验）。
+
 ## 4. 尚未验证（如实）
 
 - 运行期测试：真实 PostgreSQL（已部分验证：Flyway 空库迁移 + 双库角色隔离 + engine Alembic 链 + 复合 tenant FK/私有会话/撤权约束 + **AuthTenantIT 登录/租户 CRUD 全链路** + **InternalApiIT 内部 API（Delegation/授权检查/审批消费/服务身份）**）；pgvector 真实扩展未验；MQ / Provider / E2E → `NOT_RUN`
