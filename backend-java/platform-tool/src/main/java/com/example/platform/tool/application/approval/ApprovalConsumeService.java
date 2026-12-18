@@ -90,7 +90,7 @@ public class ApprovalConsumeService {
         }
         Instant now = clock.instant();
         if (record.expiredAt(now)) {
-            repository.markExpired(tenantId, approvalId);
+            // ⚠️ 过期标记不在此持久化：抛出异常会回滚本事务；过期在每次消费时重新判定
             throw new PlatformException(ErrorCode.APPROVAL_EXPIRED, 409, "Approval expired.");
         }
 

@@ -129,7 +129,7 @@
 
 **检查方法**：安全集成测试（高风险 Tool 无审批票据必须拒绝）。
 
-**当前检查状态**：`MANUAL`。
+**当前检查状态**：`PARTIAL`（审批决策端点已落地：仅显式 APPROVE/REJECT、禁止自审批、重复决策/非法状态/过期全部 409/403；`ApprovalDecisionServiceTest` 10 + `ApprovalDecisionIT`；⚠️ 高风险 Tool 执行侧「无审批票据必须拒绝」的 Python 运行时未建）。
 
 ---
 
@@ -139,7 +139,7 @@
 
 **检查方法**：参数绑定测试（逐字段不匹配必须拒绝）+ 契约校验。
 
-**当前检查状态**：`PARTIAL`（`contracts/security/approval-ticket.schema.json` 结构已建；**运行期** `ApprovalConsumeServiceTest`（runId/toolVersionId/userId/action/argsHash 逐项不匹配 → APPROVAL_BINDING_MISMATCH）+ `InternalApiIT`（argsHash 不符 409）；⚠️ 审批创建/决策端点未实现）。
+**当前检查状态**：`PARTIAL`（`contracts/security/approval-ticket.schema.json` 结构已建；**运行期** `ApprovalConsumeServiceTest`（runId/toolVersionId/userId/action/argsHash 逐项不匹配 → APPROVAL_BINDING_MISMATCH）+ `InternalApiIT`（argsHash 不符 409）+ `ApprovalDecisionIT`（决策端点绑定/状态/自审批）；⚠️ 审批创建端点未实现；nonce 未做防重放校验（消费幂等由 Idempotency-Key 承担））。
 
 ---
 

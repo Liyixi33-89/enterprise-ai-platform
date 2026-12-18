@@ -52,6 +52,9 @@ class SecurityConfigTest {
     private com.example.platform.tool.application.approval.ApprovalConsumeService approvalConsumeService;
 
     @MockitoBean
+    private com.example.platform.tool.application.approval.ApprovalDecisionService approvalDecisionService;
+
+    @MockitoBean
     private java.time.Clock clock;
 
     @RestController

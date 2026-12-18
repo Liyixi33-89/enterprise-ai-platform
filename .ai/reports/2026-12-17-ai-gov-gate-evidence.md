@@ -200,10 +200,25 @@
 - manifest 冻结/秘密租约（`/internal/v1/secret-leases`）、审批创建与决策端点、Delegation 续期/撤销 API 未实现。
 - 并发双 Worker / 多进程压测未建。
 
+## 3K. 第十一轮：审批决策端点（2026-12-18）
+
+| 交付 | 实现 | 验证 |
+|---|---|---|
+| **审批决策** `POST /api/v1/approvals/{approvalId}/decision` | `ApprovalDecisionController`（`@PreAuthorize('tool:approve')`，租户/审批人取自已认证 JWT 主体）；`ApprovalDecisionService`：显式 APPROVE/REJECT（其余 400）；**禁止自审批**（审批人==发起人 → 403 APPROVAL_NOT_PERMITTED）；同一审批人重复决策 → 409 APPROVAL_DECISION_DUPLICATED；仅 PENDING 可决策（其余 409 APPROVAL_STATE_INVALID）；过期 → 409 APPROVAL_EXPIRED；CAS `UPDATE ... WHERE status='PENDING'` 影响行数必须为 1；`ai_approval_decision` append-only 同事务；`ApprovalMapper`/`ApprovalRepositoryAdapter` 新增 `casDecide`/`hasDecision`/`insertDecision` | `ApprovalDecisionServiceTest` 10；`ApprovalDecisionIT` 2（真实 PG + HTTP：APPROVE→APPROVED、REJECT→REJECTED、未认证 401、无权限 403、自审批 403、重复决策 409、已 REJECTED 再决策 409、过期 409、CANCELED 409、不存在 404、决策记录落库） |
+| **顺带修复** | 审批过期标记 `markExpired` 在抛出异常后被事务回滚（持久化无效）→ 两个服务去掉该调用；过期在每次决策/消费时重新判定；对应单测/IT 断言同步（状态保持 PENDING/APPROVED） | `ApprovalDecisionServiceTest`、`ApprovalConsumeServiceTest`、`ApprovalDecisionIT`、`InternalApiIT` |
+
+**测试**：Java 单测 93 → **103**（tool 19）；真实 PG IT 5 → **6**（新增 `ApprovalDecisionIT`）；`verify.py` 13/13 PASS。
+
+**范围限制（如实）**：
+- `tool:approve` 权限码不在种子权限目录（101 条）中 → 需在租户权限目录中显式创建后才能授权（`ApprovalDecisionIT` 以自建权限行验证）。
+- 审批**创建**端点（`POST /api/v1/approvals`）、审批策略端点、`/internal/v1/secret-leases`、`/internal/v1/runs/{runId}/manifest`、`/internal/v1/runtime-events` 未实现。
+- 审批过期状态不会自动标记为 EXPIRED（每次判断时拒绝，不落库）。
+- nonce 未做独立防重放表（消费幂等由 Idempotency-Key 承担）。
+
 ## 4. 尚未验证（如实）
 
 - 运行期测试：真实 PostgreSQL（已部分验证：Flyway 空库迁移 + 双库角色隔离 + engine Alembic 链 + 复合 tenant FK/私有会话/撤权约束 + **AuthTenantIT 登录/租户 CRUD 全链路** + **InternalApiIT 内部 API（Delegation/授权检查/审批消费/服务身份）**）；pgvector 真实扩展未验；MQ / Provider / E2E → `NOT_RUN`
-- 审批权威状态机在 Java：**消费侧已落地**（`ApprovalConsumeService` 一次性 CAS + 幂等 + 绑定，真实 PG 验证）；**创建/决策端点未实现**；Python 侧仍有本地结构化票据闸门（不是 Java 权威消费）
+- 审批权威状态机在 Java：**决策 + 消费侧已落地**（`ApprovalDecisionService` / `ApprovalConsumeService`，真实 PG 验证）；**创建端点未实现**；Python 侧仍有本地结构化票据闸门（不是 Java 权威消费）
 - 服务身份为 HMAC 断言过渡（mTLS 未落地）
 - 授权判定领域层**只是领域逻辑**（无 JDBC 持久化、无 HTTP 授权 API）；**登录/JWT 已有持久化 + HTTP API**；ACL 持久化与授权判定 API 未接入
 - ArchUnit 业务模块实现期检查 → 首批 tenant/security/audit 已覆盖；其余模块仍分层空包

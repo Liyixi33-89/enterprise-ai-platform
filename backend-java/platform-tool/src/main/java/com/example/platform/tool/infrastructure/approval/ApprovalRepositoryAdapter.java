@@ -90,6 +90,35 @@ public class ApprovalRepositoryAdapter implements ApprovalRepository {
         return mapper.markExpired(tenantId, approvalId);
     }
 
+    @Override
+    public int casDecide(long tenantId, long approvalId, String targetStatus) {
+        return mapper.casDecide(tenantId, approvalId, targetStatus);
+    }
+
+    @Override
+    public boolean hasDecision(long tenantId, long approvalId, long approverUserId) {
+        return mapper.countDecisionByApprover(tenantId, approvalId, approverUserId) > 0;
+    }
+
+    @Override
+    public void insertDecision(ApprovalDecisionInsert insertion) {
+        ApprovalMapper.DecisionInsertRow row = new ApprovalMapper.DecisionInsertRow();
+        row.setId(insertion.id());
+        row.setTenantId(insertion.tenantId());
+        row.setApprovalRequestId(insertion.approvalRequestId());
+        row.setApproverUserId(insertion.approverUserId());
+        row.setDecision(insertion.decision());
+        row.setComment(insertion.comment());
+        try {
+            mapper.insertDecision(row);
+        } catch (RuntimeException ex) {
+            if (isUniqueViolation(ex)) {
+                throw new DecisionDuplicateException("approval decision already submitted");
+            }
+            throw ex;
+        }
+    }
+
     private static boolean isUniqueViolation(Throwable ex) {
         Throwable cur = ex;
         while (cur != null) {

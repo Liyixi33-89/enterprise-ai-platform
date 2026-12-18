@@ -45,6 +45,52 @@ public interface ApprovalMapper {
             + "#{inputHash}, #{consumptionId})")
     int insertConsumption(ConsumptionInsertRow row);
 
+    // ------------------------------------------------------------------ 决策
+
+    @Update("UPDATE ai_approval SET status = #{targetStatus}, updated_at = CURRENT_TIMESTAMP, "
+            + "row_version = row_version + 1, "
+            + "approved_at = CASE WHEN #{targetStatus} = 'APPROVED' THEN CURRENT_TIMESTAMP ELSE approved_at END, "
+            + "rejected_at = CASE WHEN #{targetStatus} = 'REJECTED' THEN CURRENT_TIMESTAMP ELSE rejected_at END "
+            + "WHERE tenant_id = #{tenantId} AND id = #{approvalId} AND status = 'PENDING'")
+    int casDecide(@Param("tenantId") long tenantId,
+                  @Param("approvalId") long approvalId,
+                  @Param("targetStatus") String targetStatus);
+
+    @Select("SELECT count(*) FROM ai_approval_decision "
+            + "WHERE tenant_id = #{tenantId} AND approval_request_id = #{approvalId} "
+            + "AND approver_user_id = #{approverUserId}")
+    int countDecisionByApprover(@Param("tenantId") long tenantId,
+                                @Param("approvalId") long approvalId,
+                                @Param("approverUserId") long approverUserId);
+
+    @Insert("INSERT INTO ai_approval_decision "
+            + "(id, tenant_id, approval_request_id, approver_user_id, decision, comment) "
+            + "VALUES (#{id}, #{tenantId}, #{approvalRequestId}, #{approverUserId}, #{decision}, #{comment})")
+    int insertDecision(DecisionInsertRow row);
+
+    /** ai_approval_decision 插入参数。 */
+    class DecisionInsertRow {
+        private Long id;
+        private Long tenantId;
+        private Long approvalRequestId;
+        private Long approverUserId;
+        private String decision;
+        private String comment;
+
+        public Long getId() { return id; }
+        public void setId(Long id) { this.id = id; }
+        public Long getTenantId() { return tenantId; }
+        public void setTenantId(Long tenantId) { this.tenantId = tenantId; }
+        public Long getApprovalRequestId() { return approvalRequestId; }
+        public void setApprovalRequestId(Long approvalRequestId) { this.approvalRequestId = approvalRequestId; }
+        public Long getApproverUserId() { return approverUserId; }
+        public void setApproverUserId(Long approverUserId) { this.approverUserId = approverUserId; }
+        public String getDecision() { return decision; }
+        public void setDecision(String decision) { this.decision = decision; }
+        public String getComment() { return comment; }
+        public void setComment(String comment) { this.comment = comment; }
+    }
+
     /** ai_approval 行映射。 */
     class ApprovalRow {
         private Long id;

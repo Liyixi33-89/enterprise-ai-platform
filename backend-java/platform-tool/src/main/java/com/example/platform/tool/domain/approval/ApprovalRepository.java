@@ -45,4 +45,37 @@ public interface ApprovalRepository {
             super(message);
         }
     }
+
+    // ------------------------------------------------------------------ 决策（审批决策端点）
+
+    /**
+     * CAS：PENDING → APPROVED / REJECTED（仅当当前为 PENDING 且未过期）。
+     *
+     * @param targetStatus APPROVED 或 REJECTED
+     * @return 受影响行数（1 成功，0 表示状态已变/并发失败）
+     */
+    int casDecide(long tenantId, long approvalId, String targetStatus);
+
+    /** 插入审批决策记录（append-only）；同一审批人重复决策抛 {@link DecisionDuplicateException}。 */
+    void insertDecision(ApprovalDecisionInsert insertion);
+
+    /** 审批人是否已对该审批提交过决策。 */
+    boolean hasDecision(long tenantId, long approvalId, long approverUserId);
+
+    /** 决策记录插入参数（id 由应用层生成）。 */
+    record ApprovalDecisionInsert(
+            long id,
+            long tenantId,
+            long approvalRequestId,
+            long approverUserId,
+            String decision,
+            String comment) {
+    }
+
+    /** 同一审批人重复决策。 */
+    final class DecisionDuplicateException extends RuntimeException {
+        public DecisionDuplicateException(String message) {
+            super(message);
+        }
+    }
 }

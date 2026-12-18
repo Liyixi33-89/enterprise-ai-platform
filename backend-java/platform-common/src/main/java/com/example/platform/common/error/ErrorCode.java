@@ -69,6 +69,10 @@ public final class ErrorCode {
     public static final String APPROVAL_ALREADY_CONSUMED = "APPROVAL_ALREADY_CONSUMED";
     /** 审批绑定字段不匹配（409：tenant/run/toolVersion/action/argsHash）。 */
     public static final String APPROVAL_BINDING_MISMATCH = "APPROVAL_BINDING_MISMATCH";
+    /** 审批人无对应审批权限（403，含禁止自审批）。 */
+    public static final String APPROVAL_NOT_PERMITTED = "APPROVAL_NOT_PERMITTED";
+    /** 同一审批人重复决策（409）。 */
+    public static final String APPROVAL_DECISION_DUPLICATED = "APPROVAL_DECISION_DUPLICATED";
 
     private ErrorCode() {
     }

@@ -34,6 +34,7 @@ import com.example.platform.tenant.domain.TenantRepository;
 import com.example.platform.tenant.infrastructure.TenantMapper;
 import com.example.platform.tenant.infrastructure.TenantRepositoryAdapter;
 import com.example.platform.tool.application.approval.ApprovalConsumeService;
+import com.example.platform.tool.application.approval.ApprovalDecisionService;
 import com.example.platform.tool.domain.approval.ApprovalRepository;
 import com.example.platform.tool.infrastructure.approval.ApprovalMapper;
 import com.example.platform.tool.infrastructure.approval.ApprovalRepositoryAdapter;
@@ -194,6 +195,13 @@ public class PersistenceWiring {
                                                          IdGenerator idGenerator,
                                                          Clock clock) {
         return new ApprovalConsumeService(repository, idGenerator, clock);
+    }
+
+    @Bean
+    public ApprovalDecisionService approvalDecisionService(ApprovalRepository repository,
+                                                           IdGenerator idGenerator,
+                                                           Clock clock) {
+        return new ApprovalDecisionService(repository, idGenerator, clock);
     }
 
     /**

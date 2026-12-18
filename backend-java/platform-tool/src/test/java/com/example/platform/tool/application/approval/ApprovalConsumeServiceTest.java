@@ -79,6 +79,20 @@ class ApprovalConsumeServiceTest {
             }
             return 1;
         }
+
+        @Override
+        public int casDecide(long tenantId, long approvalId, String targetStatus) {
+            return 0;
+        }
+
+        @Override
+        public boolean hasDecision(long tenantId, long approvalId, long approverUserId) {
+            return false;
+        }
+
+        @Override
+        public void insertDecision(ApprovalDecisionInsert insertion) {
+        }
     }
 
     private static final IdGenerator IDS = () -> 9001L;
@@ -165,7 +179,8 @@ class ApprovalConsumeServiceTest {
                 () -> service(repo).consume(100001L, 1L,
                         req("tool.invoke", ARGS_HASH, 100004L, 100002L, 50002L), "k"));
         assertEquals(ErrorCode.APPROVAL_EXPIRED, ex.code());
-        assertEquals(ApprovalStatus.EXPIRED, repo.record.status());
+        // 过期判定不持久化（异常回滚）；状态保持 APPROVED，下次消费仍会拒绝
+        assertEquals(ApprovalStatus.APPROVED, repo.record.status());
     }
 
     @Test
