@@ -55,7 +55,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - name: mvn test（18 reactor 模块 + ArchUnit 门禁）
+      - name: mvn test（19 reactor 模块 + ArchUnit 门禁）
         run: mvn -B -q test -DforkedProcessTimeoutInSeconds=180
 
   react:

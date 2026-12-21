@@ -100,6 +100,21 @@ class SecurityConfigTest {
     private com.example.platform.billing.application.correction.UsageCorrectionService usageCorrectionService;
 
     @MockitoBean
+    private com.example.platform.task.application.run.RunCreateService runCreateService;
+
+    @MockitoBean
+    private com.example.platform.task.application.run.RunControlService runControlService;
+
+    @MockitoBean
+    private com.example.platform.outbox.application.OutboxRelay outboxRelay;
+
+    @MockitoBean
+    private com.example.platform.common.outbox.OutboxPort outboxPort;
+
+    @MockitoBean
+    private com.example.platform.common.outbox.MessagePublisher messagePublisher;
+
+    @MockitoBean
     private java.time.Clock clock;
 
     @RestController

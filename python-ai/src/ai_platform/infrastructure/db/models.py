@@ -1606,8 +1606,28 @@ def _adapt_for_sqlite() -> None:
     ⚠️ 这只是让「不需要 PG 语义」的契约测试能跑，**不能证明 PG 下的行为正确**。
     涉及向量检索、JSONB 查询、正则校验的用例必须用真实 PG（DB-013 §9 C1）。
     """
-    from sqlalchemy import CheckConstraint
+    from sqlalchemy import CheckConstraint, TypeDecorator
     from sqlalchemy.dialects import sqlite
+
+    class _SqliteUUID(TypeDecorator[object]):
+        """SQLite 上的 UUID 列：绑定为 str、读回为 UUID（与 PG UUID 语义一致）。"""
+
+        impl = sqlite.CHAR(36)
+        cache_ok = True
+
+        def process_bind_param(self, value: Any, dialect: Any) -> Any:
+            del dialect
+            if value is None:
+                return None
+            return str(value)
+
+        def process_result_value(self, value: Any, dialect: Any) -> Any:
+            del dialect
+            if value is None:
+                return None
+            import uuid as _uuid
+
+            return value if isinstance(value, _uuid.UUID) else _uuid.UUID(str(value))
 
     # PG 专有函数/运算符标记
     pg_only_markers = ("jsonb_typeof", " ~ ")
@@ -1619,7 +1639,16 @@ def _adapt_for_sqlite() -> None:
             if type_name in ("JSONB", "Vector"):
                 column.type = sqlite.JSON()
             elif type_name == "UUID":
-                column.type = sqlite.CHAR(36)
+                column.type = _SqliteUUID()
+
+        # 1.1) SQLite 内存测试库不支持 BIGINT IDENTITY 自增（SQLAlchemy 不会为 BigInteger 生成
+        #      AUTOINCREMENT），把 PK 的 BIGINT 改为 INTEGER 让 SQLite 主键自动递增。
+        #      仅影响内存测试库；PG 生产表结构不受影响（schema 由 Alembic/Flyway 管理）。
+        for column in table.columns:
+            if column.primary_key and column.autoincrement is True:
+                type_name = type(column.type).__name__
+                if type_name == "BigInteger":
+                    column.type = sqlite.INTEGER()
 
         # 2) 剥离 PG 专有 CHECK
         for constraint in list(table.constraints):

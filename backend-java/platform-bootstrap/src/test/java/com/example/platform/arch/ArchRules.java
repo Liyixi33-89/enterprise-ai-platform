@@ -46,7 +46,7 @@ public final class ArchRules {
     public static final String[] BUSINESS_MODULES = {
             "tenant", "security", "user", "model", "prompt", "knowledge", "agent", "tool",
             "workflow", "conversation", "task", "evaluation", "billing", "audit", "inbox",
-            "integration"
+            "outbox", "integration"
     };
 
     private ArchRules() {

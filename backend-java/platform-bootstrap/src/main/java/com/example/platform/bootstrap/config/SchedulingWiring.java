@@ -74,6 +74,14 @@ public class SchedulingWiring {
         return new RocketMqRuntimeEventConsumer(handler, nameServer, topic, consumerGroup);
     }
 
+    /** Outbox Relay 调度（固定延迟；与业务事务解耦的独立投递循环）。 */
+    @Bean
+    public OutboxRelayScheduler outboxRelayScheduler(
+            com.example.platform.outbox.application.OutboxRelay outboxRelay,
+            @Value("${platform.outbox.relay-limit:50}") int limit) {
+        return new OutboxRelayScheduler(outboxRelay, limit);
+    }
+
     /** 运维巡检任务：对账 / Inbox 重试 / 待计价补价。 */
     public static class MaintenanceScheduler {
 
@@ -88,7 +96,7 @@ public class SchedulingWiring {
         }
 
         @Scheduled(fixedDelayString = "${platform.scheduling.sweep-interval-ms:60000}",
-                initialDelayString = "${platform.scheduling.initial-delay-ms:30000}")
+                initialDelayString = "${platform.scheduling.sweep-initial-delay-ms:30000}")
         public void sweep() {
             try {
                 PlatformMaintenanceSweep.SweepReport report = sweep.runOnce(limit);
@@ -98,6 +106,36 @@ public class SchedulingWiring {
             } catch (RuntimeException ex) {
                 // 单次失败不终止调度（下一周期重试）
                 log.warn("maintenance sweep failed: {}", ex.getMessage());
+            }
+        }
+    }
+
+    /** Outbox Relay 调度：固定延迟执行一轮抢占 + 投递。 */
+    public static class OutboxRelayScheduler {
+
+        private static final Logger log = LoggerFactory.getLogger(OutboxRelayScheduler.class);
+
+        private final com.example.platform.outbox.application.OutboxRelay relay;
+        private final int limit;
+
+        public OutboxRelayScheduler(com.example.platform.outbox.application.OutboxRelay relay,
+                                    int limit) {
+            this.relay = relay;
+            this.limit = Math.max(1, Math.min(limit, 200));
+        }
+
+        @Scheduled(fixedDelayString = "${platform.scheduling.outbox-relay-interval-ms:5000}",
+                initialDelayString = "${platform.scheduling.outbox-relay-initial-delay-ms:5000}")
+        public void poll() {
+            try {
+                com.example.platform.outbox.application.OutboxRelay.Report report =
+                        relay.runOnce(limit);
+                if (report.published() > 0 || report.failed() > 0 || report.dead() > 0) {
+                    log.info("outbox relay: {}", report);
+                }
+            } catch (RuntimeException ex) {
+                // 单轮失败不终止调度（下一周期重试；租约到期后自动重抢）
+                log.warn("outbox relay failed: {}", ex.getMessage());
             }
         }
     }

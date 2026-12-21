@@ -80,6 +80,10 @@
     </dependency>
     <dependency>
       <groupId>com.example.platform</groupId>
+      <artifactId>platform-outbox</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.example.platform</groupId>
       <artifactId>platform-integration</artifactId>
     </dependency>
     <dependency>

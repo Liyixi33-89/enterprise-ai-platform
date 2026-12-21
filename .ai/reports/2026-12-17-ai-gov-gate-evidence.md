@@ -382,3 +382,43 @@
   PlatformMaintenanceSweepTest 2（+19）；`mvn test` 全绿。
 - 真实 PG IT：新增 `BillingBudgetBillIT` 4 项（预算预留/结算/释放/429、账单导入核对/幂等/差异处理、账本更正/审计、巡检重试/补价），纳入 verify.py IT 步骤；全部 IT PASS。
 - DDL：`python database/scripts/check_ddl.py` PASS（platform_db 89 表）。
+
+---
+
+## M2.1 第一轮（2026-12-21）：可靠任务 / Outbox / Python 执行租约与恢复
+
+### 1. Java Outbox 基础设施（ARCH-002 §7.2 / ARCH-005 §3.1）
+- 新模块 `platform-outbox`：`PlatformOutboxMapper` + `PlatformOutboxAdapter`（`OutboxPort` 唯一写方）、
+  `OutboxRelay`（抢占=原子条件 UPDATE：PENDING / RETRY_WAIT 到期 / CLAIMED 租约过期；fencing_token+1、
+  attempt_count+1；投递成功 CAS 标记 PUBLISHED；失败退避 RETRY_WAIT 或 max_attempts DEAD；
+  Broker 不可用不抢占）。
+- `platform-common`：`OutboxPort` / `MessagePublisher` 端口；`platform-integration`：`CommandApiClient`
+  受控 HTTP 投递（按信封 type 路由 Python internal API）；`PersistenceWiring` 装配；`SchedulingWiring`
+  增加 `OutboxRelayScheduler`（`platform.scheduling.outbox-relay-interval-ms`）。
+
+### 2. Java Run+Task 创建与控制（CONTRACT-008 §3.5/§7.6/§16；API契约 §2）
+- `RunCreateService`：Idempotency-Key 绑定（`requestId = idem-sha256(tenant:user:run:create:key)`），
+  请求指纹写入 Manifest 内容（同键同内容返回既有 Run / 不同内容 409）；同事务写 `platform_task(CREATED)` +
+  `platform_run` + `ai_manifest`（冻结规范化内容 SHA-256）+ `platform_run_projection(ACCEPTED)` +
+  `platform_outbox(ExecuteRun)`。
+- `RunControlService`：取消=CANCEL_REQUESTED 投影意图（非终态）+ `cancel_requested_at` + CancelRun 命令，
+  重复取消幂等；UNKNOWN（WAITING + reconciliationRequired）拒绝取消/恢复；终态拒绝；恢复携带原 manifestHash。
+- `RunController` `/api/v1/ai/runs`（`run:create` / `run:cancel` / `run:resume`）。
+
+### 3. Python 执行命令入口 + Worker 租约 + Outbox Relay
+- `core/execution.py` / `core/outbox_relay.py` 端口；`infrastructure/db/execution_repository.py` /
+  `outbox_repository.py` SQLAlchemy 实现；`infrastructure/http/outbox_transport.py` 受控补报。
+- `modules/execution/service.py`：`ExecutionCommandService`（ExecuteRun/CancelRun/ResumeRun：
+  commandId 幂等去重、同 ID 不同内容 409、Resume 校验原 manifestHash 与 UNKNOWN 拒绝）、
+  `ExecutionWorker`（claim 递增 fencing_token、renew、带 fencing 原子提交、租约过期扫描、
+  终态唯一、UNKNOWN→WAITING 不折叠 FAILED）。
+- `modules/execution/outbox_relay.py`：engine_outbox → Java `/internal/v1/runtime-events`（失败退避 / DEAD）。
+- `apps/api/main.py`：`POST /internal/v1/executions`、`/executions/{runId}`、`/{runId}/cancel`、`/{runId}/resume`
+  （服务身份断言 + 租户来自断言）。
+- `models.py`：SQLite 测试适配补 UUID 绑定/读回与 BIGINT 主键自增（仅内存测试库）。
+
+### 4. 测试
+- Java 单测：`OutboxRelayTest` 4、`RunCreateServiceTest` 5、`RunControlServiceTest` 5（+14）。
+- 真实 PG IT：`RunCreateControlIT` 3（创建同事务落库 + 幂等重放 + 409/400 + 取消/恢复意图与命令）。
+- Python 单测：`tests/unit/test_execution_service.py` 11（命令去重/冲突、租约/续租/进度、过期抢占 +
+  旧 fencing 拒绝、取消意图、恢复原哈希、UNKNOWN、Outbox Relay 补报/重试/DEAD）。

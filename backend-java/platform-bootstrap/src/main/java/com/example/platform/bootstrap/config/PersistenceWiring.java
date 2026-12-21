@@ -471,6 +471,56 @@ public class PersistenceWiring {
         return new PlatformInboxAdapter(mapper);
     }
 
+    // ------------------------------------------------------------------ Outbox 基础设施组件（ARCH-002 §7.2；M2.1）
+    @Bean
+    public com.example.platform.common.outbox.OutboxPort outboxPort(
+            com.example.platform.outbox.infrastructure.PlatformOutboxMapper mapper) {
+        return new com.example.platform.outbox.infrastructure.PlatformOutboxAdapter(mapper);
+    }
+
+    @Bean
+    public com.example.platform.task.domain.run.RunRepository runRepository(
+            com.example.platform.task.infrastructure.run.RunCreateMapper mapper) {
+        return new com.example.platform.task.infrastructure.run.RunRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public com.example.platform.task.application.run.RunCreateService runCreateService(
+            com.example.platform.task.domain.run.RunRepository runRepository,
+            com.example.platform.task.domain.manifest.ManifestRepository manifestRepository,
+            com.example.platform.common.outbox.OutboxPort outboxPort,
+            IdGenerator idGenerator, Clock clock) {
+        return new com.example.platform.task.application.run.RunCreateService(
+                runRepository, manifestRepository, outboxPort, idGenerator, clock);
+    }
+
+    @Bean
+    public com.example.platform.task.application.run.RunControlService runControlService(
+            com.example.platform.task.domain.run.RunRepository runRepository,
+            com.example.platform.task.domain.projection.RunProjectionRepository projectionRepository,
+            com.example.platform.common.outbox.OutboxPort outboxPort, Clock clock) {
+        return new com.example.platform.task.application.run.RunControlService(
+                runRepository, projectionRepository, outboxPort, clock);
+    }
+
+    @Bean
+    public com.example.platform.common.outbox.MessagePublisher messagePublisher(
+            @Value("${platform.python-engine.base-url:http://127.0.0.1:8090}") String pythonEngineBaseUrl,
+            com.example.platform.common.service.ServiceAssertionSigner signer) {
+        return new com.example.platform.integration.infrastructure.http.CommandApiClient(
+                pythonEngineBaseUrl, signer);
+    }
+
+    @Bean
+    public com.example.platform.outbox.application.OutboxRelay outboxRelay(
+            com.example.platform.common.outbox.OutboxPort outboxPort,
+            com.example.platform.common.outbox.MessagePublisher messagePublisher,
+            Clock clock,
+            @Value("${platform.outbox.relay-id:java-outbox-relay}") String relayId) {
+        return new com.example.platform.outbox.application.OutboxRelay(
+                outboxPort, messagePublisher, clock, relayId);
+    }
+
     // ------------------------------------------------------------------ 投影缺口对账（CONTRACT-008 §18；M1.3 遗留补齐）
     @Bean
     public com.example.platform.task.domain.projection.ProjectionReconciliationRepository

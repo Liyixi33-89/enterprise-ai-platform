@@ -16,11 +16,14 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from ai_platform.core.config import Settings, get_settings
 from ai_platform.core.errors import PlatformError
+from ai_platform.core.execution import CommandEnvelope
 from ai_platform.core.identity import TrustedPrincipal
 from ai_platform.core.service_identity import ServiceIdentity
+from ai_platform.infrastructure.db.execution_repository import build_execution_repository
 from ai_platform.infrastructure.db.reconciliation_repository import build_reconciliation_reader
 from ai_platform.infrastructure.db.session import create_db_engine, init_schema
 from ai_platform.modules.agent.runtime import AgentPolicy, AgentRuntime
+from ai_platform.modules.execution.service import ExecutionCommandService
 from ai_platform.modules.governance.service import GovernanceService, redact
 from ai_platform.modules.memory.store import LongTermMemory, ShortTermMemory
 from ai_platform.modules.model.gateway import ModelGateway
@@ -40,6 +43,7 @@ from apps.api import schemas
 from apps.api.dependencies import (
     get_agent_runtime,
     get_app_settings,
+    get_execution_commands,
     get_gateway,
     get_governance,
     get_memory,
@@ -62,6 +66,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     init_schema(engine, settings)
     app.state.db_engine = engine
     app.state.reconciliation = ReconciliationService(build_reconciliation_reader(engine))
+    app.state.execution_commands = ExecutionCommandService(build_execution_repository(engine))
 
     app.state.governance = GovernanceService()
     app.state.gateway = ModelGateway(settings)
@@ -421,6 +426,86 @@ def create_app() -> FastAPI:
         return {"deleted": memory.delete(who, memory_id)}
 
     # ------------------------------------------------------------------ internal（Java 调用）
+    @app.post("/internal/v1/executions", tags=["execution"], status_code=202)
+    async def create_execution(
+        body: dict[str, Any],
+        identity: Annotated[ServiceIdentity, Depends(get_service_identity)],
+        service: Annotated[Any, Depends(get_execution_commands)],
+    ) -> dict[str, Any]:
+        """接收 ExecuteRun 命令（幂等：commandId/runId；CONTRACT-008 §3.5/§11.2）。
+
+        ⚠️ 租户来自已验证的服务身份断言（不接受客户端自报 tenantId）。
+        接受命令只表示「已受理并创建/复用 execution」，不表示执行成功（事实由事件回报）。
+        """
+        envelope = _command_envelope(body, identity)
+        result = await _run_in_thread(service.handle, envelope)
+        return _as_dict(result)
+
+    @app.post("/internal/v1/executions/{run_id}/cancel", tags=["execution"], status_code=202)
+    async def cancel_execution(
+        run_id: str,
+        body: dict[str, Any],
+        identity: Annotated[ServiceIdentity, Depends(get_service_identity)],
+        service: Annotated[Any, Depends(get_execution_commands)],
+    ) -> dict[str, Any]:
+        """接收 CancelRun 命令：只记录取消意图，不直接置终态（CONTRACT-008 §7.6）。"""
+        payload = body.get("payload") if isinstance(body.get("payload"), dict) else body
+        payload = dict(payload or {})
+        payload.setdefault("runId", run_id)
+        envelope = _command_envelope(body, identity, payload_override=payload)
+        result = await _run_in_thread(service.handle, envelope)
+        return _as_dict(result)
+
+    @app.post("/internal/v1/executions/{run_id}/resume", tags=["execution"], status_code=202)
+    async def resume_execution(
+        run_id: str,
+        body: dict[str, Any],
+        identity: Annotated[ServiceIdentity, Depends(get_service_identity)],
+        service: Annotated[Any, Depends(get_execution_commands)],
+    ) -> dict[str, Any]:
+        """接收 ResumeRun 命令：manifestHash 必须与创建时一致；UNKNOWN 必须先裁决。"""
+        payload = body.get("payload") if isinstance(body.get("payload"), dict) else body
+        payload = dict(payload or {})
+        payload.setdefault("runId", run_id)
+        envelope = _command_envelope(body, identity, payload_override=payload)
+        result = await _run_in_thread(service.handle, envelope)
+        return _as_dict(result)
+
+    @app.get("/internal/v1/executions/{run_id}", tags=["execution"])
+    async def get_execution(
+        run_id: str,
+        identity: Annotated[ServiceIdentity, Depends(get_service_identity)],
+        service: Annotated[Any, Depends(get_execution_commands)],
+    ) -> dict[str, Any]:
+        """查询执行事实（status / lastEventSeq / checkpoint 摘要）。"""
+        parsed = _parse_positive_int(run_id, "runId")
+        execution, checkpoint = await _run_in_thread(
+            service.get_checkpoint, identity.tenant_id, parsed
+        )
+        if execution is None:
+            return {"execution": None}
+        return {
+            "execution": {
+                "executionId": str(execution.execution_id),
+                "platformRunId": str(execution.platform_run_id),
+                "platformTaskId": (
+                    None if execution.platform_task_id is None
+                    else str(execution.platform_task_id)
+                ),
+                "status": execution.execution_status,
+                "lastEventSequence": execution.last_event_sequence,
+                "fencingToken": execution.fencing_token,
+                "manifestHash": execution.manifest_hash,
+                "errorCode": execution.error_code,
+                "checkpoint": None if checkpoint is None else {
+                    "checkpointId": str(checkpoint.checkpoint_id),
+                    "sequence": checkpoint.checkpoint_sequence,
+                    "state": checkpoint.state_json,
+                    "nextAction": checkpoint.next_action,
+                },
+            }
+        }
+
     @app.get("/internal/v1/reconciliation", tags=["reconciliation"])
     async def reconcile(
         identity: Annotated[ServiceIdentity, Depends(get_service_identity)],
@@ -476,6 +561,63 @@ def create_app() -> FastAPI:
         }
 
     return app
+
+
+def _command_envelope(
+    body: dict[str, Any],
+    identity: ServiceIdentity,
+    *,
+    payload_override: dict[str, Any] | None = None,
+) -> CommandEnvelope:
+    """把 HTTP 请求体转成命令信封（commandId 幂等键；tenant 取自已验证服务身份）。"""
+    inner = body.get("payload") if isinstance(body.get("payload"), dict) else None
+    source = payload_override if payload_override is not None else (inner or body)
+    payload: dict[str, Any] = dict(source)
+    # EventEnvelope 字段（event-envelope.schema.json）
+    envelope_payload = {
+        "schemaVersion": body.get("schemaVersion", "1.0"),
+        "eventId": body.get("eventId"),
+        "commandId": body.get("commandId") or body.get("eventId"),
+        "producer": body.get("producer", "java-platform"),
+        "type": body.get("type", "ExecuteRun"),
+        "tenantId": str(identity.tenant_id),
+        "runId": body.get("runId"),
+        "aggregateType": body.get("aggregateType"),
+        "aggregateId": body.get("aggregateId"),
+        "aggregateVersion": body.get("aggregateVersion", 0),
+        "manifestHash": body.get("manifestHash"),
+        "occurredAt": body.get("occurredAt"),
+        "payloadHash": body.get("payloadHash"),
+        "payload": payload,
+    }
+    command_id = str(envelope_payload["commandId"] or "")
+    command_type = str(envelope_payload["type"])
+    run_raw = (
+        envelope_payload["runId"]
+        if envelope_payload["runId"] is not None
+        else payload.get("runId")
+    )
+    run_id = int(run_raw) if run_raw is not None and str(run_raw).strip().isdigit() else None
+    return CommandEnvelope(
+        command_id=command_id,
+        type=command_type,
+        tenant_id=identity.tenant_id,
+        run_id=run_id,
+        payload=envelope_payload,
+    )
+
+
+async def _run_in_thread(fn: Any, *args: Any) -> Any:
+    """同步数据库操作放到线程池，避免阻塞事件循环。"""
+    import anyio
+
+    return await anyio.to_thread.run_sync(fn, *args)
+
+
+def _as_dict(result: Any) -> dict[str, Any]:
+    """把命令结果对象转成响应字典（显式类型，避免 Any 直接返回）。"""
+    data: dict[str, Any] = result.to_dict()
+    return data
 
 
 def _parse_positive_int(raw: str, field: str) -> int:

@@ -65,7 +65,9 @@ paths:
       tags: [execution]
       operationId: createExecution
       summary: 创建执行（幂等）
-      description: "commandId/runId/manifest/delegation；幂等创建或返回既有 execution。"
+      description: >
+        commandId/runId/manifest/delegation；幂等创建或返回既有 execution。
+        同 commandId 同内容重放返回既有结果；同 commandId 不同内容 409 COMMON_IDEMPOTENCY_CONFLICT。
       responses:
         '202':
           description: 已接受
