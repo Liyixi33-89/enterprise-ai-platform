@@ -570,6 +570,8 @@ Java 不能仅凭 Run 成功或失败状态推算实际 Token 数量。
 | `model_id` | BIGINT | Model 引用 |
 | `model_version_id` | BIGINT | Model Version 引用 |
 | `attempt_ref` | VARCHAR(100) | Python Attempt 引用 |
+| `call_id` | VARCHAR(128) | 逻辑调用标识（V017；与 `attempt_no` 构成账本业务幂等键） |
+| `attempt_no` | INTEGER | 调用尝试序号（V017；≥1，与 `call_id` 同时为空或同时非空） |
 | `usage_type` | VARCHAR(50) | Usage 类型 |
 | `quantity` | NUMERIC(24,8) | 数量 |
 | `unit` | VARCHAR(32) | 单位 |
@@ -621,11 +623,15 @@ Cost Calculation
 
 建议：
 
-`UNIQUE (tenant_id, source_system, source_usage_id)`
+`UNIQUE (tenant_id, source_system, source_usage_id)`（事件级去重）
 
-如果来源只提供事件 ID，则应制定基于来源事件 ID 和明细序号的稳定组合键。
+`UNIQUE (tenant_id, call_id, attempt_no)`（V017 新增；业务幂等键，CONTRACT-009 §6.3/§12.2）。
+
+两种去重必须同时存在；`call_id + attempt_no` 用于识别同一调用 Attempt 是否已入账。
 
 必须保证同一原始事实重复发送时只产生一条账本记录。
+
+⚠️ V017 起 `quantity` 允许 NULL：`usage_status = CORRECTION_REQUIRED`（Python 上报 UNKNOWN）时不得填 0 冒充已知用量，原始 token 维度保留在 `metadata_json`（缺省维度为 null）。
 
 ### 11.6 数量精度
 
@@ -1386,9 +1392,11 @@ CREATE TABLE ai_usage_record (
     model_version_id BIGINT,
 
     attempt_ref VARCHAR(100),
+    call_id VARCHAR(128),
+    attempt_no INTEGER,
 
     usage_type VARCHAR(50) NOT NULL,
-    quantity NUMERIC(24,8) NOT NULL,
+    quantity NUMERIC(24,8),
     unit VARCHAR(32) NOT NULL,
 
     usage_status VARCHAR(32) NOT NULL DEFAULT 'RECEIVED',
@@ -1426,11 +1434,28 @@ CREATE TABLE ai_usage_record (
             source_usage_id
         ),
 
+    CONSTRAINT uk_ai_usage_call_attempt
+        UNIQUE (
+            tenant_id,
+            call_id,
+            attempt_no
+        ),
+
+    CONSTRAINT ck_ai_usage_call_pair
+        CHECK (
+            (call_id IS NULL AND attempt_no IS NULL)
+            OR (
+                call_id IS NOT NULL
+                AND attempt_no IS NOT NULL
+                AND attempt_no >= 1
+            )
+        ),
+
     CONSTRAINT uk_ai_usage_code
         UNIQUE (tenant_id, usage_code),
 
     CONSTRAINT ck_ai_usage_quantity
-        CHECK (quantity >= 0),
+        CHECK (quantity IS NULL OR quantity >= 0),
 
     CONSTRAINT ck_ai_usage_status
         CHECK (

@@ -2,50 +2,79 @@ package com.example.platform.task.application.runtime;
 
 import com.example.platform.common.error.ErrorCode;
 import com.example.platform.common.error.PlatformException;
+import com.example.platform.task.domain.runtime.ProcessOutcome;
+import com.example.platform.task.domain.runtime.RuntimeEventEnvelope;
+import com.example.platform.task.domain.runtime.RuntimeEventProcessor;
 import com.example.platform.task.domain.runtime.RuntimeEventRepository;
+import com.example.platform.task.domain.runtime.RuntimeEventRepository.InboxRecord;
+import com.example.platform.task.domain.runtime.RuntimeEventRepository.RuntimeEventInsertion;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * 运行期事件登记用例（internal-v1.yaml {@code POST /internal/v1/runtime-events}）。
+ * 运行期事件登记与消费用例（internal-v1.yaml {@code POST /internal/v1/runtime-events}；M1.3）。
  *
- * <p>契约：请求 {eventId, schemaVersion, payload}；幂等登记（eventId 为幂等键）；
- * 响应 202 已接受。eventId 必须是 UUID（platform_inbox.message_id 类型）。
+ * <p>契约与设计：
+ * <ul>
+ *   <li>请求 {eventId, schemaVersion, payload, eventType?}；eventId 为幂等键（platform_inbox.message_id）；</li>
+ *   <li><b>不同内容复用同一 eventId</b> → 409 COMMON_IDEMPOTENCY_CONFLICT（ARCH-002 §8.3）；</li>
+ *   <li>已 PROCESSED / IGNORED / DEAD → 幂等跳过（不再处理）；</li>
+ *   <li>RECEIVED / RETRY_WAIT / PROCESSING → 重新分发处理（重投可恢复）；</li>
+ *   <li>未知事件类型 → 保存并标 DEAD（DB-011 §14.3：不静默丢弃）。</li>
+ * </ul>
  *
- * <p>⚠️ 登记到 platform_inbox（RECEIVED），仅追加；payload_hash = SHA-256(canonical JSON)。
- * 审计/投影/usage 的消费属后续（M1.3），本接口只做「受控补报登记」。
+ * <p>消费者按事件类型分发到 {@link RuntimeEventProcessor}（task 自身处理 RunStatusChanged；
+ * integration 适配 UsageMeasured 到 billing 账本）。登记、业务变更与消费状态在同一本地事务提交
+ * （DB-011 §10.1）。
  */
 public class RuntimeEventService {
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() { };
+
+    /** 已完结的 Inbox 状态：重投直接幂等跳过。 */
+    private static final Set<String> FINAL_STATUSES = Set.of("PROCESSED", "IGNORED", "DEAD");
 
     private final RuntimeEventRepository repository;
+    private final List<RuntimeEventProcessor> processors;
+    private final Clock clock;
 
-    public RuntimeEventService(RuntimeEventRepository repository) {
+    public RuntimeEventService(RuntimeEventRepository repository,
+                               List<RuntimeEventProcessor> processors,
+                               Clock clock) {
         this.repository = Objects.requireNonNull(repository, "repository");
+        this.processors = processors == null ? List.of() : List.copyOf(processors);
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     /**
-     * 幂等登记。
+     * 幂等登记并分发处理。
      *
-     * @return true = 新登记；false = 幂等重复（已存在）
+     * @param tenantId      租户（来自已认证服务身份）
+     * @param eventId       事件 ID（UUID）
+     * @param schemaVersion 事件 Schema 版本
+     * @param payloadJson   payload JSON
+     * @param producer      生产方
+     * @param eventTypeHint 可选事件类型（请求体显式给出时优先；否则取 payload 的 eventType/type）
      */
-    public boolean register(long tenantId, String eventId, String schemaVersion,
-                            String payloadJson, String producer) {
-        UUID messageId;
-        try {
-            messageId = UUID.fromString(eventId);
-        } catch (RuntimeException ex) {
-            throw new PlatformException(ErrorCode.COMMON_INVALID_ARGUMENT, 400,
-                    "eventId must be a UUID.");
-        }
+    @Transactional
+    public RuntimeEventResult register(long tenantId, String eventId, String schemaVersion,
+                                       String payloadJson, String producer, String eventTypeHint) {
+        UUID messageId = parseUuid(eventId);
         if (schemaVersion == null || schemaVersion.isBlank()) {
             throw new PlatformException(ErrorCode.COMMON_INVALID_ARGUMENT, 400,
                     "schemaVersion is required.");
@@ -54,13 +83,125 @@ public class RuntimeEventService {
             throw new PlatformException(ErrorCode.COMMON_INVALID_ARGUMENT, 400,
                     "payload is required.");
         }
+        Map<String, Object> payload = parsePayload(payloadJson);
+        String eventType = resolveEventType(eventTypeHint, payload);
         String producerName = producer == null || producer.isBlank() ? "python-ai-engine" : producer;
-        return repository.registerOnce(new RuntimeEventRepository.RuntimeEventInsertion(
-                messageId, tenantId, "RUNTIME_EVENT", schemaVersion, producerName,
-                payloadJson, sha256(canonicalize(payloadJson))));
+        String payloadHash = sha256(canonicalize(payloadJson));
+
+        Optional<InboxRecord> existing = repository.findByMessageId(tenantId, messageId);
+        boolean created;
+        if (existing.isPresent()) {
+            if (!existing.get().payloadHash().equals(payloadHash)) {
+                // 不同内容复用同一事件 ID：必须拒绝（ARCH-002 §8.3）
+                throw new PlatformException(ErrorCode.COMMON_IDEMPOTENCY_CONFLICT, 409,
+                        "eventId already exists with different payload.");
+            }
+            if (FINAL_STATUSES.contains(existing.get().status())) {
+                return new RuntimeEventResult(eventId, false,
+                        outcomeOfStatus(existing.get().status()));
+            }
+            created = false;
+        } else {
+            created = repository.registerOnce(new RuntimeEventInsertion(
+                    messageId, tenantId, eventType == null ? "RUNTIME_EVENT" : eventType,
+                    schemaVersion, producerName, payloadJson, payloadHash));
+            if (!created) {
+                // 并发登记：重新读取，按既有记录处理（同内容则走下方分发）
+                InboxRecord concurrent = repository.findByMessageId(tenantId, messageId)
+                        .orElseThrow(() -> new IllegalStateException("inbox registration raced"));
+                if (!concurrent.payloadHash().equals(payloadHash)) {
+                    throw new PlatformException(ErrorCode.COMMON_IDEMPOTENCY_CONFLICT, 409,
+                            "eventId already exists with different payload.");
+                }
+                if (FINAL_STATUSES.contains(concurrent.status())) {
+                    return new RuntimeEventResult(eventId, false, outcomeOfStatus(concurrent.status()));
+                }
+            }
+        }
+
+        ProcessOutcome outcome = dispatch(tenantId, messageId, eventType, schemaVersion,
+                producerName, payload);
+        repository.updateStatus(tenantId, messageId, outcome.inboxStatus(),
+                outcome == ProcessOutcome.DEAD ? "UNSUPPORTED_EVENT" : null,
+                outcome == ProcessOutcome.DEAD ? "No processor for event type: " + eventType : null);
+        return new RuntimeEventResult(eventId, created, outcome);
     }
 
-    /** 规范化 JSON（解析后重序列化，字段排序），并返回 64 位小写 hex SHA-256。 */
+    /** 分发到已注册处理器；未知类型保存为 DEAD（不静默丢弃）。 */
+    private ProcessOutcome dispatch(long tenantId, UUID messageId, String eventType,
+                                    String schemaVersion, String producer,
+                                    Map<String, Object> payload) {
+        if (eventType == null || eventType.isBlank()) {
+            return ProcessOutcome.DEAD;
+        }
+        RuntimeEventProcessor processor = processors.stream()
+                .filter(p -> p.supports(eventType))
+                .findFirst()
+                .orElse(null);
+        if (processor == null) {
+            return ProcessOutcome.DEAD;
+        }
+        try {
+            RuntimeEventEnvelope envelope = new RuntimeEventEnvelope(
+                    messageId, tenantId, eventType, schemaVersion, producer, payload, clock.instant());
+            ProcessOutcome outcome = processor.process(envelope);
+            return outcome == null ? ProcessOutcome.PROCESSED : outcome;
+        } catch (PlatformException ex) {
+            if (isSchemaError(ex)) {
+                // 事件结构非法：已保存并标记 DEAD（DB-011 §14.3/§10.2）
+                return ProcessOutcome.DEAD;
+            }
+            throw ex;
+        }
+    }
+
+    private static boolean isSchemaError(PlatformException ex) {
+        return ErrorCode.COMMON_SCHEMA_INVALID.equals(ex.code())
+                || ErrorCode.COMMON_INVALID_ARGUMENT.equals(ex.code());
+    }
+
+    private static ProcessOutcome outcomeOfStatus(String status) {
+        return switch (status) {
+            case "PROCESSED" -> ProcessOutcome.PROCESSED;
+            case "IGNORED" -> ProcessOutcome.IGNORED;
+            case "DEAD" -> ProcessOutcome.DEAD;
+            default -> ProcessOutcome.RETRY_WAIT;
+        };
+    }
+
+    private static UUID parseUuid(String eventId) {
+        try {
+            return UUID.fromString(eventId);
+        } catch (RuntimeException ex) {
+            throw new PlatformException(ErrorCode.COMMON_INVALID_ARGUMENT, 400,
+                    "eventId must be a UUID.");
+        }
+    }
+
+    private static Map<String, Object> parsePayload(String payloadJson) {
+        try {
+            Map<String, Object> parsed = JSON.readValue(payloadJson, MAP_TYPE);
+            return parsed == null ? Map.of() : parsed;
+        } catch (JsonProcessingException ex) {
+            throw new PlatformException(ErrorCode.COMMON_INVALID_ARGUMENT, 400,
+                    "payload is not a JSON object.");
+        }
+    }
+
+    private static String resolveEventType(String hint, Map<String, Object> payload) {
+        if (hint != null && !hint.isBlank()) {
+            return hint.trim();
+        }
+        for (String key : new String[]{"eventType", "type", "messageType"}) {
+            Object v = payload.get(key);
+            if (v != null && !String.valueOf(v).isBlank()) {
+                return String.valueOf(v).trim();
+            }
+        }
+        return null;
+    }
+
+    /** 规范化 JSON（解析后重序列化）字符串。 */
     private static String canonicalize(String payloadJson) {
         try {
             Object tree = JSON.readValue(payloadJson, Object.class);

@@ -59,6 +59,10 @@ public final class ErrorCode {
     public static final String SEC_DELEGATION_REVOKED = "SEC_DELEGATION_REVOKED";
     /** 服务身份被拒（403）。 */
     public static final String SERVICE_IDENTITY_REJECTED = "SERVICE_IDENTITY_REJECTED";
+    /** Manifest hash 与 Run 绑定不一致（403；CONTRACT-009 §12.3）。 */
+    public static final String SEC_MANIFEST_HASH_MISMATCH = "SEC_MANIFEST_HASH_MISMATCH";
+    /** 事件/账本中的 runId/taskId 与 Run 绑定不一致（403）。 */
+    public static final String SEC_RUN_BINDING_MISMATCH = "SEC_RUN_BINDING_MISMATCH";
     /** 审批不存在（404）。 */
     public static final String APPROVAL_NOT_FOUND = "APPROVAL_NOT_FOUND";
     /** 审批状态不允许该操作（409）。 */

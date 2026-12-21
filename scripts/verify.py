@@ -128,7 +128,7 @@ def main() -> int:
         elif not run(
             "backend-java IT (Flyway/RoleIsolation/TenantConstraint/AuthTenant/InternalApi/ApprovalDecision/ResourceAcl)",
             [mvn, "-o", "-B", "-q", "test",
-             "-Dtest=FlywayMigrationIT,RoleIsolationIT,TenantConstraintIT,AuthTenantIT,InternalApiIT,ApprovalDecisionIT,ResourceAclIT,ManagementAndInternalIT",
+             "-Dtest=FlywayMigrationIT,RoleIsolationIT,TenantConstraintIT,AuthTenantIT,InternalApiIT,ApprovalDecisionIT,ResourceAclIT,ManagementAndInternalIT,RuntimeProjectionUsageIT",
              "-Dsurefire.failIfNoSpecifiedTests=false",
              "-pl", "platform-bootstrap", "-am"],
             JAVA,

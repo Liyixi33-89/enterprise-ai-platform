@@ -57,12 +57,24 @@ import com.example.platform.model.domain.secret.SecretLeaseRepository;
 import com.example.platform.model.infrastructure.secret.AesGcmSecretDecryptor;
 import com.example.platform.model.infrastructure.secret.SecretLeaseMapper;
 import com.example.platform.model.infrastructure.secret.SecretLeaseRepositoryAdapter;
+import com.example.platform.billing.application.usage.UsageLedgerService;
+import com.example.platform.billing.domain.usage.UsageLedgerRepository;
+import com.example.platform.billing.infrastructure.usage.UsageLedgerMapper;
+import com.example.platform.billing.infrastructure.usage.UsageLedgerRepositoryAdapter;
+import com.example.platform.integration.application.event.UsageMeasuredEventAdapter;
 import com.example.platform.task.application.manifest.ManifestQueryService;
+import com.example.platform.task.application.projection.RunStatusProjectionService;
+import com.example.platform.task.application.runtime.RunBindingQuery;
+import com.example.platform.task.application.runtime.RunBindingQueryService;
 import com.example.platform.task.application.runtime.RuntimeEventService;
 import com.example.platform.task.domain.manifest.ManifestRepository;
+import com.example.platform.task.domain.projection.RunProjectionRepository;
+import com.example.platform.task.domain.runtime.RuntimeEventProcessor;
 import com.example.platform.task.domain.runtime.RuntimeEventRepository;
 import com.example.platform.task.infrastructure.manifest.ManifestMapper;
 import com.example.platform.task.infrastructure.manifest.ManifestRepositoryAdapter;
+import com.example.platform.task.infrastructure.projection.RunProjectionMapper;
+import com.example.platform.task.infrastructure.projection.RunProjectionRepositoryAdapter;
 import com.example.platform.task.infrastructure.runtime.RuntimeEventMapper;
 import com.example.platform.task.infrastructure.runtime.RuntimeEventRepositoryAdapter;
 import com.example.platform.tool.application.approval.ApprovalPolicyService;
@@ -324,15 +336,54 @@ public class PersistenceWiring {
         return new ManifestQueryService(repository);
     }
 
-    // ------------------------------------------------------------------ 运行期事件
+    // ------------------------------------------------------------------ 状态投影（M1.3）
+    @Bean
+    public RunProjectionRepository runProjectionRepository(RunProjectionMapper mapper) {
+        return new RunProjectionRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public RunStatusProjectionService runStatusProjectionService(RunProjectionRepository repository,
+                                                                 IdGenerator idGenerator,
+                                                                 Clock clock) {
+        return new RunStatusProjectionService(repository, idGenerator, clock);
+    }
+
+    @Bean
+    public RunBindingQuery runBindingQuery(RunProjectionRepository repository) {
+        return new RunBindingQueryService(repository);
+    }
+
+    // ------------------------------------------------------------------ Usage 账本（M1.3）
+    @Bean
+    public UsageLedgerRepository usageLedgerRepository(UsageLedgerMapper mapper) {
+        return new UsageLedgerRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public UsageLedgerService usageLedgerService(UsageLedgerRepository repository,
+                                                 IdGenerator idGenerator,
+                                                 Clock clock) {
+        return new UsageLedgerService(repository, idGenerator, clock);
+    }
+
+    @Bean
+    public UsageMeasuredEventAdapter usageMeasuredEventAdapter(UsageLedgerService usageLedgerService,
+                                                               RunBindingQuery runBindingQuery) {
+        return new UsageMeasuredEventAdapter(usageLedgerService, runBindingQuery);
+    }
+
+    // ------------------------------------------------------------------ 运行期事件（M1.3：登记 + 分发）
     @Bean
     public RuntimeEventRepository runtimeEventRepository(RuntimeEventMapper mapper) {
         return new RuntimeEventRepositoryAdapter(mapper);
     }
 
     @Bean
-    public RuntimeEventService runtimeEventService(RuntimeEventRepository repository) {
-        return new RuntimeEventService(repository);
+    public RuntimeEventService runtimeEventService(RuntimeEventRepository repository,
+                                                   java.util.List<RuntimeEventProcessor> processors,
+                                                   Clock clock) {
+        return new RuntimeEventService(repository, processors, clock);
     }
 
     // ------------------------------------------------------------------ 秘密租约

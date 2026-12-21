@@ -185,7 +185,7 @@ CREATE TABLE platform_task (
     title VARCHAR(300) NOT NULL,
     description VARCHAR(1000),
 
-    status VARCHAR(32) NOT NULL DEFAULT 'PENDING',
+    status VARCHAR(32) NOT NULL DEFAULT 'CREATED',
 
     priority SMALLINT NOT NULL DEFAULT 5,
     progress_percent SMALLINT NOT NULL DEFAULT 0,
@@ -222,16 +222,18 @@ CREATE TABLE platform_task (
     CONSTRAINT ck_platform_task_status
         CHECK (
             status IN (
-                'PENDING',
+                'CREATED',
                 'QUEUED',
+                'DISPATCHING',
+                'ACCEPTED',
                 'RUNNING',
-                'WAITING_APPROVAL',
-                'WAITING_INPUT',
-                'CANCELLING',
-                'SUCCESS',
+                'WAITING',
+                'CANCEL_REQUESTED',
+                'SUCCEEDED',
                 'FAILED',
                 'CANCELED',
-                'PARTIAL_SUCCESS'
+                'TIMED_OUT',
+                'REJECTED'
             )
         ),
 
@@ -307,7 +309,7 @@ CREATE TABLE platform_run (
 
     CONSTRAINT fk_platform_run_task
         FOREIGN KEY (tenant_id, task_id)
-        REFERENCES platform_run(tenant_id, id)
+        REFERENCES platform_task(tenant_id, id)
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_platform_run_conversation
@@ -385,7 +387,7 @@ CREATE TABLE platform_run_projection (
     tenant_id BIGINT NOT NULL,
     run_id BIGINT NOT NULL,
 
-    status VARCHAR(32) NOT NULL DEFAULT 'CREATED',
+    status VARCHAR(32) NOT NULL DEFAULT 'ACCEPTED',
 
     progress_percent SMALLINT,
     current_stage VARCHAR(100),
@@ -393,6 +395,13 @@ CREATE TABLE platform_run_projection (
 
     last_event_id VARCHAR(100),
     last_event_sequence BIGINT,
+
+    current_execution_id BIGINT,
+    waiting_reason VARCHAR(32),
+    error_code VARCHAR(100),
+    reconciliation_required BOOLEAN NOT NULL DEFAULT FALSE,
+    reconciliation_reason VARCHAR(500),
+    pending_gap_sequence BIGINT,
 
     source_updated_at TIMESTAMPTZ,
     projected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -403,7 +412,7 @@ CREATE TABLE platform_run_projection (
 
     CONSTRAINT fk_platform_run_projection_projection_run
         FOREIGN KEY (tenant_id, run_id)
-        REFERENCES platform_run_projection(tenant_id, id)
+        REFERENCES platform_run(tenant_id, id)
         ON DELETE RESTRICT,
 
     CONSTRAINT uk_platform_run_projection_projection_tenant_id
@@ -415,19 +424,16 @@ CREATE TABLE platform_run_projection (
     CONSTRAINT ck_platform_run_projection_projection_status
         CHECK (
             status IN (
-                'CREATED',
-                'QUEUED',
                 'ACCEPTED',
+                'QUEUED',
                 'RUNNING',
-                'WAITING_APPROVAL',
-                'WAITING_INPUT',
-                'PAUSED',
-                'CANCELLING',
-                'SUCCESS',
+                'WAITING',
+                'SUCCEEDED',
                 'FAILED',
+                'CANCEL_REQUESTED',
                 'CANCELED',
                 'TIMED_OUT',
-                'UNKNOWN'
+                'REJECTED'
             )
         ),
 
@@ -435,6 +441,18 @@ CREATE TABLE platform_run_projection (
         CHECK (
             progress_percent IS NULL
             OR progress_percent BETWEEN 0 AND 100
+        ),
+
+    CONSTRAINT ck_platform_run_projection_projection_waiting_reason
+        CHECK (
+            waiting_reason IS NULL
+            OR waiting_reason IN (
+                'APPROVAL',
+                'CALLBACK',
+                'RECONCILIATION',
+                'RESOURCE',
+                'OTHER'
+            )
         )
 );
 

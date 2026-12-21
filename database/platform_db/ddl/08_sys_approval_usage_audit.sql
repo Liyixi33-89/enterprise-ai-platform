@@ -300,9 +300,11 @@ CREATE TABLE ai_usage_record (
     model_version_id BIGINT,
 
     attempt_ref VARCHAR(100),
+    call_id VARCHAR(128),
+    attempt_no INTEGER,
 
     usage_type VARCHAR(50) NOT NULL,
-    quantity NUMERIC(24,8) NOT NULL,
+    quantity NUMERIC(24,8),
     unit VARCHAR(32) NOT NULL,
 
     usage_status VARCHAR(32) NOT NULL DEFAULT 'RECEIVED',
@@ -340,11 +342,28 @@ CREATE TABLE ai_usage_record (
             source_usage_id
         ),
 
+    CONSTRAINT uk_ai_usage_call_attempt
+        UNIQUE (
+            tenant_id,
+            call_id,
+            attempt_no
+        ),
+
+    CONSTRAINT ck_ai_usage_call_pair
+        CHECK (
+            (call_id IS NULL AND attempt_no IS NULL)
+            OR (
+                call_id IS NOT NULL
+                AND attempt_no IS NOT NULL
+                AND attempt_no >= 1
+            )
+        ),
+
     CONSTRAINT uk_ai_usage_code
         UNIQUE (tenant_id, usage_code),
 
     CONSTRAINT ck_ai_usage_quantity
-        CHECK (quantity >= 0),
+        CHECK (quantity IS NULL OR quantity >= 0),
 
     CONSTRAINT ck_ai_usage_status
         CHECK (

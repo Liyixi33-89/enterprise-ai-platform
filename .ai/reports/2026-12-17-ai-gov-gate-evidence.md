@@ -262,3 +262,29 @@
 - Secret Scanner 完整引擎（本仓库仅有正则静态扫描 `verify_security.py`）→ 部分
 
 > 按 `AI-GOV-001` §2.3：`APPROVED` ≠ `VERIFIED`；以上 PASS 仅覆盖静态门禁，不得宣称整个治理体系已验收。
+
+---
+
+## M1.3 第十四轮（2026-12-21）：事件消费者 / 状态投影 / Usage 账本
+
+### 数据模型修复（V017）
+- `platform_run.fk_platform_run_task` 原先自指 `platform_run` → 改指 `platform_task`；`platform_run_projection` FK 原先自指 → 改指 `platform_run`（真实缺陷，投影表此前无法引用 Run）。
+- `platform_run_projection.status`（10 态）与 `platform_task.status`（12 态）对齐 `contracts/state/*.schema.json`（DEC-API-003）；旧草案值迁移映射（UNKNOWN → WAITING + reconciliation_required，不折叠 FAILED）。
+- `ai_usage_record` 增 `call_id` / `attempt_no` + `uk_ai_usage_call_attempt(tenant_id, call_id, attempt_no)` + `ck_ai_usage_call_pair`；`quantity` 可空（UNKNOWN 不记零）。
+- DDL / DB-007 / DB-008 文档同步；`check_ddl.py` PASS（C3 文档一致性）。
+
+### Java 实现
+- `platform-task`：`ExecutionStatus`(11)/`RunStatus`(10)/`TaskStatus`(12)/`ProjectionMapping`（对齐 state-projection.yaml）、`ProjectionApplyDecision`（seq 单调/缺口/终态保护纯函数）、`RunProjectionRepository`(+Mapper/Adapter)、`RunStatusProjectionService`、`RuntimeEventService`（幂等登记+分发+消费状态）、`RunBindingQuery`。
+- `platform-billing`：`UsageNormalization`、`UsageLedgerEntry`/`UsageLedgerRepository`(+Mapper/Adapter)、`UsageLedgerService`。
+- `platform-integration`：`UsageMeasuredEventAdapter`（manifestHash/taskId 绑定校验 + 账本入账）。
+- `bootstrap`：`PersistenceWiring` 装配投影/账本/适配器/分发器。
+
+### 验证
+- Java 单测（含新增）：task 38（+32）、billing 11（新增）、integration 6（新增）；`mvn test` BUILD SUCCESS（`Tests run` 162、`BUILD SUCCESS`；`-q` 下 exit code 1 为 PowerShell stderr 包装，非构建失败）。
+- 新增 `RuntimeProjectionUsageIT`（真实 PG + 真实 HTTP）：3/3 PASS。
+- `python scripts/verify.py` → RESULT: PASS（13 步）。
+- ⚠️ 教训：处理器方法不得自开独立事务后抛异常再被外层捕获（rollback-only → UnexpectedRollbackException 500）；统一由 `RuntimeEventService.register` 事务边界。
+
+### 遗留
+- 投影缺口自动补偿查询（`/internal/v1/reconciliation`）、多 Run Task 聚合、Usage 计价/成本/查询 API、MQ 消费入口未实现。
+- `platform_inbox` 由 task 模块直接读写（table ownership 文档未列该表归属，待后续整理）。
