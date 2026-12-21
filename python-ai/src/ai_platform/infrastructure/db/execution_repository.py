@@ -74,6 +74,7 @@ def _record(row: EngineExecution) -> ExecutionRecord:
         lease_until=_as_utc(row.lease_until),
         current_checkpoint_id=row.current_checkpoint_id,
         error_code=row.error_code,
+        cancel_requested=row.cancel_requested_at is not None,
     )
 
 
@@ -250,7 +251,8 @@ class SqlAlchemyExecutionRepository:
             if row is None:
                 return None
             lease_until_row = _as_utc(row.lease_until)
-            claimable = row.execution_status in ("ACCEPTED", "QUEUED")
+            # CANCEL_REQUESTED 也可抢占：Worker claim 后在安全停止点直接收敛为 CANCELED
+            claimable = row.execution_status in ("ACCEPTED", "QUEUED", "CANCEL_REQUESTED")
             lease_expired = (
                 row.execution_status in ("RUNNING", "WAITING")
                 and (lease_until_row is None or lease_until_row <= now)
@@ -412,6 +414,55 @@ class SqlAlchemyExecutionRepository:
                 if lease_until is not None and lease_until < now:
                     out.append(_record(row))
             return out
+
+    def list_claimable(self, limit: int = 50) -> list[ExecutionRecord]:
+        """待抢占执行：ACCEPTED / QUEUED（按创建顺序）。"""
+        with self._session_factory() as session:
+            rows = session.scalars(
+                select(EngineExecution)
+                .where(EngineExecution.execution_status.in_(("ACCEPTED", "QUEUED")))
+                .order_by(EngineExecution.id)
+                .limit(limit)
+            ).all()
+            return [_record(r) for r in rows]
+
+    def requeue_for_resume(
+        self, tenant_id: int, execution_id: int, now: datetime
+    ) -> bool:
+        """恢复：非终态且非 UNKNOWN 的执行置回 QUEUED（由下一次 claim 重新租约）。"""
+        with self._session_factory() as session:
+            row = session.scalars(
+                select(EngineExecution)
+                .where(
+                    EngineExecution.tenant_id == tenant_id,
+                    EngineExecution.id == execution_id,
+                )
+                .with_for_update()
+            ).first()
+            if (
+                row is None
+                or row.execution_status in TERMINAL_STATUSES
+                or row.execution_status == "UNKNOWN"
+            ):
+                return False
+            row.execution_status = "QUEUED"
+            row.cancel_requested_at = None
+            row.updated_at = now
+            row.row_version = row.row_version + 1
+            session.commit()
+            return True
+
+    def manifest_json(self, tenant_id: int, execution_id: int) -> dict[str, Any]:
+        with self._session_factory() as session:
+            row = session.scalars(
+                select(EngineExecution).where(
+                    EngineExecution.tenant_id == tenant_id,
+                    EngineExecution.id == execution_id,
+                )
+            ).first()
+            if row is None:
+                return {}
+            return dict(row.manifest_json or {})
 
     def find_latest_checkpoint(
         self, tenant_id: int, execution_id: int

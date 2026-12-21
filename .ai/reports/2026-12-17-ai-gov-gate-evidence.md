@@ -422,3 +422,44 @@
 - 真实 PG IT：`RunCreateControlIT` 3（创建同事务落库 + 幂等重放 + 409/400 + 取消/恢复意图与命令）。
 - Python 单测：`tests/unit/test_execution_service.py` 11（命令去重/冲突、租约/续租/进度、过期抢占 +
   旧 fencing 拒绝、取消意图、恢复原哈希、UNKNOWN、Outbox Relay 补报/重试/DEAD）。
+
+---
+
+## M2.2（2026-12-21）：真实执行器 / 安全停止与 UNKNOWN / 事件续传 SSE / RocketMQ 真实端到端
+
+### 1. Python 真实执行器（modules/execution）
+- `runner.ExecutionRunner`：按 execution_type 选择 `AgentRuntime` / `WorkflowEngine`；
+  claim 租约后带 `ExecutionHooks` 执行：`on_progress` 写 ExecutionProgressed + checkpoint（fencing），
+  `should_stop` 在安全停止点检查取消意图 / 租约丢失 / deadline；
+  终态映射（SUCCEEDED→SUCCESS、CANCELED→CANCELED、TIMEOUT→TIMED_OUT、UNKNOWN→UNKNOWN 不折叠 FAILED）；
+  `ExecutionAborted(LEASE_LOST)` 不写终态（新 owner 接手）。
+- `driver.ExecutionDriver.drain`：扫描 ACCEPTED/QUEUED/CANCEL_REQUESTED 并执行（异常隔离）。
+- 安全停止与 UNKNOWN：Agent 的 WRITE/APPROVAL_REQUIRED 工具超时/连接中断 → UNKNOWN；
+  Workflow TOOL 节点超时/连接中断 → 节点 UNKNOWN + 实例 UNKNOWN；CANCEL_REQUESTED 可被 claim 后在
+  安全停止点收敛 CANCELED；ResumeRun 将非终态执行置回 QUEUED 供重新 claim。
+
+### 2. 持久事件续传 + Java SSE 代理
+- Python `modules/execution/events.py` + `GET /internal/v1/executions/{runId}/events`：
+  Last-Event-ID 游标（未来/非法 → 422、过期超出保留窗口 → 410、断线不取消只读、eventSeq 升序、
+  `replayOnly=true` 返回结构化事件 JSON）。
+- Java `domain/projection/ExecutionEventSource` + `integration/.../ExecutionEventApiClient`
+  （状态码映射 404/410/422/403/503）+ `application/projection/RunEventProxyService`
+  （透传 eventId/eventSeq/eventType/payload；撤权或跨租户 404；Last-Event-ID 解析 422）
+  + `RunController GET /api/v1/ai/runs/{runId}/events`（`run:view`，每次请求按当前 authority 校验）。
+
+### 3. RocketMQ 真实端到端
+- Python `infrastructure/mq/rocketmq_grpc.py`（`RocketMqGrpcProducer/Consumer`，gRPC v2 协议：
+  `x-mq-client-id/language=PYTHON/version/protocol` metadata；Telemetry 双向流 + Settings(subscription) 握手；
+  topic 物理化 `.`→`_`）+ `proto/apache/rocketmq/v2/*`（由 rocketmq-proto 2.0.3 生成，导入路径已对齐包名）。
+- `modules/execution/worker.py`：`ExecutionCommandConsumer`（信封→CommandEnvelope；commandId 去重；
+  毒消息 ACK 跳过；处理失败不 ACK 等待重投）+ `OutboxMqPublisher`（事实 topic）。
+- Java `bootstrap/mq/RocketMqMessagePublisher`（`platform.mq.enabled=true` 时替代 HTTP 发布器，
+  逻辑 topic 物理化；启动失败不阻断，`available()=false` 时 Outbox 保留 PENDING）。
+- 真实 broker 实测（本地 RocketMQ 5.3.1 NameServer 9876 / Broker 11911 / Proxy gRPC 18082）：
+  命令 topic `platform_ai_commands` 与事实 topic `engine_platform_events` 收发 + ACK 全通过；
+  `python-ai/scripts/verify_mq_e2e.py` 纳入 `scripts/verify.py`（不可连 → BLOCKED）。
+
+### 4. 依赖与门禁
+- `python-ai/pyproject.toml` + `uv.lock` 增加 `grpcio==1.86.1`、`protobuf==7.35.1`；
+  ruff/mypy 忽略 proto 生成物与 rocketmq_grpc 类型桩。
+- 测试：Python +20（执行器 7、MQ 5、事件续传契约 8）→ 113 passed；Java +5（RunEventProxyServiceTest）。

@@ -17,6 +17,7 @@ from enum import StrEnum
 from typing import Any
 
 from ai_platform.core.errors import ValidationError
+from ai_platform.core.execution import ExecutionAborted, ExecutionHooks
 from ai_platform.core.identity import TrustedPrincipal
 
 
@@ -35,6 +36,8 @@ class NodeStatus(StrEnum):
     SUCCEEDED = "SUCCEEDED"
     FAILED = "FAILED"
     SKIPPED = "SKIPPED"
+    UNKNOWN = "UNKNOWN"
+    CANCELED = "CANCELED"
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,6 +144,8 @@ class WorkflowEngine:
         instance_id: str,
         definition: WorkflowDefinition,
         inputs: dict[str, Any],
+        *,
+        hooks: ExecutionHooks | None = None,
     ) -> WorkflowInstance:
         validate(definition)
         instance = WorkflowInstance(instance_id=instance_id, status=NodeStatus.RUNNING)
@@ -148,6 +153,10 @@ class WorkflowEngine:
         context: dict[str, Any] = dict(inputs)
 
         while True:
+            # 安全停止点：节点开始前允许被取消/租约丢失中止（不重跑已完成节点）
+            if hooks is not None and hooks.should_stop():
+                instance.status = NodeStatus.CANCELED
+                raise ExecutionAborted("CANCEL_REQUESTED")
             execution = NodeExecution(node_id=current.node_id, status=NodeStatus.RUNNING)
             instance.nodes.append(execution)
             if current.kind is NodeKind.END:
@@ -166,6 +175,14 @@ class WorkflowEngine:
             try:
                 result = await executor(principal, current, context)
             except Exception as exc:
+                # 有副作用节点（TOOL）超时/连接中断 → 结果不确定（UNKNOWN），不折叠失败、不自动重放
+                if current.kind is NodeKind.TOOL and isinstance(
+                    exc, (TimeoutError, ConnectionError, OSError)
+                ):
+                    execution.status = NodeStatus.UNKNOWN
+                    execution.error = f"TOOL_RESULT_UNKNOWN: {type(exc).__name__}"
+                    instance.status = NodeStatus.UNKNOWN
+                    return instance
                 execution.status = NodeStatus.FAILED
                 execution.error = str(exc)
                 instance.status = NodeStatus.FAILED
@@ -191,4 +208,16 @@ class WorkflowEngine:
                 execution.error = "非条件节点不能有多个后继"
                 instance.status = NodeStatus.FAILED
                 return instance
-            current = definition.node(edges[0].target)
+            target = definition.node(edges[0].target)
+            if hooks is not None:
+                completed = [n.node_id for n in instance.nodes if n.status is NodeStatus.SUCCEEDED]
+                ok = await hooks.on_progress(
+                    "ExecutionProgressed",
+                    {"status": "RUNNING", "nodeId": current.node_id, "completed": completed},
+                    checkpoint={"completed": completed, "nextNode": target.node_id},
+                    next_action=target.node_id,
+                )
+                if not ok:
+                    instance.status = NodeStatus.CANCELED
+                    raise ExecutionAborted("LEASE_LOST")
+            current = target

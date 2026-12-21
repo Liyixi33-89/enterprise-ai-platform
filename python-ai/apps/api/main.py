@@ -23,6 +23,7 @@ from ai_platform.infrastructure.db.execution_repository import build_execution_r
 from ai_platform.infrastructure.db.reconciliation_repository import build_reconciliation_reader
 from ai_platform.infrastructure.db.session import create_db_engine, init_schema
 from ai_platform.modules.agent.runtime import AgentPolicy, AgentRuntime
+from ai_platform.modules.execution.events import ExecutionEventStream, to_sse_frame
 from ai_platform.modules.execution.service import ExecutionCommandService
 from ai_platform.modules.governance.service import GovernanceService, redact
 from ai_platform.modules.memory.store import LongTermMemory, ShortTermMemory
@@ -44,6 +45,7 @@ from apps.api.dependencies import (
     get_agent_runtime,
     get_app_settings,
     get_execution_commands,
+    get_execution_events,
     get_gateway,
     get_governance,
     get_memory,
@@ -66,7 +68,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     init_schema(engine, settings)
     app.state.db_engine = engine
     app.state.reconciliation = ReconciliationService(build_reconciliation_reader(engine))
-    app.state.execution_commands = ExecutionCommandService(build_execution_repository(engine))
+    execution_repo = build_execution_repository(engine)
+    app.state.execution_commands = ExecutionCommandService(execution_repo)
+    app.state.execution_events = ExecutionEventStream(execution_repo)
 
     app.state.governance = GovernanceService()
     app.state.gateway = ModelGateway(settings)
@@ -506,6 +510,83 @@ def create_app() -> FastAPI:
             }
         }
 
+    @app.get("/internal/v1/executions/{run_id}/events", tags=["execution"])
+    async def execution_events(
+        run_id: str,
+        request: Request,
+        identity: Annotated[ServiceIdentity, Depends(get_service_identity)],
+        events: Annotated[Any, Depends(get_execution_events)],
+        replayOnly: Annotated[bool, Query()] = False,
+    ) -> Any:
+        """持久事件续传（SSE）：Last-Event-ID 游标（CONTRACT-008 §16；API契约 §2）。
+
+        - 断线不取消（只读）；重放至少一次，客户端按 runId+eventSeq 去重；
+        - 非法/未来游标 → 422；过期游标（超出保留窗口）→ 410。
+        """
+        parsed = _parse_positive_int(run_id, "runId")
+        last_event_id = request.headers.get("Last-Event-ID")
+
+        def _load() -> tuple[Any, list[Any], list[str]]:
+            execution, event_records, _more = events.resolve(
+                identity.tenant_id, parsed, last_event_id
+            )
+            if execution is None:
+                return None, [], []
+            frames = [to_sse_frame(e) for e in event_records]
+            ids = [str(e.event_sequence) for e in event_records]
+            return execution, [(e, f) for e, f in zip(event_records, frames, strict=False)], ids
+
+        execution, records_frames, ids = await _run_in_thread(_load)
+        if execution is None:
+            return JSONResponse(
+                status_code=404,
+                content={"error": {"code": "COMMON_RESOURCE_NOT_FOUND",
+                                   "message": "执行不存在"}},
+            )
+        if replayOnly:
+            return {
+                "events": [_event_json(e) for e, _ in records_frames],
+                "ids": ids,
+                "lastEventSequence": execution.last_event_sequence,
+            }
+        frames = [f for _, f in records_frames]
+
+        def _poll(cursor: int) -> tuple[Any, list[str], list[str]]:
+            latest = events.latest_execution(identity.tenant_id, parsed)
+            if latest is None:
+                return None, [], []
+            fresh = events.incremental(identity.tenant_id, parsed, cursor)
+            return latest, [to_sse_frame(e) for e in fresh], [str(e.event_sequence) for e in fresh]
+
+        async def event_source() -> AsyncIterator[str]:
+            for frame in frames:
+                yield frame
+            # 轮询增量（终态且无新事件时结束；断开连接由生成器取消处理，不改变执行状态）
+            cursor = execution.last_event_sequence
+            import asyncio
+            import time
+
+            idle_started = time.monotonic()
+            while time.monotonic() - idle_started < 30.0:
+                latest, fresh_frames, fresh_ids = await _run_in_thread(_poll, cursor)
+                if latest is None:
+                    return
+                if fresh_frames:
+                    for frame in fresh_frames:
+                        yield frame
+                    cursor = int(fresh_ids[-1])
+                    idle_started = time.monotonic()
+                    continue
+                if latest.execution_status in ("SUCCESS", "FAILED", "CANCELED", "TIMED_OUT"):
+                    return
+                await asyncio.sleep(0.2)
+
+        return StreamingResponse(
+            event_source(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+
     @app.get("/internal/v1/reconciliation", tags=["reconciliation"])
     async def reconcile(
         identity: Annotated[ServiceIdentity, Depends(get_service_identity)],
@@ -561,6 +642,19 @@ def create_app() -> FastAPI:
         }
 
     return app
+
+
+def _event_json(event: Any) -> dict[str, Any]:
+    """事件记录 → 响应 JSON（eventId/eventSeq/eventType/schemaVersion/payload/occurredAt）。"""
+    return {
+        "eventId": str(event.event_id),
+        "executionId": str(event.execution_id),
+        "eventSeq": event.event_sequence,
+        "eventType": event.event_type,
+        "schemaVersion": event.schema_version,
+        "payload": event.payload,
+        "occurredAt": event.occurred_at.isoformat() if event.occurred_at else None,
+    }
 
 
 def _command_envelope(

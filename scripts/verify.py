@@ -164,6 +164,30 @@ def main() -> int:
             blocked("python engine IT (Alembic/Roles)",
                     "无可连的 IT PostgreSQL（设 PLATFORM_IT_DB_URL 或启动 15437 的 PG 后重跑）")
 
+        # M2.1 遗留：RocketMQ 真实端到端（命令/事实 topic 收发）。
+        # 需要可连的 RocketMQ Proxy gRPC（RMQ_GRPC_ENDPOINT 或默认 127.0.0.1:18082）；不可用 → BLOCKED。
+        rmq_endpoint = os.environ.get("RMQ_GRPC_ENDPOINT", "127.0.0.1:18082")
+        rmq_host, _, rmq_port = rmq_endpoint.rpartition(":")
+        if not _tcp_open(rmq_host or "127.0.0.1", int(rmq_port or "18082")):
+            blocked("python mq e2e (RocketMQ gRPC)",
+                    f"无可连的 RocketMQ Proxy gRPC（{rmq_endpoint}）；启动 NameServer/Broker/Proxy 后重跑")
+        else:
+            py_ai = _python_ai_interpreter()
+            if py_ai is None:
+                blocked("python mq e2e (RocketMQ gRPC)",
+                        "无可用的 python-ai 解释器")
+            else:
+                mq_env = dict(os.environ)
+                mq_env.setdefault("RMQ_GRPC_ENDPOINT", rmq_endpoint)
+                print("\n=== python mq e2e (RocketMQ gRPC) ===", flush=True)
+                print("$ python scripts/verify_mq_e2e.py", flush=True)
+                r = subprocess.run([py_ai, "scripts/verify_mq_e2e.py"], cwd=PYTHON_AI, env=mq_env)
+                if r.returncode != 0:
+                    print(f"FAIL: python mq e2e exited with {r.returncode}", flush=True)
+                    _record("python mq e2e (RocketMQ gRPC)", "FAIL")
+                    return summarize()
+                _record("python mq e2e (RocketMQ gRPC)", "PASS")
+
     # Import Linter（Python 分层契约；未安装则 BLOCKED，不伪装 PASS）
     lint_imports = "lint-imports.exe" if os.name == "nt" else "lint-imports"
     if not shutil.which(lint_imports):

@@ -97,17 +97,27 @@ paths:
       tags: [execution]
       operationId: getExecutionEvents
       summary: 持久化事件续传（SSE）
-      description: "Java 代理不改 eventId/type/payload 语义。"
+      description: >
+        Java 代理不改 eventId/type/payload 语义。Last-Event-ID 为 eventSeq 游标：
+        过期（超出保留窗口）410、非法/未来游标 422；断线不取消（只读）。
+        `replayOnly=true` 返回结构化事件列表（Java 代理解析用，仍保持 eventId/eventSeq 语义）。
       parameters:
         - { name: runId, in: path, required: true, schema: { type: string } }
         - $ref: '../common/parameters/last-event-id.yaml#/components/parameters/LastEventId'
+        - { name: replayOnly, in: query, required: false, schema: { type: boolean, default: false } }
       responses:
         '200':
-          description: 事件流
+          description: 事件流（text/event-stream）或结构化事件（replayOnly=true）
           content:
             text/event-stream:
               schema:
                 type: string
+        '404':
+          $ref: '#/components/responses/Error'
+        '410':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
 
   /executions/{runId}/cancel:
     post:

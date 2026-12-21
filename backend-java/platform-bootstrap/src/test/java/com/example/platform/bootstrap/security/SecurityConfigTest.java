@@ -115,6 +115,12 @@ class SecurityConfigTest {
     private com.example.platform.common.outbox.MessagePublisher messagePublisher;
 
     @MockitoBean
+    private com.example.platform.task.application.projection.RunEventProxyService runEventProxyService;
+
+    @MockitoBean
+    private com.example.platform.task.domain.projection.RunProjectionRepository runProjectionRepository;
+
+    @MockitoBean
     private java.time.Clock clock;
 
     @RestController

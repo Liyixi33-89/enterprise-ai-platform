@@ -23,6 +23,40 @@ class CommandEnvelope:
     payload: dict[str, Any]
 
 
+class ExecutionAborted(Exception):
+    """执行被中止（租约丢失 /  fencing 失效 / 取消请求）。"""
+
+
+class ExecutionHooks(Protocol):
+    """执行钩子端口（modules 层 runner 用它把进度写回租约/checkpoint/event）。"""
+
+    async def on_progress(
+        self,
+        event_type: str,
+        payload: dict[str, Any],
+        checkpoint: dict[str, Any] | None = None,
+        next_action: str | None = None,
+    ) -> bool: ...
+
+    def should_stop(self) -> bool: ...
+
+
+@dataclass(frozen=True, slots=True)
+class ManifestSnapshot:
+    """冻结 Manifest（由 Java 侧 {@code GET /internal/v1/runs/{runId}/manifest} 提供）。"""
+
+    manifest_hash: str
+    entry_type: str
+    entry_version_id: int
+    content: dict[str, Any]
+
+
+class ManifestProvider(Protocol):
+    """Manifest 来源端口（infrastructure 提供 HTTP 实现）。"""
+
+    def fetch(self, tenant_id: int, run_id: int) -> ManifestSnapshot | None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class ExecutionRecord:
     """engine_execution 视图（不可变快照字段 + 租约/状态）。"""
@@ -42,6 +76,7 @@ class ExecutionRecord:
     lease_until: datetime | None
     current_checkpoint_id: int | None
     error_code: str | None
+    cancel_requested: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,6 +193,14 @@ class ExecutionRepository(Protocol):
 
     def list_expired_leases(self, now: datetime, limit: int = 50) -> list[ExecutionRecord]: ...
 
+    def list_claimable(self, limit: int = 50) -> list[ExecutionRecord]: ...
+
+    def requeue_for_resume(
+        self, tenant_id: int, execution_id: int, now: datetime
+    ) -> bool: ...
+
+    def manifest_json(self, tenant_id: int, execution_id: int) -> dict[str, Any]: ...
+
     def find_latest_checkpoint(
         self, tenant_id: int, execution_id: int
     ) -> CheckpointRecord | None: ...
@@ -171,7 +214,11 @@ __all__ = [
     "CheckpointRecord",
     "CommandEnvelope",
     "EventRecord",
+    "ExecutionAborted",
+    "ExecutionHooks",
     "ExecutionRecord",
     "ExecutionRepository",
     "InboxDecision",
+    "ManifestProvider",
+    "ManifestSnapshot",
 ]

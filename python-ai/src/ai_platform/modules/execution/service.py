@@ -190,11 +190,16 @@ class ExecutionCommandService:
         if execution.execution_status == "UNKNOWN":
             # UNKNOWN 必须先裁决，不得直接恢复（API契约 §2）
             raise ConflictError("RUN_STATE_CONFLICT", "UNKNOWN 执行必须先裁决后才能恢复")
+        # 非终态且非 UNKNOWN：置回 QUEUED 供 Worker 重新 claim（新 fencing_token）
+        requeued = self._repo.requeue_for_resume(
+            envelope.tenant_id, execution.execution_id, _utcnow()
+        )
+        status = "QUEUED" if requeued else execution.execution_status
         return CommandResult(
             command_id=envelope.command_id,
             command_type="ResumeRun",
             execution_id=execution.execution_id,
-            status=execution.execution_status,
+            status=status,
             duplicate=duplicate,
         )
 
@@ -232,6 +237,10 @@ class ExecutionWorker:
         self._worker_id = worker_id
         self._lease = timedelta(seconds=lease_seconds)
 
+    @property
+    def repository(self) -> ExecutionRepository:
+        return self._repo
+
     def claim(self, tenant_id: int, execution_id: int) -> ExecutionRecord | None:
         """抢占租约（fencing_token 单调递增）。"""
         now = _utcnow()
@@ -263,7 +272,8 @@ class ExecutionWorker:
         )
 
     def complete(self, tenant_id: int, execution: ExecutionRecord, *,
-                 status: str = "SUCCESS", error_code: str | None = None) -> bool:
+                 status: str = "SUCCESS", error_code: str | None = None,
+                 detail: dict[str, Any] | None = None) -> bool:
         """终态提交（SUCCESS/FAILED/CANCELED/TIMED_OUT）；终态唯一（重复提交返回 False）。"""
         if status not in TERMINAL_STATUSES:
             raise ValidationError("COMMON_INVALID_ARGUMENT", f"非法终态: {status}")
@@ -276,6 +286,8 @@ class ExecutionWorker:
         }
         if run_status == "WAITING":
             payload["waitingReason"] = "RECONCILIATION"
+        if detail:
+            payload["detail"] = detail
         return self._repo.commit_with_fence(
             tenant_id=tenant_id,
             execution_id=execution.execution_id,

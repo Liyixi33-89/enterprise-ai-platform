@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     service_identity_secret: str = ""
     service_identity_max_skew_seconds: int = Field(default=300, gt=0, le=3600)
 
+    # RocketMQ 5.x gRPC Proxy 端点（命令/事实 topic；CONTRACT-001 §4.2）。
+    # 留空 = 不启用 MQ（命令经受控 HTTP 补报；事实经 OutboxHttpTransport）。
+    mq_endpoint: str = ""
+
     # 模型网关
     model_default_provider: str = "none"
     model_timeout_seconds: float = Field(default=30.0, gt=0, le=300)

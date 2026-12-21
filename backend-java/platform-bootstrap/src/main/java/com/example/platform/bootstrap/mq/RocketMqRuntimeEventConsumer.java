@@ -54,7 +54,8 @@ public class RocketMqRuntimeEventConsumer implements SmartLifecycle {
             pushConsumer.setConsumeFromWhere(ConsumeFromWhere.CONSUME_FROM_LAST_OFFSET);
             // 毒消息有限重投后进入 DLQ（%DLQ%<consumerGroup>）
             pushConsumer.setMaxReconsumeTimes(16);
-            pushConsumer.subscribe(topic, "*");
+            // 逻辑 topic 可能含点号（契约 platform.ai.commands）；RocketMQ 只允许 [%|a-zA-Z0-9_-]
+            pushConsumer.subscribe(topic.replace('.', '_'), "*");
             pushConsumer.registerMessageListener((org.apache.rocketmq.client.consumer.listener.MessageListenerConcurrently)
                     (msgs, context) -> {
                         ConsumeConcurrentlyStatus status = ConsumeConcurrentlyStatus.CONSUME_SUCCESS;

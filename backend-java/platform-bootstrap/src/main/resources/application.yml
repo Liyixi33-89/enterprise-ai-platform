@@ -56,5 +56,5 @@ platform:
   # RocketMQ 事实 topic 消费入口（默认关闭；MQ 不可用时走受控补报 API）
   mq:
     enabled: ${PLATFORM_MQ_ENABLED:false}
-    topic: ${PLATFORM_MQ_TOPIC:engine.platform.events}
+    topic: ${PLATFORM_MQ_TOPIC:engine_platform_events}
     consumer-group: ${PLATFORM_MQ_CONSUMER_GROUP:java-platform-runtime-events}

@@ -16,10 +16,11 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
-from ai_platform.core.errors import BudgetExceededError, UpstreamError
+from ai_platform.core.errors import BudgetExceededError, NotFoundError, UpstreamError
+from ai_platform.core.execution import ExecutionAborted, ExecutionHooks
 from ai_platform.core.identity import TrustedPrincipal
 from ai_platform.modules.model.gateway import ChatMessage, ChatRequest, ModelGateway
-from ai_platform.modules.tool.registry import ToolRegistry
+from ai_platform.modules.tool.registry import ToolRegistry, ToolRisk
 
 
 class RunStatus(StrEnum):
@@ -29,6 +30,7 @@ class RunStatus(StrEnum):
     FAILED = "FAILED"
     CANCELED = "CANCELED"
     TIMEOUT = "TIMEOUT"
+    UNKNOWN = "UNKNOWN"
 
 
 class StepKind(StrEnum):
@@ -96,6 +98,7 @@ class AgentRuntime:
         user_input: str,
         *,
         model: str | None = None,
+        hooks: ExecutionHooks | None = None,
     ) -> AgentRun:
         if not user_input.strip():
             raise UpstreamError("INPUT_EMPTY", "用户输入不能为空", status_code=422)
@@ -110,6 +113,8 @@ class AgentRuntime:
         try:
             for iteration in range(1, self._policy.max_iterations + 1):
                 self._check_deadline(started, run)
+                # 安全停止点：模型调用前允许被取消/租约丢失中止
+                self._check_stop(hooks, run)
                 run.iterations = iteration
                 step_started = time.perf_counter()
 
@@ -144,6 +149,8 @@ class AgentRuntime:
 
                 if run.tool_calls >= self._policy.max_tool_calls:
                     raise BudgetExceededError("工具调用次数超出预算")
+                # 工具执行前仍是安全停止点（尚未产生外部副作用）
+                self._check_stop(hooks, run)
                 run.tool_calls += 1
 
                 tool_started = time.perf_counter()
@@ -153,6 +160,19 @@ class AgentRuntime:
                     )
                     status = "ok"
                 except Exception as exc:
+                    # 有副作用工具结果不确定（超时/连接中断）→ UNKNOWN，不得折叠 FAILED 或重放
+                    if hooks is not None and self._is_uncertain_tool_error(tool_call.name, exc):
+                        run.status = RunStatus.UNKNOWN
+                        run.error = f"TOOL_RESULT_UNKNOWN: {type(exc).__name__}"
+                        run.steps.append(
+                            Step(
+                                index=len(run.steps),
+                                kind=StepKind.TOOL,
+                                detail=f"{tool_call.name} status=unknown",
+                                elapsed_ms=int((time.perf_counter() - tool_started) * 1000),
+                            )
+                        )
+                        return run
                     output = {"error": str(exc)}
                     status = "error"
 
@@ -164,6 +184,23 @@ class AgentRuntime:
                         elapsed_ms=int((time.perf_counter() - tool_started) * 1000),
                     )
                 )
+                if hooks is not None:
+                    ok = await hooks.on_progress(
+                        "ExecutionProgressed",
+                        {
+                            "status": "RUNNING",
+                            "iterations": iteration,
+                            "toolCalls": run.tool_calls,
+                        },
+                        checkpoint={
+                            "iterations": iteration,
+                            "toolCalls": run.tool_calls,
+                            "lastTool": tool_call.name,
+                        },
+                        next_action="MODEL",
+                    )
+                    if not ok:
+                        raise ExecutionAborted("LEASE_LOST")
                 messages.append(ChatMessage(role="assistant", content=response.content))
                 messages.append(
                     ChatMessage(
@@ -175,6 +212,8 @@ class AgentRuntime:
             run.status = RunStatus.FAILED
             run.error = "达到最大迭代次数"
             return run
+        except ExecutionAborted:
+            raise
         except BudgetExceededError as exc:
             run.status = RunStatus.FAILED
             run.error = str(exc)
@@ -188,6 +227,22 @@ class AgentRuntime:
         if time.perf_counter() - started > self._policy.max_duration_seconds:
             run.status = RunStatus.TIMEOUT
             raise TimeoutError("agent execution exceeded deadline")
+
+    @staticmethod
+    def _check_stop(hooks: ExecutionHooks | None, run: AgentRun) -> None:
+        if hooks is not None and hooks.should_stop():
+            run.status = RunStatus.CANCELED
+            raise ExecutionAborted("CANCEL_REQUESTED")
+
+    def _is_uncertain_tool_error(self, name: str, exc: Exception) -> bool:
+        """有副作用（WRITE/APPROVAL_REQUIRED）工具的超时/连接中断 → 结果不确定（UNKNOWN）。"""
+        if not isinstance(exc, (TimeoutError, ConnectionError, OSError)):
+            return False
+        try:
+            spec = self._tools.get(name)
+        except NotFoundError:
+            return False
+        return spec.risk is not ToolRisk.READ
 
 
 def _parse_tool_call(content: str) -> ToolCall | None:

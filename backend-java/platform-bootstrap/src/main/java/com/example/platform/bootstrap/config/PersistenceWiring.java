@@ -504,9 +504,23 @@ public class PersistenceWiring {
     }
 
     @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(
+            name = "platform.mq.enabled", havingValue = "true")
+    public com.example.platform.common.outbox.MessagePublisher rocketMqMessagePublisher(
+            @Value("${rocketmq.name-server:}") String nameServer,
+            @Value("${platform.mq.commands-topic:platform.ai.commands}") String commandsTopic,
+            @Value("${platform.mq.producer-group:java-platform-command-publisher}") String producerGroup) {
+        return new com.example.platform.bootstrap.mq.RocketMqMessagePublisher(
+                nameServer, commandsTopic.replace('.', '_'), producerGroup);
+    }
+
+    @Bean
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean(
+            com.example.platform.common.outbox.MessagePublisher.class)
     public com.example.platform.common.outbox.MessagePublisher messagePublisher(
             @Value("${platform.python-engine.base-url:http://127.0.0.1:8090}") String pythonEngineBaseUrl,
             com.example.platform.common.service.ServiceAssertionSigner signer) {
+        // 默认：受控 HTTP 投递（MQ 不可用时的兜底路径；platform.mq.enabled=true 时改用 MQ）
         return new com.example.platform.integration.infrastructure.http.CommandApiClient(
                 pythonEngineBaseUrl, signer);
     }
@@ -541,6 +555,23 @@ public class PersistenceWiring {
             com.example.platform.common.service.ServiceAssertionSigner signer) {
         return new com.example.platform.integration.infrastructure.http.ReconciliationApiClient(
                 pythonEngineBaseUrl, signer);
+    }
+
+    // ------------------------------------------------------------------ 事件续传 / SSE 代理（CONTRACT-008 §16；M2.2）
+    @Bean
+    public com.example.platform.task.domain.projection.ExecutionEventSource executionEventSource(
+            @Value("${platform.python-engine.base-url:http://127.0.0.1:8090}") String pythonEngineBaseUrl,
+            com.example.platform.common.service.ServiceAssertionSigner signer) {
+        return new com.example.platform.integration.infrastructure.http.ExecutionEventApiClient(
+                pythonEngineBaseUrl, signer);
+    }
+
+    @Bean
+    public com.example.platform.task.application.projection.RunEventProxyService runEventProxyService(
+            com.example.platform.task.domain.projection.RunProjectionRepository projectionRepository,
+            com.example.platform.task.domain.projection.ExecutionEventSource eventSource) {
+        return new com.example.platform.task.application.projection.RunEventProxyService(
+                projectionRepository, eventSource);
     }
 
     @Bean

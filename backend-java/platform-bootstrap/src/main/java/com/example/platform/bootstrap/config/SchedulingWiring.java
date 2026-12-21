@@ -69,7 +69,7 @@ public class SchedulingWiring {
     public RocketMqRuntimeEventConsumer rocketMqRuntimeEventConsumer(
             RuntimeEventMqHandler handler,
             @Value("${rocketmq.name-server:}") String nameServer,
-            @Value("${platform.mq.topic:engine.platform.events}") String topic,
+            @Value("${platform.mq.topic:engine_platform_events}") String topic,
             @Value("${platform.mq.consumer-group:java-platform-runtime-events}") String consumerGroup) {
         return new RocketMqRuntimeEventConsumer(handler, nameServer, topic, consumerGroup);
     }

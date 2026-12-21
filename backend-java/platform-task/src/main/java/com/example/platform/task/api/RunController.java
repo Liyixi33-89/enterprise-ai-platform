@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -43,10 +44,16 @@ public class RunController {
 
     private final RunCreateService createService;
     private final RunControlService controlService;
+    private final com.example.platform.task.application.projection.RunEventProxyService eventProxyService;
+    private final com.example.platform.task.domain.projection.RunProjectionRepository projectionRepository;
 
-    public RunController(RunCreateService createService, RunControlService controlService) {
+    public RunController(RunCreateService createService, RunControlService controlService,
+                         com.example.platform.task.application.projection.RunEventProxyService eventProxyService,
+                         com.example.platform.task.domain.projection.RunProjectionRepository projectionRepository) {
         this.createService = createService;
         this.controlService = controlService;
+        this.eventProxyService = eventProxyService;
+        this.projectionRepository = projectionRepository;
     }
 
     @PostMapping
@@ -98,6 +105,46 @@ public class RunController {
         data.put("runId", String.valueOf(result.runId()));
         data.put("status", result.status());
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(ApiResponse.of(data));
+    }
+
+    /**
+     * SSE 观察 Run（断线续传；CONTRACT-008 §16；API契约 §2；M2.2）。
+     *
+     * <p>⚠️ GET 只读：不创建、不取消运行（断线 ≠ 取消）。
+     * Last-Event-ID 为 eventSeq 游标；过期 410、未来/非法 422、撤权 404。
+     * 每次请求重新校验权限（@PreAuthorize run:view + 归属校验），不信任令牌内快照。
+     * <p>本端点返回已持久化事件的 SSE 帧（text/event-stream）；实时增量由后续事件消费驱动或
+     * 代理层轮询（当前实现：单次请求内重放 + 终态提示）。
+     */
+    @GetMapping("/{runId}/events")
+    @PreAuthorize("hasAuthority('run:view')")
+    public ResponseEntity<String> streamEvents(
+            @PathVariable("runId") long runId,
+            @RequestHeader(name = "Last-Event-ID", required = false) String lastEventId) {
+        AuthenticatedActor actor = actor();
+        // 每次请求重新校验查看权限：run 归属 + 当前权限码（Authentication 已由过滤器按 DB epoch 重建）
+        boolean authorized = hasViewPermission(actor);
+        // 先同步校验（410/422/404 必须在响应头发出前返回）
+        var result = eventProxyService.replay(actor.tenantId(), runId, lastEventId, authorized);
+        String body = String.join("", result.frames());
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-store")
+                .header("X-Accel-Buffering", "no")
+                .header("X-Stream-End", result.terminal() ? "true" : "false")
+                .contentType(org.springframework.http.MediaType.TEXT_EVENT_STREAM)
+                .body(body);
+    }
+
+    private static boolean hasViewPermission(AuthenticatedActor actor) {
+        if (actor == null) {
+            return false;
+        }
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null) {
+            return false;
+        }
+        return authentication.getAuthorities().stream()
+                .anyMatch(a -> "run:view".equals(a.getAuthority()));
     }
 
     private static AuthenticatedActor actor() {
