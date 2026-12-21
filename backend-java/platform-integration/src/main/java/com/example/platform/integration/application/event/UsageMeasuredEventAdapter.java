@@ -33,11 +33,19 @@ public class UsageMeasuredEventAdapter implements RuntimeEventProcessor {
 
     private final UsageLedgerService usageLedgerService;
     private final RunBindingQuery runBindingQuery;
+    private final com.example.platform.billing.application.usage.UsagePricingService pricingService;
 
     public UsageMeasuredEventAdapter(UsageLedgerService usageLedgerService,
                                      RunBindingQuery runBindingQuery) {
+        this(usageLedgerService, runBindingQuery, null);
+    }
+
+    public UsageMeasuredEventAdapter(UsageLedgerService usageLedgerService,
+                                     RunBindingQuery runBindingQuery,
+                                     com.example.platform.billing.application.usage.UsagePricingService pricingService) {
         this.usageLedgerService = Objects.requireNonNull(usageLedgerService, "usageLedgerService");
         this.runBindingQuery = Objects.requireNonNull(runBindingQuery, "runBindingQuery");
+        this.pricingService = pricingService;
     }
 
     @Override
@@ -109,11 +117,16 @@ public class UsageMeasuredEventAdapter implements RuntimeEventProcessor {
                 optionalText(usage.get("providerRequestId")),
                 requireText(usage.get("usageSource"), "usageSource"),
                 event.payload().toString());
-        boolean inserted = usageLedgerService.record(event.tenantId(), fact);
-        if (!inserted) {
+        java.util.Optional<com.example.platform.billing.domain.usage.UsageLedgerEntry> inserted =
+                usageLedgerService.recordEntry(event.tenantId(), fact);
+        if (inserted.isEmpty()) {
             log.debug("Usage duplicate ignored tenant={} callId={} attemptNo={}",
                     event.tenantId(), callId, attemptNo);
             return ProcessOutcome.IGNORED;
+        }
+        if (pricingService != null) {
+            // 入账后立即计价（无价格/UNKNOWN 时返回 empty，不记零费用）
+            pricingService.priceUsage(event.tenantId(), inserted.get().id());
         }
         return ProcessOutcome.PROCESSED;
     }

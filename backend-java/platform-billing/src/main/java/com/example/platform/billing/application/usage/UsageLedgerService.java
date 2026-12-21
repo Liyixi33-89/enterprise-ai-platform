@@ -56,18 +56,26 @@ public class UsageLedgerService {
      * @return true = 新入账；false = 重复（业务键命中）
      */
     public boolean record(long tenantId, UsageFact fact) {
+        return recordEntry(tenantId, fact).isPresent();
+    }
+
+    /**
+     * 入账并返回新入账的账本行（重复时为 empty）。
+     * 供调用方在入账后立即触发计价（M1.3 遗留补齐：UsageMeasured → 账本 → 计价）。
+     */
+    public Optional<UsageLedgerEntry> recordEntry(long tenantId, UsageFact fact) {
         UsageFact normalized = normalize(tenantId, fact);
         // 1) 业务幂等键（tenant + callId + attemptNo）
         Optional<UsageLedgerEntry> byCall = repository.findByCallAttempt(
                 tenantId, normalized.callId(), normalized.attemptNo());
         if (byCall.isPresent()) {
-            return false;
+            return Optional.empty();
         }
         // 2) 来源事实幂等
         if (normalized.sourceUsageId() != null
                 && repository.findBySourceUsage(tenantId, SOURCE_SYSTEM, normalized.sourceUsageId())
                         .isPresent()) {
-            return false;
+            return Optional.empty();
         }
         long id = idGenerator.nextId();
         Instant occurredAt = normalized.occurredAt() == null ? clock.instant() : normalized.occurredAt();
@@ -78,7 +86,7 @@ public class UsageLedgerService {
                 normalized.quantity(), normalized.unit(),
                 UsageNormalization.ledgerStatusFor(normalized.usageStatus()),
                 occurredAt, sha256(normalized.rawPayloadJson()), normalized.metadataJson());
-        return repository.insertOnce(entry);
+        return repository.insertOnce(entry) ? Optional.of(entry) : Optional.empty();
     }
 
     /** 校验并标准化。 */

@@ -14,6 +14,11 @@ from ai_platform.core.identity import (
     local_principal,
     verify_assertion,
 )
+from ai_platform.core.service_identity import (
+    SERVICE_ASSERTION_HEADER,
+    ServiceIdentity,
+    verify_service_assertion,
+)
 from ai_platform.modules.governance.service import GovernanceService
 
 
@@ -67,3 +72,15 @@ def get_memory(request: Request):  # type: ignore[no-untyped-def]
 
 def get_workflow_engine(request: Request):  # type: ignore[no-untyped-def]
     return request.app.state.workflow_engine
+
+
+def get_reconciliation(request: Request):  # type: ignore[no-untyped-def]
+    return request.app.state.reconciliation
+
+
+def get_service_identity(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    assertion: str | None = Header(default=None, alias=SERVICE_ASSERTION_HEADER),
+) -> ServiceIdentity:
+    """内部 API 服务身份校验（fail-closed；不接受裸 tenantId Header）。"""
+    return verify_service_assertion(assertion, settings)

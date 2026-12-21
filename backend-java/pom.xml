@@ -34,6 +34,8 @@
     <module>platform-evaluation</module>
     <module>platform-billing</module>
     <module>platform-audit</module>
+    <!-- 基础设施组件：platform_inbox 物理表的唯一维护方（ARCH-002 §7.2 / ARCH-005 §3.1） -->
+    <module>platform-inbox</module>
     <module>platform-integration</module>
     <module>platform-bootstrap</module>
   </modules>
@@ -133,6 +135,11 @@
       <dependency>
         <groupId>com.example.platform</groupId>
         <artifactId>platform-audit</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.example.platform</groupId>
+        <artifactId>platform-inbox</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

@@ -31,6 +31,8 @@ public final class ModuleDependencyTable {
         ALLOWED.put("evaluation", List.of("security"));
         ALLOWED.put("billing", List.of("security"));
         ALLOWED.put("audit", List.of());
+        // 基础设施组件（platform-inbox）：只依赖 common，唯一维护 platform_inbox 物理表
+        ALLOWED.put("inbox", List.of());
         ALLOWED.put("integration", List.of("task", "billing", "audit"));
     }
 

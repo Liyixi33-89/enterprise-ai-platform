@@ -188,9 +188,14 @@ paths:
         - { name: cursor, in: query, required: false, schema: { type: string } }
         - { name: type, in: query, required: false, schema: { type: string } }
         - { name: runId, in: query, required: false, schema: { type: string } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200 } }
       responses:
         '200':
-          description: 事实集合
+          description: "事实集合：{execution: 快照|null, events: [...], nextCursor: string|null}；只读，租户来自服务身份"
+        '400':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
 
 components:
   responses:

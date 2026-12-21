@@ -17,6 +17,8 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from ai_platform.core.config import Settings, get_settings
 from ai_platform.core.errors import PlatformError
 from ai_platform.core.identity import TrustedPrincipal
+from ai_platform.core.service_identity import ServiceIdentity
+from ai_platform.infrastructure.db.reconciliation_repository import build_reconciliation_reader
 from ai_platform.infrastructure.db.session import create_db_engine, init_schema
 from ai_platform.modules.agent.runtime import AgentPolicy, AgentRuntime
 from ai_platform.modules.governance.service import GovernanceService, redact
@@ -30,6 +32,7 @@ from ai_platform.modules.rag.engine import (
     InMemoryVectorStore,
     RagEngine,
 )
+from ai_platform.modules.reconciliation.service import ReconciliationService
 from ai_platform.modules.tool.approval import ApprovalTicket
 from ai_platform.modules.tool.registry import build_default_registry
 from ai_platform.modules.workflow.engine import WorkflowEngine
@@ -43,6 +46,8 @@ from apps.api.dependencies import (
     get_principal,
     get_prompts,
     get_rag,
+    get_reconciliation,
+    get_service_identity,
     get_tools,
     get_workflow_engine,
 )
@@ -56,6 +61,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     engine = create_db_engine(settings)
     init_schema(engine, settings)
     app.state.db_engine = engine
+    app.state.reconciliation = ReconciliationService(build_reconciliation_reader(engine))
 
     app.state.governance = GovernanceService()
     app.state.gateway = ModelGateway(settings)
@@ -414,7 +420,74 @@ def create_app() -> FastAPI:
     ) -> dict[str, bool]:
         return {"deleted": memory.delete(who, memory_id)}
 
+    # ------------------------------------------------------------------ internal（Java 调用）
+    @app.get("/internal/v1/reconciliation", tags=["reconciliation"])
+    async def reconcile(
+        identity: Annotated[ServiceIdentity, Depends(get_service_identity)],
+        service: Annotated[Any, Depends(get_reconciliation)],
+        runId: Annotated[str | None, Query()] = None,
+        cursor: Annotated[str | None, Query()] = None,
+        type: Annotated[str | None, Query()] = None,
+        limit: Annotated[int, Query(ge=1, le=200)] = 100,
+    ) -> dict[str, Any]:
+        """跨服务对账事实（只读）：执行快照 + 事件序列（CONTRACT-008 §18）。
+
+        ⚠️ 租户来自已验证的服务身份断言，不接受客户端自报 tenantId。
+        """
+        del type  # 保留契约参数（type 过滤在首期由调用方按事件类型自行筛选）
+        run_id_value = _parse_positive_int(runId, "runId") if runId else None
+        cursor_value = _parse_positive_int(cursor, "cursor") if cursor else None
+        snapshot = service.snapshot(
+            identity.tenant_id,
+            run_id=run_id_value,
+            cursor=cursor_value,
+            limit=limit,
+        )
+        execution = snapshot.execution
+        return {
+            "execution": None if execution is None else {
+                "executionId": str(execution.executionId),
+                "platformRunId": str(execution.platformRunId),
+                "platformTaskId": (
+                    None if execution.platformTaskId is None
+                    else str(execution.platformTaskId)
+                ),
+                "status": execution.status,
+                "lastEventSequence": execution.lastEventSequence,
+                "manifestHash": execution.manifestHash,
+                "errorCode": execution.errorCode,
+                "startedAt": execution.startedAt,
+                "finishedAt": execution.finishedAt,
+                "updatedAt": execution.updatedAt,
+            },
+            "events": [
+                {
+                    "eventId": str(e.eventId),
+                    "executionId": str(e.executionId),
+                    "eventSeq": e.eventSeq,
+                    "eventType": e.eventType,
+                    "schemaVersion": e.schemaVersion,
+                    "payload": e.payload,
+                    "occurredAt": e.occurredAt,
+                }
+                for e in snapshot.events
+            ],
+            "nextCursor": snapshot.nextCursor,
+        }
+
     return app
+
+
+def _parse_positive_int(raw: str, field: str) -> int:
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise PlatformError(
+            "COMMON_INVALID_ARGUMENT", f"{field} 必须是正整数", status_code=400
+        ) from exc
+    if value <= 0:
+        raise PlatformError("COMMON_INVALID_ARGUMENT", f"{field} 必须是正整数", status_code=400)
+    return value
 
 
 def _build_workflow_engine() -> WorkflowEngine:

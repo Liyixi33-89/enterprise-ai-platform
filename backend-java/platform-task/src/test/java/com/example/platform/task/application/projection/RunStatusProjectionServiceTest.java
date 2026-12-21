@@ -38,6 +38,8 @@ class RunStatusProjectionServiceTest {
         int updates;
         int taskUpdates;
         boolean missing;
+        java.util.List<com.example.platform.task.domain.projection.TaskStatusAggregation.RunState>
+                runStates = null;
 
         @Override
         public Optional<RunRef> findRun(long tenantId, long runId) {
@@ -79,6 +81,18 @@ class RunStatusProjectionServiceTest {
         public void updateTaskStatus(long tenantId, long taskId, String status) {
             task = new TaskRef(taskId, status);
             taskUpdates++;
+        }
+
+        @Override
+        public java.util.List<com.example.platform.task.domain.projection.TaskStatusAggregation.RunState>
+                listRunStatesByTask(long tenantId, long taskId) {
+            if (runStates != null) {
+                return runStates;
+            }
+            return java.util.List.of(new com.example.platform.task.domain.projection.TaskStatusAggregation.RunState(
+                    projection == null ? "ACCEPTED" : projection.status(),
+                    projection != null && projection.reconciliationRequired(),
+                    projection == null ? null : projection.waitingReason()));
         }
     }
 
@@ -209,6 +223,35 @@ class RunStatusProjectionServiceTest {
                 RunStatusProjectionService.EVENT_TYPE, "1.0", "python-ai-engine", payload, NOW);
         PlatformException ex = assertThrows(PlatformException.class, () -> svc.process(e));
         assertEquals(ErrorCode.SEC_RUN_BINDING_MISMATCH, ex.code());
+    }
+
+    @Test
+    void 多Run聚合Task状态按优先级() {
+        FakeRepo repo = new FakeRepo();
+        // 两个 Run：一个 SUCCEEDED、一个 RUNNING → Task=RUNNING
+        repo.runStates = java.util.List.of(
+                new com.example.platform.task.domain.projection.TaskStatusAggregation.RunState("SUCCEEDED", false, null),
+                new com.example.platform.task.domain.projection.TaskStatusAggregation.RunState("RUNNING", false, null));
+        RunStatusProjectionService svc = new RunStatusProjectionService(repo, () -> 900L, CLOCK);
+        svc.process(event(1, "RUNNING", Map.of()));
+        assertEquals("RUNNING", repo.task.status());
+
+        // 任一 Run 需要核验 → Task=WAITING（不得宣告终态）
+        repo.runStates = java.util.List.of(
+                new com.example.platform.task.domain.projection.TaskStatusAggregation.RunState("SUCCEEDED", false, null),
+                new com.example.platform.task.domain.projection.TaskStatusAggregation.RunState("WAITING", true, "RECONCILIATION"));
+        svc.process(event(2, "SUCCEEDED", Map.of()));
+        assertEquals("WAITING", repo.task.status());
+
+        // 全部成功 → Task=SUCCEEDED
+        repo.runStates = java.util.List.of(
+                new com.example.platform.task.domain.projection.TaskStatusAggregation.RunState("SUCCEEDED", false, null),
+                new com.example.platform.task.domain.projection.TaskStatusAggregation.RunState("SUCCEEDED", false, null));
+        FakeRepo repo2 = new FakeRepo();
+        repo2.runStates = repo.runStates;
+        RunStatusProjectionService svc2 = new RunStatusProjectionService(repo2, () -> 900L, CLOCK);
+        svc2.process(event(1, "SUCCEEDED", Map.of()));
+        assertEquals("SUCCEEDED", repo2.task.status());
     }
 
     @Test

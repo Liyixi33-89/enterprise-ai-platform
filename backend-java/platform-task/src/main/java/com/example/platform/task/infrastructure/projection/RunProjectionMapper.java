@@ -63,6 +63,83 @@ public interface RunProjectionMapper {
     int updateTaskStatus(@Param("tenantId") long tenantId, @Param("taskId") long taskId,
                          @Param("status") String status);
 
+    @Select("SELECT r.id AS run_id, p.status AS status, "
+            + "COALESCE(p.reconciliation_required, FALSE) AS reconciliation_required, "
+            + "p.waiting_reason AS waiting_reason "
+            + "FROM platform_run r LEFT JOIN platform_run_projection p "
+            + "ON p.tenant_id = r.tenant_id AND p.run_id = r.id "
+            + "WHERE r.tenant_id = #{tenantId} AND r.task_id = #{taskId} ORDER BY r.id")
+    java.util.List<RunStateRow> listRunStatesByTask(@Param("tenantId") long tenantId,
+                                                    @Param("taskId") long taskId);
+
+    @Select("SELECT r.id AS run_id, r.task_id, p.status AS status, "
+            + "p.last_event_sequence AS last_event_sequence, "
+            + "p.pending_gap_sequence AS pending_gap_sequence, "
+            + "p.reconciliation_reason AS reconciliation_reason, "
+            + "p.current_execution_id AS current_execution_id, r.manifest_hash AS manifest_hash "
+            + "FROM platform_run r JOIN platform_run_projection p "
+            + "ON p.tenant_id = r.tenant_id AND p.run_id = r.id "
+            + "WHERE r.tenant_id = #{tenantId} AND p.reconciliation_required = TRUE "
+            + "ORDER BY p.projected_at ASC LIMIT #{limit}")
+    java.util.List<ReconciliationRow> listReconciliationRequired(@Param("tenantId") long tenantId,
+                                                               @Param("limit") int limit);
+
+    @Update("UPDATE platform_run_projection SET reconciliation_required = #{required}, "
+            + "reconciliation_reason = #{reason}, pending_gap_sequence = #{pendingGapSequence}, "
+            + "projected_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP, "
+            + "row_version = row_version + 1 "
+            + "WHERE tenant_id = #{tenantId} AND run_id = #{runId}")
+    int updateReconciliationState(@Param("tenantId") long tenantId, @Param("runId") long runId,
+                                  @Param("required") boolean required,
+                                  @Param("reason") String reason,
+                                  @Param("pendingGapSequence") Long pendingGapSequence);
+
+    /** 对账候选行（投影 + Run 绑定）。 */
+    class ReconciliationRow {
+        private Long runId;
+        private Long taskId;
+        private String status;
+        private Long lastEventSequence;
+        private Long pendingGapSequence;
+        private String reconciliationReason;
+        private Long currentExecutionId;
+        private String manifestHash;
+
+        public Long getRunId() { return runId; }
+        public void setRunId(Long runId) { this.runId = runId; }
+        public Long getTaskId() { return taskId; }
+        public void setTaskId(Long taskId) { this.taskId = taskId; }
+        public String getStatus() { return status; }
+        public void setStatus(String status) { this.status = status; }
+        public Long getLastEventSequence() { return lastEventSequence; }
+        public void setLastEventSequence(Long lastEventSequence) { this.lastEventSequence = lastEventSequence; }
+        public Long getPendingGapSequence() { return pendingGapSequence; }
+        public void setPendingGapSequence(Long pendingGapSequence) { this.pendingGapSequence = pendingGapSequence; }
+        public String getReconciliationReason() { return reconciliationReason; }
+        public void setReconciliationReason(String reconciliationReason) { this.reconciliationReason = reconciliationReason; }
+        public Long getCurrentExecutionId() { return currentExecutionId; }
+        public void setCurrentExecutionId(Long currentExecutionId) { this.currentExecutionId = currentExecutionId; }
+        public String getManifestHash() { return manifestHash; }
+        public void setManifestHash(String manifestHash) { this.manifestHash = manifestHash; }
+    }
+
+    /** 多 Run 聚合查询行。 */
+    class RunStateRow {
+        private Long runId;
+        private String status;
+        private Boolean reconciliationRequired;
+        private String waitingReason;
+
+        public Long getRunId() { return runId; }
+        public void setRunId(Long runId) { this.runId = runId; }
+        public String getStatus() { return status; }
+        public void setStatus(String status) { this.status = status; }
+        public Boolean getReconciliationRequired() { return reconciliationRequired; }
+        public void setReconciliationRequired(Boolean reconciliationRequired) { this.reconciliationRequired = reconciliationRequired; }
+        public String getWaitingReason() { return waitingReason; }
+        public void setWaitingReason(String waitingReason) { this.waitingReason = waitingReason; }
+    }
+
     /** platform_run 行。 */
     class RunRow {
         private Long id;

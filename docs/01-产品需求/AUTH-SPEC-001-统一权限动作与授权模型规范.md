@@ -250,6 +250,8 @@ API:     DELETE /api/v1/knowledge-bases/{kbId}/documents/{documentId}
 | `retention` | 数据保留策略 | 数据治理 |
 | `notification` | 通知渠道与策略 | 运营监控 |
 | `monitor` | 监控查询入口 | 运营监控 |
+| `usage` | Usage 账本与用量 | 计费 |
+| `price` | 价格版本 | 计费 |
 
 **说明**：
 
@@ -692,6 +694,8 @@ Permission Epoch 用于识别授权状态变化。当用户权限、角色绑定
 | `retention` | 数据保留策略 | 数据治理 |
 | `notification` | 通知渠道与策略 | 运营监控 |
 | `monitor` | 监控查询入口 | 运营监控 |
+| `usage` | Usage 账本与用量 | 计费 |
+| `price` | 价格版本 | 计费 |
 
 **动作基线**：
 
@@ -719,6 +723,25 @@ Permission Epoch 用于识别授权状态变化。当用户权限、角色绑定
 3. **`audit:export` 必须 HIGH**——泄露审计记录等于泄露全部操作历史。
 4. **`monitor:query` 不自动授予正文访问权**——SRE 能定位 Run，不代表能读其中 Prompt/文档/Conversation（PRD-12 §4-8）。
 5. **`notification:manage` 须防 SSRF**——Webhook 目标地址校验，与 `tool` 的 SSRF 防护同源（PRD-07 TOOL-REQ-033）。
+
+### 14.9 计费与用量（2026-12-21 补充）
+
+> 补齐 PRD-16 §19.3 的计费域动作缺口（`DEP-PRD-083`）。本批仅登记与当前已实现能力对齐的动作：
+> Usage 账本查看与价格版本管理。预算（`budget:*`）、账单导入/对账（`bill:*`）、人工改账
+> （`usage:correct`）随对应功能（预算表/账单文件/账本修正流程）落地时再登记，
+> 不在功能未实现前预占动作码。
+
+| Action Code | 说明 | 风险 | 备注 |
+|---|---|---|---|
+| `usage:view` | 查看 Usage 账本与用量汇总 | LOW | `GET /api/v1/usage/summary`、`GET /api/v1/usage/records` |
+| `price:view` | 查看模型价格版本 | LOW | `GET /api/v1/usage/prices` |
+| `price:manage` | 管理模型价格版本（创建/发布） | **CRITICAL** | 改价即改全部后续账单；历史账本已绑定价格快照不受影响（PRD-16 FR-16-004 约束 6） |
+
+**关键边界**：
+
+1. `price:manage` 必须 CRITICAL——错误价格会污染所有后续账单，只能新增版本+更正记录补救（PRD-16 FR-16-013）。
+2. `usage:view` 不自动授予跨租户统计（`usage:view_all_tenants` 未登记，跨租户须独立授权）。
+3. 价格版本发布后不可原地修改；新价格 = 新版本（DB-008 §13.3）。
 
 ### 14.8 统一动作的边界
 
@@ -917,4 +940,5 @@ Audit ID / Tenant ID / Subject ID / Action Code / Resource Type / Resource ID / 
 | V1.0 | 2026-12-14 | 建立；统一 `resource_type:operation` 命名、Action Registry 注册机制、Permission/Policy/Approval 三分离、Delegation 契约、Permission Epoch、初始动作基线（平台 18 / 模型 11 / Prompt 13 / 知识库 22） |
 | V1.1 | 2026-12-14 | 补齐三类规范缺口：§14.5 `run:*`(6) + `task:*`(6)；§14.6 `evaluation:*`(8)；§14.7 运营域 14 动作 + 6 个新资源类型（`alert`/`incident`/`slo`/`retention`/`notification`/`monitor`）。关键风险定级：`evaluation:gate`/`retention:manage` = CRITICAL，`alert:silence`/`audit:export` = HIGH 
 | V1.2 | 2026-12-16 | §17 加注：本表为授权判定 `reasonCode` / 审计 `reason_code` 词汇，**非 HTTP 错误码**、不登记 `error-catalog.yaml`；3 个与冻结码同名已标注（`DEC-API-007` §2.2） |
-| V1.3 | 2026-12-17 | §14.1 新增 `member:*` 4 动作（`member:view`/`member:invite`/`member:disable`/`member:remove`），补 PRD01-008/009/010 成员管理动作（`DEC-DB-006`） ||
+| V1.3 | 2026-12-17 | §14.1 新增 `member:*` 4 动作（`member:view`/`member:invite`/`member:disable`/`member:remove`），补 PRD01-008/009/010 成员管理动作（`DEC-DB-006`） |
+| V1.4 | 2026-12-21 | §6 增 `usage`/`price` 资源类型；§14.9 补 3 个计费动作（`usage:view`/`price:view`/`price:manage`），对齐 PRD-16 §19.3 与已实现能力；种子 127→130 ||

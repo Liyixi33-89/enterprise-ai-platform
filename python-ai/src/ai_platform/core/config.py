@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     # 未启用断言时用于本地开发；生产必须关闭
     allow_anonymous_local: bool = False
 
+    # 服务身份（Java→Python 内部 API；CONTRACT-003 §10；mTLS 未落地前的 HMAC 过渡方案）
+    service_identity_secret: str = ""
+    service_identity_max_skew_seconds: int = Field(default=300, gt=0, le=3600)
+
     # 模型网关
     model_default_provider: str = "none"
     model_timeout_seconds: float = Field(default=30.0, gt=0, le=300)
@@ -65,6 +69,10 @@ class Settings(BaseSettings):
     @property
     def has_identity_secret(self) -> bool:
         return bool(self.identity_signing_secret)
+
+    @property
+    def has_service_identity_secret(self) -> bool:
+        return bool(self.service_identity_secret)
 
 
 @lru_cache(maxsize=1)

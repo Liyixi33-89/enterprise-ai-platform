@@ -57,8 +57,17 @@ import com.example.platform.model.domain.secret.SecretLeaseRepository;
 import com.example.platform.model.infrastructure.secret.AesGcmSecretDecryptor;
 import com.example.platform.model.infrastructure.secret.SecretLeaseMapper;
 import com.example.platform.model.infrastructure.secret.SecretLeaseRepositoryAdapter;
+import com.example.platform.billing.application.usage.PriceVersionService;
 import com.example.platform.billing.application.usage.UsageLedgerService;
+import com.example.platform.billing.application.usage.UsagePricingService;
+import com.example.platform.billing.application.usage.UsageQueryService;
+import com.example.platform.billing.domain.usage.BillingChargeRepository;
+import com.example.platform.billing.domain.usage.PriceVersionRepository;
 import com.example.platform.billing.domain.usage.UsageLedgerRepository;
+import com.example.platform.billing.infrastructure.usage.BillingChargeMapper;
+import com.example.platform.billing.infrastructure.usage.BillingChargeRepositoryAdapter;
+import com.example.platform.billing.infrastructure.usage.PriceVersionMapper;
+import com.example.platform.billing.infrastructure.usage.PriceVersionRepositoryAdapter;
 import com.example.platform.billing.infrastructure.usage.UsageLedgerMapper;
 import com.example.platform.billing.infrastructure.usage.UsageLedgerRepositoryAdapter;
 import com.example.platform.integration.application.event.UsageMeasuredEventAdapter;
@@ -70,13 +79,13 @@ import com.example.platform.task.application.runtime.RuntimeEventService;
 import com.example.platform.task.domain.manifest.ManifestRepository;
 import com.example.platform.task.domain.projection.RunProjectionRepository;
 import com.example.platform.task.domain.runtime.RuntimeEventProcessor;
-import com.example.platform.task.domain.runtime.RuntimeEventRepository;
 import com.example.platform.task.infrastructure.manifest.ManifestMapper;
 import com.example.platform.task.infrastructure.manifest.ManifestRepositoryAdapter;
 import com.example.platform.task.infrastructure.projection.RunProjectionMapper;
 import com.example.platform.task.infrastructure.projection.RunProjectionRepositoryAdapter;
-import com.example.platform.task.infrastructure.runtime.RuntimeEventMapper;
-import com.example.platform.task.infrastructure.runtime.RuntimeEventRepositoryAdapter;
+import com.example.platform.common.inbox.InboxPort;
+import com.example.platform.inbox.infrastructure.PlatformInboxAdapter;
+import com.example.platform.inbox.infrastructure.PlatformInboxMapper;
 import com.example.platform.tool.application.approval.ApprovalPolicyService;
 import com.example.platform.tool.application.approval.ApprovalRequestService;
 import com.example.platform.tool.domain.approval.ApprovalPolicyRepository;
@@ -369,21 +378,90 @@ public class PersistenceWiring {
 
     @Bean
     public UsageMeasuredEventAdapter usageMeasuredEventAdapter(UsageLedgerService usageLedgerService,
-                                                               RunBindingQuery runBindingQuery) {
-        return new UsageMeasuredEventAdapter(usageLedgerService, runBindingQuery);
+                                                               RunBindingQuery runBindingQuery,
+                                                               UsagePricingService usagePricingService) {
+        return new UsageMeasuredEventAdapter(usageLedgerService, runBindingQuery, usagePricingService);
+    }
+
+    // ------------------------------------------------------------------ 计价 / 查询（M1.3 遗留补齐）
+    @Bean
+    public PriceVersionRepository priceVersionRepository(PriceVersionMapper mapper) {
+        return new PriceVersionRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public BillingChargeRepository billingChargeRepository(BillingChargeMapper mapper) {
+        return new BillingChargeRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public PriceVersionService priceVersionService(PriceVersionRepository repository,
+                                                   IdGenerator idGenerator,
+                                                   Clock clock) {
+        return new PriceVersionService(repository, idGenerator, clock);
+    }
+
+    @Bean
+    public UsagePricingService usagePricingService(PriceVersionRepository priceRepository,
+                                                   BillingChargeRepository chargeRepository,
+                                                   UsageLedgerRepository ledgerRepository,
+                                                   IdGenerator idGenerator,
+                                                   Clock clock) {
+        return new UsagePricingService(priceRepository, chargeRepository, ledgerRepository,
+                idGenerator, clock);
+    }
+
+    @Bean
+    public UsageQueryService usageQueryService(UsageLedgerRepository ledgerRepository,
+                                               UsagePricingService pricingService) {
+        return new UsageQueryService(ledgerRepository, pricingService);
+    }
+
+    // ------------------------------------------------------------------ Inbox 基础设施组件（ARCH-002 §7.2）
+    @Bean
+    public InboxPort inboxPort(PlatformInboxMapper mapper) {
+        return new PlatformInboxAdapter(mapper);
+    }
+
+    // ------------------------------------------------------------------ 投影缺口对账（CONTRACT-008 §18；M1.3 遗留补齐）
+    @Bean
+    public com.example.platform.task.domain.projection.ProjectionReconciliationRepository
+            projectionReconciliationRepository(RunProjectionMapper mapper) {
+        return new com.example.platform.task.infrastructure.projection.ProjectionReconciliationAdapter(mapper);
+    }
+
+    @Bean
+    public com.example.platform.common.service.ServiceAssertionSigner serviceAssertionSigner(
+            ServiceIdentityVerifier verifier) {
+        // 以 java-platform 服务身份签发断言（供 integration 调用 Python 内部 API）
+        return (tenantId, ttlSeconds) -> verifier.sign("java-platform", tenantId, ttlSeconds);
+    }
+
+    @Bean
+    public com.example.platform.task.domain.projection.ReconciliationFactSource reconciliationFactSource(
+            @Value("${platform.python-engine.base-url:http://127.0.0.1:8090}") String pythonEngineBaseUrl,
+            com.example.platform.common.service.ServiceAssertionSigner signer) {
+        return new com.example.platform.integration.infrastructure.http.ReconciliationApiClient(
+                pythonEngineBaseUrl, signer);
+    }
+
+    @Bean
+    public com.example.platform.task.application.projection.ProjectionReconciliationService
+            projectionReconciliationService(
+                    com.example.platform.task.domain.projection.ProjectionReconciliationRepository repository,
+                    com.example.platform.task.domain.projection.ReconciliationFactSource factSource,
+                    RunStatusProjectionService projectionService,
+                    Clock clock) {
+        return new com.example.platform.task.application.projection.ProjectionReconciliationService(
+                repository, factSource, projectionService, clock);
     }
 
     // ------------------------------------------------------------------ 运行期事件（M1.3：登记 + 分发）
     @Bean
-    public RuntimeEventRepository runtimeEventRepository(RuntimeEventMapper mapper) {
-        return new RuntimeEventRepositoryAdapter(mapper);
-    }
-
-    @Bean
-    public RuntimeEventService runtimeEventService(RuntimeEventRepository repository,
+    public RuntimeEventService runtimeEventService(InboxPort inbox,
                                                    java.util.List<RuntimeEventProcessor> processors,
                                                    Clock clock) {
-        return new RuntimeEventService(repository, processors, clock);
+        return new RuntimeEventService(inbox, processors, clock);
     }
 
     // ------------------------------------------------------------------ 秘密租约

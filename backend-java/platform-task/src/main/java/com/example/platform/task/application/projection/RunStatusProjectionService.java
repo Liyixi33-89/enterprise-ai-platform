@@ -137,11 +137,16 @@ public class RunStatusProjectionService implements RuntimeEventProcessor {
                 repository.updateProjection(updated);
 
                 if (task.isPresent()) {
-                    String newTaskStatus = ProjectionApplyDecision.taskStatusFor(status).name();
+                    // 多 Run 聚合（DB-007 §17 / state-projection.yaml aggregateRules）；
+                    // 单 Run 时退化为同名映射（结果与 ProjectionMapping.toTaskStatus 一致）
+                    java.util.List<com.example.platform.task.domain.projection.TaskStatusAggregation.RunState> runStates =
+                            repository.listRunStatesByTask(tenantId, boundTaskId);
+                    String newTaskStatus = runStates.isEmpty()
+                            ? ProjectionApplyDecision.taskStatusFor(status).name()
+                            : com.example.platform.task.domain.projection.TaskStatusAggregation
+                                    .aggregate(runStates).name();
                     String oldTaskStatus = task.get().status();
-                    boolean oldTerminal = com.example.platform.task.domain.runtime.TaskStatus
-                            .fromCode(oldTaskStatus).map(s -> s.terminal()).orElse(false);
-                    if (!newTaskStatus.equals(oldTaskStatus) && !oldTerminal) {
+                    if (!newTaskStatus.equals(oldTaskStatus)) {
                         repository.updateTaskStatus(tenantId, boundTaskId, newTaskStatus);
                     }
                 }

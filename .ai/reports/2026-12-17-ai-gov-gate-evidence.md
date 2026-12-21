@@ -288,3 +288,53 @@
 ### 遗留
 - 投影缺口自动补偿查询（`/internal/v1/reconciliation`）、多 Run Task 聚合、Usage 计价/成本/查询 API、MQ 消费入口未实现。
 - `platform_inbox` 由 task 模块直接读写（table ownership 文档未列该表归属，待后续整理）。
+
+---
+
+## M1.3 第十五轮（2026-12-21）：遗留补齐 —— 对账 / 多 Run 聚合 / Usage 计价与查询 / Inbox 组件化
+
+### 1. 投影缺口对账（CONTRACT-008 §18）
+- Python：`GET /internal/v1/reconciliation`（只读：execution 快照 + event 序列 + nextCursor）；
+  服务身份 `X-Service-Assertion`（HMAC 过渡方案，fail-closed 403 SERVICE_IDENTITY_REJECTED）；
+  租户隔离来自服务身份；`modules/reconciliation` 仅依赖 core 端口（分层契约不破）。
+- Java：`ProjectionReconciliationService`（对 `reconciliation_required=TRUE` 的投影拉取权威事实，
+  缺失事件按 eventSeq 重放同一 `RunStatusProjectionService` 判定路径；补齐后清核验标记；
+  Python 无事实保持核验；UPSTREAM_* fail-closed）；
+  `ReconciliationApiClient`（HttpClient + 服务身份断言；Java 不直连 Python 库）。
+- Python 契约测试 6 项 PASS。
+
+### 2. 多 Run Task 聚合（DB-007 §17 / aggregateRules）
+- `TaskStatusAggregation`：需核验→WAITING、取消意图→CANCEL_REQUESTED、活跃→RUNNING、
+  全成功→SUCCEEDED、任一失败→FAILED、全取消/全超时/全拒绝、排队/接受兜底；单 Run 退化为同名映射。
+- 测试 8 项 PASS。
+
+### 3. Usage 计价 + 查询 API（PRD-16 FR-16-004/005；CONTRACT-009 §14/§19）
+- `PriceVersion` / `PriceVersionRepository`(+Mapper/Adapter) / `PriceVersionService`
+  （版本 = maxVersion+1；DRAFT→PUBLISHED CAS；已发布不可原地改）。
+- `PriceCalculator`（纯 JDK；BigDecimal；1M/1K 单位换算；HALF_UP；金额 10 位；快照含价格版本/舍入/最终金额）。
+- `UsagePricingService`（按 `occurredAt` 选价；缺价/UNKNOWN 不计价不记零；同账本行幂等）。
+- `UsageMeasured` 入账后自动计价；`UsageQueryService` + `UsageController`（summary/records/runs）；
+  `PriceVersionController`（prices CRUD/publish）。
+- 权限：AUTH-SPEC §14.9 补 `usage:view` / `price:view` / `price:manage`（种子 127→130）。
+- 测试：计价 7 + 计价服务 7 单测；真实 PG IT 3 项（价格发布→入账计价→新价不影响历史→UNKNOWN 不计价→缺价不计价；
+  查询权限/币种汇总；缺口核验→对账清空）。
+
+### 4. Inbox 归属（ARCH-002 §7.2 / ARCH-005 §3.1）
+- 新增 common 端口 `InboxPort` + 基础设施组件 `platform-inbox`（`PlatformInboxMapper`/`PlatformInboxAdapter`）。
+- task 模块删除 `RuntimeEventRepository`/`RuntimeEventMapper`/`RuntimeEventRepositoryAdapter`，改用 `InboxPort`。
+- `ModuleDependencyTable` 增加 `inbox` 模块；`ArchRules.BUSINESS_MODULES` 加入 `inbox`。
+
+### 5. 数据模型
+- `V018__fix_billing_charge_fks.sql`：`ai_billing_charge.fk_ai_billing_charge_usage` 自指 `ai_billing_charge`
+  → 指 `ai_usage_record`；`billing_plan_id` 可空；`ai_billing_adjustment` FK 指 `ai_billing_charge`。DDL/DB-008 同步。
+
+### 验证
+- Java 单测：196 → 229（+33）；`mvn test` BUILD SUCCESS。
+- 真实 PG IT：26 项全 PASS（新增 `PricingAndReconciliationIT` 3 项，纳入 verify.py）。
+- Python：pytest 76 → 82（+6）；ruff/mypy PASS。
+- `python scripts/verify.py` → RESULT: PASS（13 步）。
+- 契约：public-v1 补登记 usage/价格端点；python internal-v1 补 reconciliation 响应边界。
+
+### 遗留（如实）
+- 对账定时调度未接入（仅服务/接口可手动或测试触发）；预算/账单导入/账本更正未实现；
+  MQ 消费入口未实现（仅受控补报 API）。

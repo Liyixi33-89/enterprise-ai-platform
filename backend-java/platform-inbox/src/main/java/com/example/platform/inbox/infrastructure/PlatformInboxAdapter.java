@@ -1,30 +1,35 @@
-package com.example.platform.task.infrastructure.runtime;
+package com.example.platform.inbox.infrastructure;
 
 import com.example.platform.common.error.ErrorCode;
 import com.example.platform.common.error.PlatformException;
-import com.example.platform.task.domain.runtime.RuntimeEventRepository;
+import com.example.platform.common.inbox.InboxPort;
 
 import java.sql.SQLException;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * RuntimeEventRepository 的 MyBatis 实现（Infrastructure 层）。
+ * {@link InboxPort} 的 MyBatis 实现（platform_inbox 唯一写方）。
  */
-public class RuntimeEventRepositoryAdapter implements RuntimeEventRepository {
+public class PlatformInboxAdapter implements InboxPort {
 
-    private final RuntimeEventMapper mapper;
+    /** 允许的 Inbox 状态（与 DDL ck_platform_inbox_status 一致）。 */
+    private static final Set<String> ALLOWED_STATUSES =
+            Set.of("RECEIVED", "PROCESSING", "PROCESSED", "RETRY_WAIT", "DEAD", "IGNORED");
 
-    public RuntimeEventRepositoryAdapter(RuntimeEventMapper mapper) {
+    private final PlatformInboxMapper mapper;
+
+    public PlatformInboxAdapter(PlatformInboxMapper mapper) {
         this.mapper = mapper;
     }
 
     @Override
-    public boolean registerOnce(RuntimeEventInsertion insertion) {
-        if (exists(insertion.tenantId(), insertion.messageId())) {
+    public boolean registerOnce(InboxInsertion insertion) {
+        if (mapper.countByMessageId(insertion.tenantId(), insertion.messageId()) > 0) {
             return false;
         }
-        RuntimeEventMapper.RuntimeEventRow row = new RuntimeEventMapper.RuntimeEventRow();
+        PlatformInboxMapper.InboxRow row = new PlatformInboxMapper.InboxRow();
         row.setMessageId(insertion.messageId());
         row.setTenantId(insertion.tenantId());
         row.setMessageType(insertion.messageType());
@@ -45,13 +50,8 @@ public class RuntimeEventRepositoryAdapter implements RuntimeEventRepository {
     }
 
     @Override
-    public boolean exists(long tenantId, UUID messageId) {
-        return mapper.countByMessageId(tenantId, messageId) > 0;
-    }
-
-    @Override
     public Optional<InboxRecord> findByMessageId(long tenantId, UUID messageId) {
-        RuntimeEventMapper.InboxRow row = mapper.findByMessageId(tenantId, messageId);
+        PlatformInboxMapper.InboxRow row = mapper.findByMessageId(tenantId, messageId);
         if (row == null) {
             return Optional.empty();
         }
@@ -69,7 +69,7 @@ public class RuntimeEventRepositoryAdapter implements RuntimeEventRepository {
     @Override
     public void updateStatus(long tenantId, UUID messageId, String status, String errorCode,
                              String errorMessage) {
-        if (!AllowedStatuses.contains(status)) {
+        if (status == null || !ALLOWED_STATUSES.contains(status)) {
             throw new PlatformException(ErrorCode.COMMON_INVALID_ARGUMENT, 400,
                     "invalid inbox status.");
         }
@@ -85,15 +85,5 @@ public class RuntimeEventRepositoryAdapter implements RuntimeEventRepository {
             cur = cur.getCause();
         }
         return false;
-    }
-
-    /** 允许的 Inbox 状态（与 DDL ck_platform_inbox_status 一致）。 */
-    private static final class AllowedStatuses {
-        private static final java.util.Set<String> VALUES =
-                java.util.Set.of("RECEIVED", "PROCESSING", "PROCESSED", "RETRY_WAIT", "DEAD", "IGNORED");
-
-        static boolean contains(String s) {
-            return s != null && VALUES.contains(s);
-        }
     }
 }

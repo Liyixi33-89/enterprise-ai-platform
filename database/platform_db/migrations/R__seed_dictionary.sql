@@ -589,6 +589,20 @@ INSERT INTO sys_permission
 VALUES (0, 'workflow:view_trace', '查看 Workflow 调用 Trace', 'view_trace', 'workflow', 'MEDIUM', '查看 Workflow 调用 Trace', 'ACTIVE')
 ON CONFLICT (tenant_id, code) DO NOTHING;
 
+-- ---------- usage（1 个） + price（2 个） ----------
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'usage:view', '查看 usage 账本与用量汇总', 'view', 'usage', 'LOW', '查看 usage 账本与用量汇总', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'price:view', '查看模型价格版本', 'view', 'price', 'LOW', '查看模型价格版本', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'price:manage', '管理模型价格版本', 'manage', 'price', 'CRITICAL', '管理模型价格版本（改价影响后续账单）', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+
 COMMIT;
 
--- 校验：SELECT count(*) FROM sys_permission WHERE tenant_id = 0;  -- 期望 127
+-- 校验：SELECT count(*) FROM sys_permission WHERE tenant_id = 0;  -- 期望 130

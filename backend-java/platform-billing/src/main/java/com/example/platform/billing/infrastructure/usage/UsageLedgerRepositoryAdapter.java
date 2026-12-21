@@ -62,6 +62,40 @@ public class UsageLedgerRepositoryAdapter implements UsageLedgerRepository {
         }
     }
 
+    @Override
+    public Optional<UsageLedgerEntry> findById(long tenantId, long id) {
+        return Optional.ofNullable(mapper.findById(tenantId, id))
+                .map(UsageLedgerRepositoryAdapter::toView);
+    }
+
+    @Override
+    public java.util.List<UsageLedgerEntry> listUnpriced(long tenantId, int limit) {
+        return mapper.listUnpriced(tenantId, limit).stream()
+                .map(UsageLedgerRepositoryAdapter::toView).toList();
+    }
+
+    @Override
+    public java.util.List<UsageLedgerEntry> list(long tenantId, int limit, int offset) {
+        return mapper.list(tenantId, limit, offset).stream()
+                .map(UsageLedgerRepositoryAdapter::toView).toList();
+    }
+
+    @Override
+    public long count(long tenantId) {
+        return mapper.count(tenantId);
+    }
+
+    @Override
+    public long countByStatus(long tenantId, String usageStatus) {
+        return mapper.countByStatus(tenantId, usageStatus);
+    }
+
+    @Override
+    public java.util.List<UsageLedgerEntry> listByRun(long tenantId, long runId) {
+        return mapper.listByRun(tenantId, runId).stream()
+                .map(UsageLedgerRepositoryAdapter::toView).toList();
+    }
+
     private static UsageLedgerEntry toView(UsageLedgerMapper.UsageRow r) {
         return new UsageLedgerEntry(
                 r.getId() == null ? 0L : r.getId(),

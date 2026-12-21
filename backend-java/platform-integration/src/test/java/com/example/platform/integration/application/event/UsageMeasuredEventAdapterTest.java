@@ -55,6 +55,36 @@ class UsageMeasuredEventAdapterTest {
         public boolean insertOnce(UsageLedgerEntry e) {
             return byCall.putIfAbsent(e.callId() + "#" + e.attemptNo(), e) == null;
         }
+
+        @Override
+        public Optional<UsageLedgerEntry> findById(long tenantId, long id) {
+            return byCall.values().stream().filter(r -> r.id() == id).findFirst();
+        }
+
+        @Override
+        public java.util.List<UsageLedgerEntry> listUnpriced(long tenantId, int limit) {
+            return java.util.List.copyOf(byCall.values());
+        }
+
+        @Override
+        public java.util.List<UsageLedgerEntry> list(long tenantId, int limit, int offset) {
+            return java.util.List.copyOf(byCall.values());
+        }
+
+        @Override
+        public long count(long tenantId) {
+            return byCall.size();
+        }
+
+        @Override
+        public long countByStatus(long tenantId, String usageStatus) {
+            return byCall.values().stream().filter(r -> usageStatus.equals(r.usageStatus())).count();
+        }
+
+        @Override
+        public java.util.List<UsageLedgerEntry> listByRun(long tenantId, long runId) {
+            return byCall.values().stream().filter(r -> Long.valueOf(runId).equals(r.runId())).toList();
+        }
     }
 
     private static RunBindingQuery binding(Long taskId, String manifestHash) {

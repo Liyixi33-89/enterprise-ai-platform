@@ -463,9 +463,72 @@ paths:
       tags: [governance]
       operationId: getUsageSummary
       summary: 用量汇总（唯一账本，按币种分组）
+      description: "需 usage:view；金额为 Decimal 字符串，按币种分组（不同币种不相加）。"
       responses:
         '200':
           description: 用量汇总
+        '403':
+          $ref: '#/components/responses/Error'
+  /usage/records:
+    get:
+      tags: [governance]
+      operationId: listUsageRecords
+      summary: Usage 账本分页查询（需 usage:view）
+      parameters:
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1 } }
+        - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200':
+          description: 账本分页
+        '403':
+          $ref: '#/components/responses/Error'
+  /usage/runs/{runId}:
+    get:
+      tags: [governance]
+      operationId: getRunUsage
+      summary: 某 Run 的用量明细（需 usage:view；知道 runId 不等于有权读成本）
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Run 用量明细
+        '403':
+          $ref: '#/components/responses/Error'
+  /usage/prices:
+    get:
+      tags: [governance]
+      operationId: listPriceVersions
+      summary: 价格版本列表（需 price:view）
+      parameters:
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1 } }
+        - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200':
+          description: 价格版本分页
+    post:
+      tags: [governance]
+      operationId: createPriceVersion
+      summary: 创建价格版本（DRAFT；需 price:manage，CRITICAL）
+      description: "发布后不可原地修改；新价格 = 同 priceCode 的 maxVersion+1。"
+      responses:
+        '201':
+          description: 已创建（DRAFT）
+        '403':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /usage/prices/{priceId}/publish:
+    post:
+      tags: [governance]
+      operationId: publishPriceVersion
+      summary: 发布价格版本（DRAFT→PUBLISHED CAS；需 price:manage）
+      parameters:
+        - { name: priceId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 已发布
+        '409':
+          $ref: '#/components/responses/Error'
   /audit-logs:
     get:
       tags: [governance]

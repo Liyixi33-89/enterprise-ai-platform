@@ -4,7 +4,7 @@
 --
 -- 来源：docs/01-产品需求/AUTH-SPEC-001 §14.1~§14.7（脚本机械生成）
 -- 生成时间：2026-12-15
--- 动作总数：127   资源类型：27
+-- 动作总数：130   资源类型：29
 --
 -- ⚠️ 本文件由脚本生成，禁止手工编辑。修改须先改 AUTH-SPEC-001 §14 后重新生成。
 -- ⚠️ §14.8「统一动作的边界」为说明性内容，已排除。
@@ -595,6 +595,20 @@ INSERT INTO sys_permission
 VALUES (0, 'workflow:view_trace', '查看 Workflow 调用 Trace', 'view_trace', 'workflow', 'MEDIUM', '查看 Workflow 调用 Trace', 'ACTIVE')
 ON CONFLICT (tenant_id, code) DO NOTHING;
 
+-- ---------- usage（1 个） + price（2 个） ----------
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'usage:view', '查看 usage 账本与用量汇总', 'view', 'usage', 'LOW', '查看 usage 账本与用量汇总', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'price:view', '查看模型价格版本', 'view', 'price', 'LOW', '查看模型价格版本', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'price:manage', '管理模型价格版本', 'manage', 'price', 'CRITICAL', '管理模型价格版本（改价影响后续账单）', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+
 COMMIT;
 
--- 校验：SELECT count(*) FROM sys_permission WHERE tenant_id = 0;  -- 期望 127
+-- 校验：SELECT count(*) FROM sys_permission WHERE tenant_id = 0;  -- 期望 130

@@ -22,7 +22,7 @@
       <groupId>com.example.platform</groupId>
       <artifactId>platform-security</artifactId>
     </dependency>
-    <!-- application 层事务：Usage 入账 @Transactional -->
+    <!-- application 层事务：Usage 入账/计价 @Transactional -->
     <dependency>
       <groupId>org.springframework</groupId>
       <artifactId>spring-tx</artifactId>
@@ -30,6 +30,24 @@
     <dependency>
       <groupId>org.springframework</groupId>
       <artifactId>spring-context</artifactId>
+    </dependency>
+    <!-- api 层（Controller/DTO）：Spring Web + Bean Validation + Security 注解 -->
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.security</groupId>
+      <artifactId>spring-security-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>jakarta.validation</groupId>
+      <artifactId>jakarta.validation-api</artifactId>
+    </dependency>
+    <!-- application 层解析 usage metadata_json（providerId/modelVersionId） -->
+    <dependency>
+      <groupId>com.fasterxml.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
     </dependency>
     <!-- infrastructure 层：MyBatis Mapper -->
     <dependency>

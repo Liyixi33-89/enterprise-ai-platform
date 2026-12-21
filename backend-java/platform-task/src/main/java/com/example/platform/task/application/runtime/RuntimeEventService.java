@@ -2,12 +2,12 @@ package com.example.platform.task.application.runtime;
 
 import com.example.platform.common.error.ErrorCode;
 import com.example.platform.common.error.PlatformException;
+import com.example.platform.common.inbox.InboxPort;
+import com.example.platform.common.inbox.InboxPort.InboxInsertion;
+import com.example.platform.common.inbox.InboxPort.InboxRecord;
 import com.example.platform.task.domain.runtime.ProcessOutcome;
 import com.example.platform.task.domain.runtime.RuntimeEventEnvelope;
 import com.example.platform.task.domain.runtime.RuntimeEventProcessor;
-import com.example.platform.task.domain.runtime.RuntimeEventRepository;
-import com.example.platform.task.domain.runtime.RuntimeEventRepository.InboxRecord;
-import com.example.platform.task.domain.runtime.RuntimeEventRepository.RuntimeEventInsertion;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -37,9 +37,13 @@ import java.util.UUID;
  *   <li>未知事件类型 → 保存并标 DEAD（DB-011 §14.3：不静默丢弃）。</li>
  * </ul>
  *
+ * <p>⚠️ 本类不直接操作 {@code platform_inbox}：经 common 端口 {@link InboxPort} 访问，
+ * 物理表由基础设施组件 {@code platform-inbox} 唯一维护（ARCH-002 §7.2 / ARCH-005 §3.1）。
+ *
  * <p>消费者按事件类型分发到 {@link RuntimeEventProcessor}（task 自身处理 RunStatusChanged；
  * integration 适配 UsageMeasured 到 billing 账本）。登记、业务变更与消费状态在同一本地事务提交
- * （DB-011 §10.1）。
+ * （DB-011 §10.1）——事务边界只在本方法；处理器不得自开事务后抛异常再被本方法捕获
+ * （否则提交时 UnexpectedRollbackException）。
  */
 public class RuntimeEventService {
 
@@ -49,14 +53,14 @@ public class RuntimeEventService {
     /** 已完结的 Inbox 状态：重投直接幂等跳过。 */
     private static final Set<String> FINAL_STATUSES = Set.of("PROCESSED", "IGNORED", "DEAD");
 
-    private final RuntimeEventRepository repository;
+    private final InboxPort inbox;
     private final List<RuntimeEventProcessor> processors;
     private final Clock clock;
 
-    public RuntimeEventService(RuntimeEventRepository repository,
+    public RuntimeEventService(InboxPort inbox,
                                List<RuntimeEventProcessor> processors,
                                Clock clock) {
-        this.repository = Objects.requireNonNull(repository, "repository");
+        this.inbox = Objects.requireNonNull(inbox, "inbox");
         this.processors = processors == null ? List.of() : List.copyOf(processors);
         this.clock = Objects.requireNonNull(clock, "clock");
     }
@@ -88,7 +92,7 @@ public class RuntimeEventService {
         String producerName = producer == null || producer.isBlank() ? "python-ai-engine" : producer;
         String payloadHash = sha256(canonicalize(payloadJson));
 
-        Optional<InboxRecord> existing = repository.findByMessageId(tenantId, messageId);
+        Optional<InboxRecord> existing = inbox.findByMessageId(tenantId, messageId);
         boolean created;
         if (existing.isPresent()) {
             if (!existing.get().payloadHash().equals(payloadHash)) {
@@ -102,12 +106,12 @@ public class RuntimeEventService {
             }
             created = false;
         } else {
-            created = repository.registerOnce(new RuntimeEventInsertion(
+            created = inbox.registerOnce(new InboxInsertion(
                     messageId, tenantId, eventType == null ? "RUNTIME_EVENT" : eventType,
                     schemaVersion, producerName, payloadJson, payloadHash));
             if (!created) {
                 // 并发登记：重新读取，按既有记录处理（同内容则走下方分发）
-                InboxRecord concurrent = repository.findByMessageId(tenantId, messageId)
+                InboxRecord concurrent = inbox.findByMessageId(tenantId, messageId)
                         .orElseThrow(() -> new IllegalStateException("inbox registration raced"));
                 if (!concurrent.payloadHash().equals(payloadHash)) {
                     throw new PlatformException(ErrorCode.COMMON_IDEMPOTENCY_CONFLICT, 409,
@@ -121,9 +125,9 @@ public class RuntimeEventService {
 
         ProcessOutcome outcome = dispatch(tenantId, messageId, eventType, schemaVersion,
                 producerName, payload);
-        repository.updateStatus(tenantId, messageId, outcome.inboxStatus(),
+        inbox.updateStatus(tenantId, messageId, outcome.inboxStatus(),
                 outcome == ProcessOutcome.DEAD ? "UNSUPPORTED_EVENT" : null,
-                outcome == ProcessOutcome.DEAD ? "No processor for event type: " + eventType : null);
+                outcome == ProcessOutcome.DEAD ? "No processor or invalid event: " + eventType : null);
         return new RuntimeEventResult(eventId, created, outcome);
     }
 

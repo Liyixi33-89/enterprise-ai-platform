@@ -1,6 +1,7 @@
 package com.example.platform.task.infrastructure.projection;
 
 import com.example.platform.task.domain.projection.RunProjectionRepository;
+import com.example.platform.task.domain.projection.TaskStatusAggregation;
 
 import java.util.Optional;
 
@@ -54,6 +55,16 @@ public class RunProjectionRepositoryAdapter implements RunProjectionRepository {
     @Override
     public void updateTaskStatus(long tenantId, long taskId, String status) {
         mapper.updateTaskStatus(tenantId, taskId, status);
+    }
+
+    @Override
+    public java.util.List<TaskStatusAggregation.RunState> listRunStatesByTask(long tenantId,
+                                                                             long taskId) {
+        return mapper.listRunStatesByTask(tenantId, taskId).stream()
+                .map(r -> new TaskStatusAggregation.RunState(
+                        r.getStatus(), Boolean.TRUE.equals(r.getReconciliationRequired()),
+                        r.getWaitingReason()))
+                .toList();
     }
 
     private static Optional<RunRef> toRunRef(RunProjectionMapper.RunRow row) {

@@ -35,6 +35,9 @@ public interface RunProjectionRepository {
     /** 同步 Task 投影状态。 */
     void updateTaskStatus(long tenantId, long taskId, String status);
 
+    /** 列出 Task 下全部 Run 的投影状态（多 Run 聚合用；无投影的 Run 返回 null 状态）。 */
+    java.util.List<TaskStatusAggregation.RunState> listRunStatesByTask(long tenantId, long taskId);
+
     /** platform_run 行（投影绑定校验用）。 */
     record RunRef(long id, long tenantId, Long taskId, String manifestHash) {
     }

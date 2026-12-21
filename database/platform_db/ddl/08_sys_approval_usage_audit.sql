@@ -572,7 +572,7 @@ CREATE TABLE ai_billing_charge (
 
     usage_ledger_id BIGINT NOT NULL,
     price_version_id BIGINT NOT NULL,
-    billing_plan_id BIGINT NOT NULL,
+    billing_plan_id BIGINT,
 
     charge_code VARCHAR(100) NOT NULL,
     charge_type VARCHAR(50) NOT NULL,
@@ -595,7 +595,7 @@ CREATE TABLE ai_billing_charge (
 
     CONSTRAINT fk_ai_billing_charge_usage
         FOREIGN KEY (tenant_id, usage_ledger_id)
-        REFERENCES ai_billing_charge(tenant_id, id)
+        REFERENCES ai_usage_record(tenant_id, id)
         ON DELETE RESTRICT,
 
     CONSTRAINT fk_ai_billing_charge_price
@@ -679,7 +679,7 @@ CREATE TABLE ai_billing_adjustment (
 
     CONSTRAINT fk_ai_billing_adjustment_charge
         FOREIGN KEY (tenant_id, usage_charge_id)
-        REFERENCES ai_usage_record(tenant_id, id)
+        REFERENCES ai_billing_charge(tenant_id, id)
         ON DELETE RESTRICT,
 
     CONSTRAINT uk_ai_billing_adjustment_id

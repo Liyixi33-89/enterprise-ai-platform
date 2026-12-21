@@ -1,4 +1,4 @@
-package com.example.platform.task.infrastructure.runtime;
+package com.example.platform.inbox.infrastructure;
 
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -9,13 +9,12 @@ import org.apache.ibatis.annotations.Update;
 import java.util.UUID;
 
 /**
- * platform_inbox MyBatis Mapper（运行期事件幂等登记 + 消费状态）。
+ * platform_inbox MyBatis Mapper（Inbox 基础设施组件唯一维护；表所有权见 ARCH-002 §7.2 / ARCH-005 §3.1）。
  *
- * <p>table ownership：task 模块使用 platform_inbox 承载 Python 上报的运行事件（幂等键 message_id）。
- * 注意：platform_inbox 是共享表（DB-011）。SQL 全部参数化；所有查询带 tenant_id。
+ * <p>SQL 全部参数化；所有查询带 tenant_id。消费状态枚举与 DDL ck_platform_inbox_status 一致。
  */
 @Mapper
-public interface RuntimeEventMapper {
+public interface PlatformInboxMapper {
 
     @Select("SELECT count(*) FROM platform_inbox WHERE tenant_id = #{tenantId} AND message_id = #{messageId}")
     int countByMessageId(@Param("tenantId") long tenantId, @Param("messageId") UUID messageId);
@@ -30,7 +29,7 @@ public interface RuntimeEventMapper {
             + "payload_json, payload_hash, status) "
             + "VALUES (#{messageId}, #{tenantId}, #{messageType}, 'EVENT', #{schemaVersion}, "
             + "#{producer}, CAST(#{payloadJson} AS jsonb), #{payloadHash}, 'RECEIVED')")
-    int insert(RuntimeEventRow row);
+    int insert(InboxRow row);
 
     @Update("UPDATE platform_inbox SET status = #{status}, error_code = #{errorCode}, "
             + "error_message = #{errorMessage}, "
@@ -45,8 +44,8 @@ public interface RuntimeEventMapper {
                      @Param("status") String status, @Param("errorCode") String errorCode,
                      @Param("errorMessage") String errorMessage);
 
-    /** platform_inbox 插入参数。 */
-    class RuntimeEventRow {
+    /** platform_inbox 行（插入与读取共用）。 */
+    class InboxRow {
         private UUID messageId;
         private Long tenantId;
         private String messageType;
@@ -54,6 +53,8 @@ public interface RuntimeEventMapper {
         private String producer;
         private String payloadJson;
         private String payloadHash;
+        private String status;
+        private Integer retryCount;
 
         public UUID getMessageId() { return messageId; }
         public void setMessageId(UUID messageId) { this.messageId = messageId; }
@@ -69,35 +70,9 @@ public interface RuntimeEventMapper {
         public void setPayloadJson(String payloadJson) { this.payloadJson = payloadJson; }
         public String getPayloadHash() { return payloadHash; }
         public void setPayloadHash(String payloadHash) { this.payloadHash = payloadHash; }
-    }
-
-    /** platform_inbox 读取行。 */
-    class InboxRow {
-        private UUID messageId;
-        private Long tenantId;
-        private String messageType;
-        private String schemaVersion;
-        private String producer;
-        private String payloadHash;
-        private String status;
-        private Integer retryCount;
-
-        public UUID getMessageId() { return messageId; }
-        public void setMessageId(UUID messageId) { this.messageId = messageId; }
-        public Long getTenantId() { return tenantId; }
-        public void setTenantId(Long tenantId) { this.tenantId = tenantId; }
-        public String getMessageType() { return messageType; }
-        public void setMessageType(String messageType) { this.messageType = messageType; }
-        public String getSchemaVersion() { return schemaVersion; }
-        public void setSchemaVersion(String schemaVersion) { this.schemaVersion = schemaVersion; }
-        public String getProducer() { return producer; }
-        public void setProducer(String producer) { this.producer = producer; }
-        public String getPayloadHash() { return payloadHash; }
-        public void setPayloadHash(String payloadHash) { this.payloadHash = payloadHash; }
         public String getStatus() { return status; }
         public void setStatus(String status) { this.status = status; }
         public Integer getRetryCount() { return retryCount; }
         public void setRetryCount(Integer retryCount) { this.retryCount = retryCount; }
     }
-
-    }
+}
