@@ -37,6 +37,13 @@ public interface InboxPort {
     void updateStatus(long tenantId, UUID messageId, String status, String errorCode,
                       String errorMessage);
 
+    /**
+     * 列出待消费/待重试记录（RECEIVED / RETRY_WAIT，按接收时间升序）。
+     *
+     * <p>⚠️ 供内部重试调度扫描（跨租户内部状态索引）；业务读取仍须带 tenant_id。
+     */
+    java.util.List<PendingInbox> listPending(int limit);
+
     /** 登记参数。 */
     record InboxInsertion(
             UUID messageId,
@@ -55,6 +62,19 @@ public interface InboxPort {
             String messageType,
             String schemaVersion,
             String producer,
+            String payloadHash,
+            String status,
+            int retryCount) {
+    }
+
+    /** 待消费/待重试记录（含 payload，供重试调度重投）。 */
+    record PendingInbox(
+            UUID messageId,
+            long tenantId,
+            String messageType,
+            String schemaVersion,
+            String producer,
+            String payloadJson,
             String payloadHash,
             String status,
             int retryCount) {

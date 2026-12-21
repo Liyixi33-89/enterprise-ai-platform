@@ -78,7 +78,7 @@ database/
 ├── scripts/
 │   └── check_ddl.py                 ← 静态校验（C3/C4/唯一约束支撑/migrations 规范）
 ├── platform_db/                     ← Java 唯一管理（Flyway）
-│   ├── ddl/                         ← 【权威源】工具无关纯 SQL（15 文件 / 82 表）
+│   ├── ddl/                         ← 【权威源】工具无关纯 SQL（15 文件 / 89 表）
 │   │   ├── 00_extensions.sql
 │   │   ├── 01_sys_identity.sql
 │   │   ├── 02_sys_authorization.sql
@@ -97,7 +97,7 @@ database/
 │   ├── migrations/                  ← 【工具产物】Flyway V###__ + R__（15+1 文件）
 │   ├── rollback/                    ← 【手工执行】R###__ 反向 SQL（15+1 文件）
 │   └── seeds/
-│       └── 01_dictionary.sql        ← 系统租户 + 130 条动作码
+│       └── 01_dictionary.sql        ← 系统租户 + 136 条动作码
 └── ai_engine_db/                    ← Python 唯一管理（Alembic）
     ├── ddl/                         ← 【权威源】（7 文件 / 26 表）
     │   ├── 00_extensions.sql        ← pgvector

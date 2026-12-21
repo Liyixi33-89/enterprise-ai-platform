@@ -4,7 +4,7 @@
 --
 -- 来源：docs/01-产品需求/AUTH-SPEC-001 §14.1~§14.7（脚本机械生成）
 -- 生成时间：2026-12-15
--- 动作总数：130   资源类型：29
+-- 动作总数：136   资源类型：31
 --
 -- ⚠️ 本文件由脚本生成，禁止手工编辑。修改须先改 AUTH-SPEC-001 §14 后重新生成。
 -- ⚠️ §14.8「统一动作的边界」为说明性内容，已排除。
@@ -609,6 +609,32 @@ INSERT INTO sys_permission
 VALUES (0, 'price:manage', '管理模型价格版本', 'manage', 'price', 'CRITICAL', '管理模型价格版本（改价影响后续账单）', 'ACTIVE')
 ON CONFLICT (tenant_id, code) DO NOTHING;
 
+-- ---------- budget（2 个） + bill（3 个） + usage:correct（1 个） ----------
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'budget:view', '查看预算账户与预留', 'view', 'budget', 'LOW', '查看预算账户、预留与结算', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'budget:manage', '管理预算账户与预留', 'manage', 'budget', 'HIGH', '管理预算账户、预留、结算与释放', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'bill:view', '查看供应商账单与核对结果', 'view', 'bill', 'LOW', '查看账单导入批次与核对结果', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'bill:import', '导入供应商账单', 'import', 'bill', 'HIGH', '导入供应商账单并触发核对', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'bill:reconcile', '处理账单差异', 'reconcile', 'bill', 'HIGH', '处理供应商账单差异（不覆盖正式账本）', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+INSERT INTO sys_permission
+    (tenant_id, code, name, action, resource_type, risk_level, description, status)
+VALUES (0, 'usage:correct', '人工修正 Usage 账本', 'correct', 'usage', 'CRITICAL', '人工更正账本（append-only + 审计；需评审权限）', 'ACTIVE')
+ON CONFLICT (tenant_id, code) DO NOTHING;
+
 COMMIT;
 
--- 校验：SELECT count(*) FROM sys_permission WHERE tenant_id = 0;  -- 期望 130
+-- 校验：SELECT count(*) FROM sys_permission WHERE tenant_id = 0;  -- 期望 136

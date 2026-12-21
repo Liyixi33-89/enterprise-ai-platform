@@ -91,6 +91,15 @@ class SecurityConfigTest {
     private com.example.platform.billing.application.usage.PriceVersionService priceVersionService;
 
     @MockitoBean
+    private com.example.platform.billing.application.budget.BudgetService budgetService;
+
+    @MockitoBean
+    private com.example.platform.billing.application.bill.BillReconciliationService billReconciliationService;
+
+    @MockitoBean
+    private com.example.platform.billing.application.correction.UsageCorrectionService usageCorrectionService;
+
+    @MockitoBean
     private java.time.Clock clock;
 
     @RestController

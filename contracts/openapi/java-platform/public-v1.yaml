@@ -537,6 +537,171 @@ paths:
       responses:
         '200':
           description: 审计日志
+  /budgets:
+    get:
+      tags: [governance]
+      operationId: listBudgetAccounts
+      summary: 预算账户列表（需 budget:view）
+      parameters:
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1 } }
+        - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200':
+          description: 预算账户分页
+        '403':
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [governance]
+      operationId: createBudgetAccount
+      summary: 创建预算账户（需 budget:manage）
+      responses:
+        '201':
+          description: 已创建
+        '409':
+          $ref: '#/components/responses/Error'
+  /budgets/{accountId}:
+    get:
+      tags: [governance]
+      operationId: getBudgetAccount
+      summary: 预算账户详情（需 budget:view；预留与实际消费分列）
+      parameters:
+        - { name: accountId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 预算账户
+        '404':
+          $ref: '#/components/responses/Error'
+  /budgets/reservations:
+    get:
+      tags: [governance]
+      operationId: listBudgetReservations
+      summary: 预算预留列表（需 budget:view）
+      parameters:
+        - { name: accountId, in: query, required: true, schema: { type: string } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200 } }
+      responses:
+        '200':
+          description: 预留列表
+    post:
+      tags: [governance]
+      operationId: reserveBudget
+      summary: 预算预留（幂等：同 reservationKey 返回既有；额度不足 429 RUN_BUDGET_EXCEEDED）
+      description: "需 budget:manage；预留失败不得继续启动受预算控制的运行。"
+      responses:
+        '201':
+          description: 已预留
+        '429':
+          $ref: '#/components/responses/Error'
+  /budgets/reservations/{reservationId}/settle:
+    post:
+      tags: [governance]
+      operationId: settleBudgetReservation
+      summary: 预算结算（保留实际与预留差异；需 budget:manage）
+      parameters:
+        - { name: reservationId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 已结算
+        '409':
+          $ref: '#/components/responses/Error'
+  /budgets/reservations/{reservationId}/release:
+    post:
+      tags: [governance]
+      operationId: releaseBudgetReservation
+      summary: 释放预留（不消费；需 budget:manage）
+      parameters:
+        - { name: reservationId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 已释放
+  /budgets/reservations/{reservationId}/settlement:
+    get:
+      tags: [governance]
+      operationId: getBudgetSettlement
+      summary: 预算结算查询（需 budget:view）
+      parameters:
+        - { name: reservationId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 结算记录
+        '404':
+          $ref: '#/components/responses/Error'
+  /bills/imports:
+    get:
+      tags: [governance]
+      operationId: listBillImports
+      summary: 供应商账单导入批次列表（需 bill:view）
+      parameters:
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 1 } }
+        - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        '200':
+          description: 导入批次分页
+    post:
+      tags: [governance]
+      operationId: importProviderBill
+      summary: 导入供应商账单并核对（同 sourceHash 幂等；需 bill:import）
+      responses:
+        '202':
+          description: 已导入并核对
+        '403':
+          $ref: '#/components/responses/Error'
+  /bills/imports/{importId}:
+    get:
+      tags: [governance]
+      operationId: getBillImport
+      summary: 账单导入批次详情（需 bill:view）
+      parameters:
+        - { name: importId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 导入批次
+        '404':
+          $ref: '#/components/responses/Error'
+  /bills/imports/{importId}/reconciliations:
+    get:
+      tags: [governance]
+      operationId: listBillReconciliations
+      summary: 账单核对结果列表（需 bill:view）
+      parameters:
+        - { name: importId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 核对结果列表
+  /bills/reconciliations/{reconciliationId}/resolve:
+    post:
+      tags: [governance]
+      operationId: resolveBillReconciliation
+      summary: 处理账单差异（OPEN → RESOLVED/IGNORED/ESCALATED；需 bill:reconcile）
+      description: "只更新核对状态，不覆盖正式 Usage Ledger。"
+      parameters:
+        - { name: reconciliationId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 已处理
+        '409':
+          $ref: '#/components/responses/Error'
+  /usage/corrections:
+    post:
+      tags: [governance]
+      operationId: correctUsageLedger
+      summary: 人工修正 Usage 账本（append-only + 审计；需 usage:correct，CRITICAL）
+      description: "不改写历史账本行；记录操作人/时间/原因；同 correctionCode 幂等。"
+      responses:
+        '201':
+          description: 已记录更正
+        '404':
+          $ref: '#/components/responses/Error'
+  /usage/records/{usageId}/corrections:
+    get:
+      tags: [governance]
+      operationId: listUsageCorrections
+      summary: 某账本行的更正记录（需 usage:view）
+      parameters:
+        - { name: usageId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 更正记录列表
 
 components:
   responses:

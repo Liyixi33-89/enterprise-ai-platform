@@ -65,16 +65,16 @@ class FlywayMigrationIT {
 
         var info = flyway.info();
         MigrationInfo[] applied = info.applied();
-        assertTrue(applied.length >= 18,
-                "应至少应用 18 个迁移（V001~V016 + 2 个 R__ 种子）");
+        assertTrue(applied.length >= 19,
+                "应至少应用 19 个迁移（V001~V019 + 2 个 R__ 种子）");
 
         try (Connection conn = DriverManager.getConnection(url);
              Statement st = conn.createStatement()) {
 
-            assertEquals(82, queryInt(st,
+            assertEquals(89, queryInt(st,
                     "select count(*) from information_schema.tables "
                             + "where table_schema='public' and table_name <> 'flyway_schema_history'"),
-                    "platform_db 迁移后业务表应为 82 张（与 ddl 权威源一致；flyway_schema_history 不计）");
+                    "platform_db 迁移后业务表应为 89 张（与 ddl 权威源一致；flyway_schema_history 不计）");
 
             for (String table : new String[]{
                     "sys_tenant", "sys_user", "sys_tenant_member", "sys_member_invitation",
@@ -86,8 +86,8 @@ class FlywayMigrationIT {
             }
 
             assertEquals(7, queryInt(st, "select count(*) from sys_role"), "内置角色应为 7 个");
-            assertEquals(130, queryInt(st, "select count(*) from sys_permission where tenant_id = 0"),
-                    "种子权限应为 130 条");
+            assertEquals(136, queryInt(st, "select count(*) from sys_permission where tenant_id = 0"),
+                    "种子权限应为 136 条");
         }
     }
 

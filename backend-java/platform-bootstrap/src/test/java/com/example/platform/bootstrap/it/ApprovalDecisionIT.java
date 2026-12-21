@@ -40,6 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
                 "spring.datasource.password=${PLATFORM_IT_DB_PASSWORD:}",
                 "spring.flyway.enabled=false",
                 "platform.persistence.enabled=true",
+                "platform.scheduling.enabled=false",
                 "platform.security.jwt-secret=it-secret-key-0123456789abcdef0123456789abcdef"
         })
 class ApprovalDecisionIT {

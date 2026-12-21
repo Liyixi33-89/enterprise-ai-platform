@@ -5,6 +5,7 @@ import com.example.platform.common.error.PlatformException;
 import com.example.platform.common.inbox.InboxPort;
 import com.example.platform.common.inbox.InboxPort.InboxInsertion;
 import com.example.platform.common.inbox.InboxPort.InboxRecord;
+import com.example.platform.common.inbox.InboxPort.PendingInbox;
 import com.example.platform.task.domain.runtime.ProcessOutcome;
 import com.example.platform.task.domain.runtime.RuntimeEventEnvelope;
 import com.example.platform.task.domain.runtime.RuntimeEventProcessor;
@@ -129,6 +130,43 @@ public class RuntimeEventService {
                 outcome == ProcessOutcome.DEAD ? "UNSUPPORTED_EVENT" : null,
                 outcome == ProcessOutcome.DEAD ? "No processor or invalid event: " + eventType : null);
         return new RuntimeEventResult(eventId, created, outcome);
+    }
+
+    /**
+     * 重试待处理/待重试的 Inbox 记录（RECEIVED / RETRY_WAIT）。
+     *
+     * <p>供 MQ 消费入口与定时重试调度调用：缺口 RETRY_WAIT 的事件在补报或对账后
+     * 重新分发；成功后状态推进为 PROCESSED/IGNORED。
+     *
+     * @return 本次处理成功的条数
+     */
+    @Transactional
+    public int retryPending(int limit) {
+        int bounded = Math.max(1, Math.min(limit, 200));
+        int processed = 0;
+        for (PendingInbox row : inbox.listPending(bounded)) {
+            Map<String, Object> payload;
+            try {
+                payload = parsePayload(row.payloadJson());
+            } catch (PlatformException ex) {
+                inbox.updateStatus(row.tenantId(), row.messageId(), ProcessOutcome.DEAD.inboxStatus(),
+                        "UNSUPPORTED_EVENT", "Invalid payload on retry");
+                continue;
+            }
+            String eventType = resolveEventType(null, payload);
+            if (eventType == null || eventType.isBlank()) {
+                eventType = row.messageType();
+            }
+            ProcessOutcome outcome = dispatch(row.tenantId(), row.messageId(), eventType,
+                    row.schemaVersion(), row.producer(), payload);
+            inbox.updateStatus(row.tenantId(), row.messageId(), outcome.inboxStatus(),
+                    outcome == ProcessOutcome.DEAD ? "UNSUPPORTED_EVENT" : null,
+                    outcome == ProcessOutcome.DEAD ? "No processor or invalid event: " + eventType : null);
+            if (outcome == ProcessOutcome.PROCESSED || outcome == ProcessOutcome.IGNORED) {
+                processed++;
+            }
+        }
+        return processed;
     }
 
     /** 分发到已注册处理器；未知类型保存为 DEAD（不静默丢弃）。 */

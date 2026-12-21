@@ -62,6 +62,19 @@ class RuntimeEventServiceTest {
                     r.schemaVersion(), r.producer(), r.payloadHash(), status,
                     "RETRY_WAIT".equals(status) ? r.retryCount() + 1 : r.retryCount()));
         }
+
+        @Override
+        public List<PendingInbox> listPending(int limit) {
+            List<PendingInbox> out = new ArrayList<>();
+            for (InboxRecord r : rows.values()) {
+                if ("RECEIVED".equals(r.status()) || "RETRY_WAIT".equals(r.status())) {
+                    out.add(new PendingInbox(r.messageId(), r.tenantId(), r.messageType(),
+                            r.schemaVersion(), r.producer(), "" + r.messageId(), r.payloadHash(),
+                            r.status(), r.retryCount()));
+                }
+            }
+            return out;
+        }
     }
 
     /** 测试处理器：记录收到的 envelope，返回固定 outcome。 */

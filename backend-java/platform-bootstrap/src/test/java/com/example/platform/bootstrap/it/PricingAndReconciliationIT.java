@@ -58,6 +58,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
                 "spring.datasource.password=${PLATFORM_IT_DB_PASSWORD:}",
                 "spring.flyway.enabled=false",
                 "platform.persistence.enabled=true",
+                "platform.scheduling.enabled=false",
                 "platform.environment=local",
                 "platform.security.service-identity-secret=internal-it-secret-0123456789abcdef",
                 "platform.security.jwt-secret=it-secret-key-0123456789abcdef0123456789abcdef"

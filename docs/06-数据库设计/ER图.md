@@ -71,6 +71,16 @@ erDiagram
   ai_billing_charge ||--o{ ai_billing_adjustment : adjusts
   ai_price_version ||--o{ ai_usage_record : prices
   ai_billing_plan ||--o{ ai_usage_record : applies
+  sys_tenant ||--o{ ai_budget_account : owns
+  ai_budget_account ||--o{ ai_budget_reservation : reserves
+  ai_budget_reservation ||--o| ai_budget_settlement : settles
+  ai_usage_record ||--o| ai_budget_settlement : settled_by
+  ai_usage_record ||--o{ ai_usage_correction : corrects
+  sys_tenant ||--o{ ai_bill_import : imports
+  ai_bill_import ||--o{ ai_bill_record : contains
+  ai_bill_import ||--o{ ai_bill_reconciliation : reconciles
+  ai_bill_record ||--o{ ai_bill_reconciliation : matched_by
+  ai_usage_record ||--o{ ai_bill_reconciliation : referenced_by
   ai_workflow_version ||--o{ ai_workflow_node : defines
   ai_workflow_version ||--o{ ai_workflow_edge : connects
   sys_tenant ||--o{ platform_file : owns

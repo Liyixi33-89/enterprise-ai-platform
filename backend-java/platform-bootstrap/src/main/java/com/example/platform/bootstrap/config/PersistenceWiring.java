@@ -417,6 +417,54 @@ public class PersistenceWiring {
         return new UsageQueryService(ledgerRepository, pricingService);
     }
 
+    // ------------------------------------------------------------------ 预算 / 账单 / 账本更正（V019）
+    @Bean
+    public com.example.platform.billing.domain.budget.BudgetRepository budgetRepository(
+            com.example.platform.billing.infrastructure.budget.BudgetMapper mapper) {
+        return new com.example.platform.billing.infrastructure.budget.BudgetRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public com.example.platform.billing.application.budget.BudgetService budgetService(
+            com.example.platform.billing.domain.budget.BudgetRepository repository,
+            IdGenerator idGenerator, Clock clock) {
+        return new com.example.platform.billing.application.budget.BudgetService(
+                repository, idGenerator, clock);
+    }
+
+    @Bean
+    public com.example.platform.billing.domain.bill.BillRepository billRepository(
+            com.example.platform.billing.infrastructure.bill.BillMapper mapper) {
+        return new com.example.platform.billing.infrastructure.bill.BillRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public com.example.platform.billing.application.bill.BillReconciliationService
+            billReconciliationService(
+                    com.example.platform.billing.domain.bill.BillRepository repository,
+                    AuditSink auditSink, IdGenerator idGenerator, Clock clock) {
+        return new com.example.platform.billing.application.bill.BillReconciliationService(
+                repository, auditSink, idGenerator, clock);
+    }
+
+    @Bean
+    public com.example.platform.billing.domain.correction.UsageCorrectionRepository
+            usageCorrectionRepository(
+                    com.example.platform.billing.infrastructure.correction.UsageCorrectionMapper mapper) {
+        return new com.example.platform.billing.infrastructure.correction.UsageCorrectionRepositoryAdapter(
+                mapper);
+    }
+
+    @Bean
+    public com.example.platform.billing.application.correction.UsageCorrectionService
+            usageCorrectionService(
+                    com.example.platform.billing.domain.correction.UsageCorrectionRepository repository,
+                    UsageLedgerRepository ledgerRepository, AuditSink auditSink,
+                    IdGenerator idGenerator, Clock clock) {
+        return new com.example.platform.billing.application.correction.UsageCorrectionService(
+                repository, ledgerRepository, auditSink, idGenerator, clock);
+    }
+
     // ------------------------------------------------------------------ Inbox 基础设施组件（ARCH-002 §7.2）
     @Bean
     public InboxPort inboxPort(PlatformInboxMapper mapper) {

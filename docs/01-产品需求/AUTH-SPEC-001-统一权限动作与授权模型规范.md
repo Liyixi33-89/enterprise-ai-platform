@@ -252,6 +252,8 @@ API:     DELETE /api/v1/knowledge-bases/{kbId}/documents/{documentId}
 | `monitor` | 监控查询入口 | 运营监控 |
 | `usage` | Usage 账本与用量 | 计费 |
 | `price` | 价格版本 | 计费 |
+| `budget` | 预算账户/预留/结算 | 计费 |
+| `bill` | 供应商账单导入与核对 | 计费 |
 
 **说明**：
 
@@ -696,6 +698,8 @@ Permission Epoch 用于识别授权状态变化。当用户权限、角色绑定
 | `monitor` | 监控查询入口 | 运营监控 |
 | `usage` | Usage 账本与用量 | 计费 |
 | `price` | 价格版本 | 计费 |
+| `budget` | 预算账户/预留/结算 | 计费 |
+| `bill` | 供应商账单导入与核对 | 计费 |
 
 **动作基线**：
 
@@ -726,16 +730,20 @@ Permission Epoch 用于识别授权状态变化。当用户权限、角色绑定
 
 ### 14.9 计费与用量（2026-12-21 补充）
 
-> 补齐 PRD-16 §19.3 的计费域动作缺口（`DEP-PRD-083`）。本批仅登记与当前已实现能力对齐的动作：
-> Usage 账本查看与价格版本管理。预算（`budget:*`）、账单导入/对账（`bill:*`）、人工改账
-> （`usage:correct`）随对应功能（预算表/账单文件/账本修正流程）落地时再登记，
-> 不在功能未实现前预占动作码。
+> 补齐 PRD-16 §19.3 的计费域动作缺口（`DEP-PRD-083`）。2026-12-21 V019 落地预算三表、账单导入/核对三表与账本更正表后，
+> 补登 `budget:*` / `bill:*` / `usage:correct`（种子 130→136，资源类型 29→31）。
 
 | Action Code | 说明 | 风险 | 备注 |
 |---|---|---|---|
 | `usage:view` | 查看 Usage 账本与用量汇总 | LOW | `GET /api/v1/usage/summary`、`GET /api/v1/usage/records` |
 | `price:view` | 查看模型价格版本 | LOW | `GET /api/v1/usage/prices` |
 | `price:manage` | 管理模型价格版本（创建/发布） | **CRITICAL** | 改价即改全部后续账单；历史账本已绑定价格快照不受影响（PRD-16 FR-16-004 约束 6） |
+| `budget:view` | 查看预算账户与预留 | LOW | `GET /api/v1/budgets` |
+| `budget:manage` | 管理预算账户/预留/结算 | HIGH | 预留失败不得继续启动受预算控制的运行 |
+| `bill:view` | 查看供应商账单与核对结果 | LOW | `GET /api/v1/bills/imports` |
+| `bill:import` | 导入供应商账单 | HIGH | 导入批次保留原始引用+摘要，同批不重复导入 |
+| `bill:reconcile` | 处理账单差异 | HIGH | 只更新核对状态，**不覆盖正式 Usage Ledger** |
+| `usage:correct` | 人工修正 Usage 账本 | **CRITICAL** | append-only + 审计；不改写历史账本（PRD-16 FR-16-013） |
 
 **关键边界**：
 

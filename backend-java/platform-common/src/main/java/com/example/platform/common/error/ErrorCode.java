@@ -77,6 +77,8 @@ public final class ErrorCode {
     public static final String APPROVAL_NOT_PERMITTED = "APPROVAL_NOT_PERMITTED";
     /** 同一审批人重复决策（409）。 */
     public static final String APPROVAL_DECISION_DUPLICATED = "APPROVAL_DECISION_DUPLICATED";
+    /** 运行/租户预算超限（429；PRD-16 FR-16-008 预留失败不得继续启动）。 */
+    public static final String RUN_BUDGET_EXCEEDED = "RUN_BUDGET_EXCEEDED";
 
     private ErrorCode() {
     }

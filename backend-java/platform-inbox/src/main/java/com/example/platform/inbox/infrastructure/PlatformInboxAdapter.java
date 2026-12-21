@@ -76,6 +76,19 @@ public class PlatformInboxAdapter implements InboxPort {
         mapper.updateStatus(tenantId, messageId, status, errorCode, errorMessage);
     }
 
+    @Override
+    public java.util.List<PendingInbox> listPending(int limit) {
+        int bounded = Math.max(1, Math.min(limit, 500));
+        return mapper.listPending(bounded).stream()
+                .map(r -> new PendingInbox(
+                        r.getMessageId(),
+                        r.getTenantId() == null ? 0L : r.getTenantId(),
+                        r.getMessageType(), r.getSchemaVersion(), r.getProducer(),
+                        r.getPayloadJson(), r.getPayloadHash(), r.getStatus(),
+                        r.getRetryCount() == null ? 0 : r.getRetryCount()))
+                .toList();
+    }
+
     private static boolean isUniqueViolation(Throwable ex) {
         Throwable cur = ex;
         while (cur != null) {

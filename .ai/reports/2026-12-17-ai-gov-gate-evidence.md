@@ -338,3 +338,47 @@
 ### 遗留（如实）
 - 对账定时调度未接入（仅服务/接口可手动或测试触发）；预算/账单导入/账本更正未实现；
   MQ 消费入口未实现（仅受控补报 API）。
+
+---
+
+## M1.3 第十六轮（2026-12-21）：V019 —— 预算 / 账单导入核对 / 账本更正 / MQ 入口 / 定时巡检
+
+### 1. 数据模型（V019，82→89 表）
+- `ai_budget_account` / `ai_budget_reservation` / `ai_budget_settlement`（预留幂等键 + 原子占用条件更新 + 结算差异可为负）
+- `ai_bill_import` / `ai_bill_record` / `ai_bill_reconciliation`（sourceHash 唯一、providerRecordId 唯一、核对结果枚举含 DUPLICATE）
+- `ai_usage_correction`（append-only，显式关联原账本与更正后账本行）
+- DDL 权威源 / DB-008 §53 / 数据字典 / ER 图 / 回滚 R019 同步；`check_ddl.py` PASS（89 表）。
+
+### 2. 预算域（PRD-16 FR-16-008/009）
+- `BudgetService`：账户创建（编码冲突 409）、预留（同 reservationKey 幂等；额度不足 429 `RUN_BUDGET_EXCEEDED`；
+  单条条件 UPDATE 防并发超额）、结算（保留差异、重复结算幂等）、释放（不计实际消费）。
+- `BudgetController` `/api/v1/budgets`：`budget:view` / `budget:manage`。
+
+### 3. 账单导入与核对（PRD-16 FR-16-012）
+- `BillMatcher` 纯领域匹配（同 provider + 币种 + 周期；MATCHED / AMOUNT_MISMATCH / USAGE_MISMATCH / PROVIDER_ONLY / PLATFORM_ONLY）。
+- `BillReconciliationService`：导入批次 sourceHash 幂等、重复供应商记录跳过、差异处理 OPEN→RESOLVED/IGNORED/ESCALATED，**不改账本**。
+- `BillController` `/api/v1/bills`：`bill:view` / `bill:import` / `bill:reconcile`。
+
+### 4. 账本更正（PRD-16 FR-16-013）
+- `UsageCorrectionService`：只 INSERT 更正记录（不改写 ai_usage_record）；原因必填；同 correctionCode 幂等；
+  每笔写 `ai_audit_log`（`USAGE_CORRECTION` / `usage:correct` / `source=MANUAL_CORRECTION`）。
+- `UsageCorrectionController` `/api/v1/usage/corrections`：`usage:correct`（CRITICAL）。
+
+### 5. MQ 消费入口 + 定时维护巡检
+- `RuntimeEventMqHandler`（integration，纯逻辑）：信封必填校验（event-envelope.schema.json）、幂等登记、
+  毒消息 ACK、可恢复 RETRY；`RocketMqRuntimeEventConsumer`（bootstrap，`SmartLifecycle`，`platform.mq.enabled` 默认 false，
+  订阅 `engine.platform.events`，启动失败不阻断应用，补报 API 兜底）。
+- `RuntimeEventService.retryPending` + `InboxPort.listPending`：待重试事件重投。
+- `SchedulingWiring`（`@EnableScheduling`，`platform.scheduling.enabled` 默认 true，测试显式关闭）→
+  `PlatformMaintenanceSweep`（Inbox 重试 → 投影缺口对账 → 待计价补价；单租户异常隔离）。
+
+### 6. 权限与契约
+- AUTH-SPEC §14.9 补 6 条：`budget:view` / `budget:manage` / `bill:view` / `bill:import` / `bill:reconcile` / `usage:correct`；
+  种子 130→136，资源类型 29→31。
+- `public-v1.yaml` 登记 budgets / bills / usage corrections 端点。
+
+### 验证
+- Java 单测：新增 BudgetServiceTest 5、BillMatcherTest 6、UsageCorrectionServiceTest 3、RuntimeEventMqHandlerTest 3、
+  PlatformMaintenanceSweepTest 2（+19）；`mvn test` 全绿。
+- 真实 PG IT：新增 `BillingBudgetBillIT` 4 项（预算预留/结算/释放/429、账单导入核对/幂等/差异处理、账本更正/审计、巡检重试/补价），纳入 verify.py IT 步骤；全部 IT PASS。
+- DDL：`python database/scripts/check_ddl.py` PASS（platform_db 89 表）。

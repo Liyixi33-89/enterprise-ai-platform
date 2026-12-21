@@ -125,6 +125,21 @@
       <artifactId>mybatis-spring-boot-starter</artifactId>
       <version>${mybatis.starter.version}</version>
     </dependency>
+    <!-- RocketMQ 客户端（MQ 消费入口；不引 spring starter，避免其 Spring Boot 2.x 自动配置）
+         ⚠️ 仅消费引擎事实 topic；生产权限不在 Java 侧（ARCH-005 最小权限） -->
+    <dependency>
+      <groupId>org.apache.rocketmq</groupId>
+      <artifactId>rocketmq-client</artifactId>
+      <version>5.3.1</version>
+      <exclusions>
+        <!-- Client 的 OpenTelemetry tracing 默认关闭（enableMsgTrace=false）；
+             排除 otlp exporter 以免引入 okhttp 等无关 runtime 依赖 -->
+        <exclusion>
+          <groupId>io.opentelemetry</groupId>
+          <artifactId>opentelemetry-exporter-otlp</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-test</artifactId>

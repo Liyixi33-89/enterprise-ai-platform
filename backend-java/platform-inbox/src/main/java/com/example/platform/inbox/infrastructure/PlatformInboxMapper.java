@@ -44,6 +44,44 @@ public interface PlatformInboxMapper {
                      @Param("status") String status, @Param("errorCode") String errorCode,
                      @Param("errorMessage") String errorMessage);
 
+    @Select("SELECT message_id, tenant_id, message_type, schema_version, producer, "
+            + "payload_json::text AS payload_json, payload_hash, status, retry_count "
+            + "FROM platform_inbox WHERE status IN ('RECEIVED', 'RETRY_WAIT') "
+            + "ORDER BY received_at ASC, id ASC LIMIT #{limit}")
+    java.util.List<PendingRow> listPending(@Param("limit") int limit);
+
+    /** 待重试行（含 payload）。 */
+    class PendingRow {
+        private UUID messageId;
+        private Long tenantId;
+        private String messageType;
+        private String schemaVersion;
+        private String producer;
+        private String payloadJson;
+        private String payloadHash;
+        private String status;
+        private Integer retryCount;
+
+        public UUID getMessageId() { return messageId; }
+        public void setMessageId(UUID messageId) { this.messageId = messageId; }
+        public Long getTenantId() { return tenantId; }
+        public void setTenantId(Long tenantId) { this.tenantId = tenantId; }
+        public String getMessageType() { return messageType; }
+        public void setMessageType(String messageType) { this.messageType = messageType; }
+        public String getSchemaVersion() { return schemaVersion; }
+        public void setSchemaVersion(String schemaVersion) { this.schemaVersion = schemaVersion; }
+        public String getProducer() { return producer; }
+        public void setProducer(String producer) { this.producer = producer; }
+        public String getPayloadJson() { return payloadJson; }
+        public void setPayloadJson(String payloadJson) { this.payloadJson = payloadJson; }
+        public String getPayloadHash() { return payloadHash; }
+        public void setPayloadHash(String payloadHash) { this.payloadHash = payloadHash; }
+        public String getStatus() { return status; }
+        public void setStatus(String status) { this.status = status; }
+        public Integer getRetryCount() { return retryCount; }
+        public void setRetryCount(Integer retryCount) { this.retryCount = retryCount; }
+    }
+
     /** platform_inbox 行（插入与读取共用）。 */
     class InboxRow {
         private UUID messageId;

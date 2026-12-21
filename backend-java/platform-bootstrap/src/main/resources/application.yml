@@ -45,3 +45,16 @@ management:
 logging:
   level:
     root: INFO
+
+platform:
+  # 定时维护巡检（投影缺口对账 / Inbox 重试 / 待计价补价）；测试可显式关闭
+  scheduling:
+    enabled: ${PLATFORM_SCHEDULING_ENABLED:true}
+    sweep-interval-ms: ${PLATFORM_SCHEDULING_SWEEP_INTERVAL_MS:60000}
+    initial-delay-ms: ${PLATFORM_SCHEDULING_INITIAL_DELAY_MS:30000}
+    sweep-limit: ${PLATFORM_SCHEDULING_SWEEP_LIMIT:100}
+  # RocketMQ 事实 topic 消费入口（默认关闭；MQ 不可用时走受控补报 API）
+  mq:
+    enabled: ${PLATFORM_MQ_ENABLED:false}
+    topic: ${PLATFORM_MQ_TOPIC:engine.platform.events}
+    consumer-group: ${PLATFORM_MQ_CONSUMER_GROUP:java-platform-runtime-events}

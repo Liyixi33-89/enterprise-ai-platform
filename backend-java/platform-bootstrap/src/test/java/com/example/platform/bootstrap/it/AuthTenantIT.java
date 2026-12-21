@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>GET /api/v1/tenants/{id} 与 GET /api/v1/tenants → 查询可见；</li>
  *   <li>重复 code → 409 TENANT_ALREADY_EXISTS；缺必填字段 → 422 COMMON_SCHEMA_INVALID；</li>
  *   <li>审计：ai_audit_log 存在 tenant:create SUCCESS 记录；</li>
- *   <li>默认管理配置：新租户 6 个系统角色 + 权限目录实例化（130 条）+ 角色权限绑定；</li>
+ *   <li>默认管理配置：新租户 6 个系统角色 + 权限目录实例化（136 条）+ 角色权限绑定；</li>
  *   <li>越权：新租户的普通员工尝试创建租户 → 403 ACCESS_DENIED；</li>
  *   <li>错密码 → 401 UNAUTHORIZED。</li>
  * </ol>
@@ -53,6 +53,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
                 "spring.datasource.password=${PLATFORM_IT_DB_PASSWORD:}",
                 "spring.flyway.enabled=false",
                 "platform.persistence.enabled=true",
+                "platform.scheduling.enabled=false",
                 "platform.security.jwt-secret=it-secret-key-0123456789abcdef0123456789abcdef"
         })
 class AuthTenantIT {
@@ -311,7 +312,7 @@ class AuthTenantIT {
             long permissions = queryLong(c,
                     "SELECT count(*) FROM sys_permission WHERE tenant_id = ?",
                     Long.parseLong(tenantId));
-            assertEquals(130, permissions, "新租户应实例化 130 条权限目录");
+            assertEquals(136, permissions, "新租户应实例化 136 条权限目录");
             long grants = queryLong(c,
                     "SELECT count(*) FROM sys_role_permission WHERE tenant_id = ?",
                     Long.parseLong(tenantId));
