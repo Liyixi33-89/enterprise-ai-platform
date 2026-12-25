@@ -23,7 +23,7 @@ public class SecretLeaseRepositoryAdapter implements SecretLeaseRepository {
             return Optional.empty();
         }
         return Optional.of(new ProviderView(row.getId() == null ? 0L : row.getId(),
-                row.getCode(), row.getStatus()));
+                row.getCode(), row.getStatus(), row.getBaseUrl(), row.getApiProtocol()));
     }
 
     @Override

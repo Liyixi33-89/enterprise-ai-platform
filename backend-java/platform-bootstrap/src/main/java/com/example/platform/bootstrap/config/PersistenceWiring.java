@@ -599,6 +599,45 @@ public class PersistenceWiring {
         return new SecretLeaseRepositoryAdapter(mapper);
     }
 
+    // ------------------------------------------------------------------ Provider / Model 配置管理（M3.1）
+    @Bean
+    public com.example.platform.model.domain.provider.ProviderRepository providerRepository(
+            com.example.platform.model.infrastructure.provider.ProviderMapper mapper) {
+        return new com.example.platform.model.infrastructure.provider.ProviderRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public com.example.platform.model.application.provider.ProviderService providerService(
+            com.example.platform.model.domain.provider.ProviderRepository repository,
+            IdGenerator idGenerator, Clock clock) {
+        return new com.example.platform.model.application.provider.ProviderService(
+                repository, idGenerator, clock);
+    }
+
+    @Bean
+    public com.example.platform.model.application.provider.ModelService modelService(
+            com.example.platform.model.domain.provider.ProviderRepository repository,
+            IdGenerator idGenerator, Clock clock) {
+        return new com.example.platform.model.application.provider.ModelService(
+                repository, idGenerator, clock);
+    }
+
+    @Bean
+    public com.example.platform.model.domain.provider.ApiKeyRepository apiKeyRepository(
+            com.example.platform.model.infrastructure.provider.ApiKeyMapper mapper) {
+        return new com.example.platform.model.infrastructure.provider.ApiKeyRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public com.example.platform.model.application.provider.ApiKeyService apiKeyService(
+            com.example.platform.model.domain.provider.ApiKeyRepository apiKeyRepository,
+            com.example.platform.model.domain.provider.ProviderRepository providerRepository,
+            SecretDecryptor secretDecryptor,
+            IdGenerator idGenerator, Clock clock) {
+        return new com.example.platform.model.application.provider.ApiKeyService(
+                apiKeyRepository, providerRepository, secretDecryptor, idGenerator, clock);
+    }
+
     @Bean
     public SecretDecryptor secretDecryptor(@Value("${platform.security.kek:}") String kekBase64) {
         return new AesGcmSecretDecryptor(kekBase64);

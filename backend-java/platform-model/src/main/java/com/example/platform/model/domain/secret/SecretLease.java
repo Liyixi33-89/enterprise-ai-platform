@@ -27,5 +27,7 @@ public record SecretLease(
         String jti,
         boolean revocable,
         String secretRef,
-        String secretValue) {
+        String secretValue,
+        String baseUrl,
+        String apiProtocol) {
 }

@@ -20,6 +20,18 @@ public interface SecretDecryptor {
                    byte[] ciphertext, byte[] nonce, byte[] wrappedDek, String kekVersion,
                    String encryptionAlgorithm);
 
+    /**
+     * 信封加密 API Key 明文（受控写入；明文不落库/不回显）。
+     *
+     * @throws SecretDecryptException 加密失败（KEK 未配置或算法不支持）
+     */
+    Envelope encrypt(long tenantId, long providerId, long apiKeyId, String purpose,
+                     String apiKeyPlaintext);
+
+    /** 加密信封材料（ciphertext/nonce/wrappedDek）。 */
+    record Envelope(byte[] ciphertext, byte[] nonce, byte[] wrappedDek) {
+    }
+
     /** 解密失败。 */
     final class SecretDecryptException extends RuntimeException {
         public SecretDecryptException(String message) {

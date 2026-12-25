@@ -13,8 +13,72 @@ lastModified: "2026-12-16"
 module: MODEL
 description: "模型配置、Provider 调用、Embedding / Rerank 错误码"
 
-codes: []
-
+codes:
+  - code: MODEL_PROVIDER_NOT_FOUND
+    role: "Provider 不存在或不可见"
+    clientAction: "确认 providerId 与租户"
+    notes: |
+      同租户隔离；跨租户按不存在处理。
+  - code: MODEL_PROVIDER_DISABLED
+    role: "Provider 已停用"
+    clientAction: "管理员先启用 Provider"
+    notes: |
+      停用后不签发新租约、不发起调用。
+  - code: MODEL_NOT_FOUND
+    role: "模型配置不存在或不可见"
+    clientAction: "确认 modelId"
+    notes: |
+      同租户隔离。
+  - code: MODEL_VERSION_NOT_FOUND
+    role: "模型版本不存在或不可见"
+    clientAction: "确认 versionId"
+    notes: |
+      同租户隔离。
+  - code: MODEL_VERSION_NOT_PUBLISHED
+    role: "模型版本未发布"
+    clientAction: "先发布版本再引用"
+    notes: |
+      Manifest 只能引用 PUBLISHED 版本。
+  - code: MODEL_CONFIG_INVALID
+    role: "模型/Provider 配置不合法"
+    clientAction: "修正配置后重试"
+    notes: |
+      含 providerId/modelVersionId 缺失、参数越界。
+  - code: MODEL_CAPABILITY_UNSUPPORTED
+    role: "模型不支持请求能力"
+    clientAction: "换支持该能力的模型或关闭该参数"
+    notes: |
+      不得静默替换能力。
+  - code: MODEL_PROVIDER_RATE_LIMITED
+    role: "Provider 侧限流"
+    clientAction: "按 Retry-After 与策略重试"
+    notes: |
+      与平台预算超限（RUN_BUDGET_EXCEEDED）不同。
+  - code: MODEL_PROVIDER_TIMEOUT
+    role: "Provider 响应超时"
+    clientAction: "结合 Usage 事实判断是否可重试"
+    notes: |
+      超时后可能已计费；不得盲目重试。
+  - code: MODEL_PROVIDER_UNAVAILABLE
+    role: "Provider 不可达或 5xx"
+    clientAction: "退避重试；不得切到未授权模型"
+    notes: |
+      重试需受 Run Deadline 约束。
+  - code: MODEL_PROVIDER_AUTH_FAILED
+    role: "Provider 凭证无效/已吊销"
+    clientAction: "管理员轮换密钥"
+    notes: |
+      不得自动重试。
+  - code: MODEL_SECRET_LEASE_INVALID
+    role: "Secret Lease 无效"
+    clientAction: "重新申请租约"
+    notes: |
+      绑定字段/一次性约束校验失败。
+  - code: MODEL_SECRET_LEASE_EXPIRED
+    role: "Secret Lease 已过期"
+    clientAction: "重新申请授权与租约"
+    notes: |
+      不得续期；已发起请求结果按 UNKNOWN 处理。
 # 当前复用的错误码（跨模块借用）
 reused:
   - code: UPSTREAM_UNAVAILABLE
@@ -48,15 +112,9 @@ constraints:
       Provider 挂了是 UPSTREAM_UNAVAILABLE（503），不是我方 bug（500）。
 
 pendingSuggestions:
-  - code: "MODEL_CONFIG_INVALID"
-    httpStatus: 422
-    reason: "模型配置（温度/maxTokens/topP）不在合法范围"
   - code: "MODEL_CONTEXT_EXCEEDED"
     httpStatus: 422
     reason: "输入 token 数超过上下文窗口（高频，客户端可自愈）"
-  - code: "MODEL_CAPABILITY_UNSUPPORTED"
-    httpStatus: 422
-    reason: "该模型不支持请求的能力（function calling / vision / JSON mode）"
   - code: "PROVIDER_QUOTA_EXCEEDED"
     httpStatus: 429
     reason: "Provider 侧配额耗尽（与我方预算超限不同）"

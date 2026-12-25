@@ -121,6 +121,15 @@ class SecurityConfigTest {
     private com.example.platform.task.domain.projection.RunProjectionRepository runProjectionRepository;
 
     @MockitoBean
+    private com.example.platform.model.application.provider.ProviderService providerService;
+
+    @MockitoBean
+    private com.example.platform.model.application.provider.ModelService modelService;
+
+    @MockitoBean
+    private com.example.platform.model.application.provider.ApiKeyService apiKeyService;
+
+    @MockitoBean
     private java.time.Clock clock;
 
     @RestController

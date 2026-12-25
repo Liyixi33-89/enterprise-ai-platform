@@ -415,6 +415,149 @@ errors:
     exposure: internal
     retryCondition: null
     sinceVersion: "1.0"
+  # ===== 模型与 Provider（M3.1；CONTRACT-013 §16）=====
+  MODEL_PROVIDER_NOT_FOUND:
+    module: MODEL
+    httpStatus: 404
+    retryable: false
+    message: "Model provider not found."
+    description: "Provider 不存在或不可见（同租户隔离）。责任方：调用方。"
+    owner: CONTRACT-013
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  MODEL_PROVIDER_DISABLED:
+    module: MODEL
+    httpStatus: 409
+    retryable: false
+    message: "Model provider is disabled."
+    description: "Provider 已停用，不能签发新租约或发起调用。责任方：平台管理员。"
+    owner: CONTRACT-013
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  MODEL_NOT_FOUND:
+    module: MODEL
+    httpStatus: 404
+    retryable: false
+    message: "Model not found."
+    description: "模型配置不存在或不可见（同租户隔离）。责任方：调用方。"
+    owner: CONTRACT-013
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  MODEL_VERSION_NOT_FOUND:
+    module: MODEL
+    httpStatus: 404
+    retryable: false
+    message: "Model version not found."
+    description: "模型版本不存在或不可见。责任方：调用方。"
+    owner: CONTRACT-013
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  MODEL_VERSION_NOT_PUBLISHED:
+    module: MODEL
+    httpStatus: 409
+    retryable: false
+    message: "Model version is not published."
+    description: "模型版本未发布，不能被 Run 的 Manifest 引用。责任方：配置管理员。"
+    owner: CONTRACT-013
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  MODEL_CONFIG_INVALID:
+    module: MODEL
+    httpStatus: 422
+    retryable: false
+    message: "Model configuration is invalid."
+    description: "模型/Provider 配置不合法（参数范围、providerId/modelVersionId 缺失等）。"
+    owner: CONTRACT-013
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  MODEL_CAPABILITY_UNSUPPORTED:
+    module: MODEL
+    httpStatus: 422
+    retryable: false
+    message: "Model capability is not supported."
+    description: "模型不支持请求的能力（function calling / vision / JSON mode 等）。"
+    owner: CONTRACT-013
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  MODEL_PROVIDER_RATE_LIMITED:
+    module: MODEL
+    httpStatus: 429
+    retryable: true
+    message: "Model provider rate limited."
+    description: "Provider 侧限流（与平台预算超限不同）；按 Retry-After 与策略重试。"
+    owner: CONTRACT-013
+    exposure: public
+    retryCondition: "retryAfter"
+    sinceVersion: "1.0"
+
+  MODEL_PROVIDER_TIMEOUT:
+    module: MODEL
+    httpStatus: 504
+    retryable: true
+    message: "Model provider timed out."
+    description: "Provider 响应超时；请求可能已被计费（retryable 需结合 Usage 事实判断）。"
+    owner: CONTRACT-013
+    exposure: public
+    retryCondition: "deadline"
+    sinceVersion: "1.0"
+
+  MODEL_PROVIDER_UNAVAILABLE:
+    module: MODEL
+    httpStatus: 503
+    retryable: true
+    message: "Model provider is unavailable."
+    description: "Provider 不可达或返回 5xx；重试不得切换未经授权的模型。"
+    owner: CONTRACT-013
+    exposure: public
+    retryCondition: "transient"
+    sinceVersion: "1.0"
+
+  MODEL_PROVIDER_AUTH_FAILED:
+    module: MODEL
+    httpStatus: 503
+    retryable: false
+    message: "Model provider authentication failed."
+    description: "Provider 凭证无效或已吊销（需管理员轮换密钥；不得自动重试）。"
+    owner: CONTRACT-013
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  MODEL_SECRET_LEASE_INVALID:
+    module: MODEL
+    httpStatus: 403
+    retryable: false
+    message: "Secret lease is invalid."
+    description: "Secret Lease 无效（签名/绑定字段/一次性约束失败）。责任方：调用方。"
+    owner: CONTRACT-013
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  MODEL_SECRET_LEASE_EXPIRED:
+    module: MODEL
+    httpStatus: 403
+    retryable: false
+    message: "Secret lease has expired."
+    description: "Secret Lease 已过期；尚未发起的请求需重新申请授权与租约（不得续期）。"
+    owner: CONTRACT-013
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
 
   TOOL_RESULT_UNKNOWN:
     module: RUN

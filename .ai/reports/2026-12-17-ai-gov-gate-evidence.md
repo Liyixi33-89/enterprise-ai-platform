@@ -463,3 +463,34 @@
 - `python-ai/pyproject.toml` + `uv.lock` 增加 `grpcio==1.86.1`、`protobuf==7.35.1`；
   ruff/mypy 忽略 proto 生成物与 rocketmq_grpc 类型桩。
 - 测试：Python +20（执行器 7、MQ 5、事件续传契约 8）→ 113 passed；Java +5（RunEventProxyServiceTest）。
+
+---
+
+## M3.1 起步（2026-12-25）：Provider/Model 配置管理 + 真实协议 Adapter
+
+### 1. Java platform-model 配置管理
+- 领域：`ProviderConfig`（provider_type/api_protocol/auth_type 枚举 + SSRF 出口 URL 校验，禁私网/回环/链路本地）、
+  `ModelConfig`（model_type 枚举）、`ModelVersion`（capabilities 浅校验 + definition_hash）。
+- 应用：`ProviderService`（创建 DRAFT、code 唯一 409、If-Match 更新 412/428、状态机 DRAFT→ACTIVE→DISABLED）、
+  `ModelService`（Model 须同租户 Provider、版本自增 DRAFT、publish 后 Model 置 ACTIVE + published_version_id）、
+  `ApiKeyService`（提交即 AES-256-GCM 信封加密，KEK 未配置拒绝写入；响应仅 maskedValue/fingerprint/hasKey；吊销）。
+- Controller：`GET/POST /api/v1/providers`、`GET/PUT /api/v1/providers/{id}`、`POST /api/v1/providers/{id}/activate|disable`、
+  `POST/GET /api/v1/providers/{id}/api-keys`、`POST /api/v1/providers/{id}/api-keys/{keyId}/revoke`、
+  `GET/POST /api/v1/models`、`GET /api/v1/models/{id}`、`POST/GET /api/v1/models/{id}/versions`、
+  `POST /api/v1/models/{id}/versions/{versionId}/publish`。权限：provider:view/create/update/disable/manage_secret、
+  model:view/create/update。
+- `SecretLease` 响应增加 `baseUrl`/`apiProtocol`（Provider 非秘密出口元数据；schema 同步）。
+
+### 2. Python 真实协议 Adapter
+- `modules/model/openai_adapter.py`：`/chat/completions`，tool_calls → `{"tool","arguments"}` 归一化，错误脱敏。
+- `modules/model/anthropic_adapter.py`：`/messages`，system 顶置、tool_use 归一化。
+- `ModelGateway`：`register_adapter(api_protocol, adapter)` + `on_credentials` 回调；每次调用经
+  `SecretLeaseCredentialResolver` 申请短期租约；未注入凭据解析器 → `MODEL_NOT_CONFIGURED`（不静默回退）。
+- `ProviderTestService` + `POST /internal/v1/providers/test`（modelVersionId；拒绝自报 baseUrl）。
+- 分层：Adapter 与凭据解析器位于 modules（infrastructure 不得反向依赖 modules；Import Linter 4 契约 KEPT）。
+
+### 3. 契约与门禁
+- `error-catalog.yaml` 新增 `MODEL_*` 13 码（50→63 码，14 模块视图对齐），`modules/model.yaml` 补全视图。
+- `public-v1.yaml` 补全 Provider/Model/API Key 端点；`secret-lease.schema.json` 增加可选 baseUrl/apiProtocol。
+- 测试：Java +12（ProviderServiceTest 7、ApiKeyServiceTest 5）+ `ProviderModelConfigIT`（真实 PG，2 用例）；
+  Python +15（test_provider_adapters 8、test_provider_test_service 7）→ 128 passed。

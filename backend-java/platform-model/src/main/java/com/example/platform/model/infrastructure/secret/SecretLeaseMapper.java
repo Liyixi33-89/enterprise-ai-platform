@@ -15,7 +15,7 @@ import java.time.Instant;
 @Mapper
 public interface SecretLeaseMapper {
 
-    @Select("SELECT id, code, status FROM ai_provider_config "
+    @Select("SELECT id, code, status, base_url, api_protocol FROM ai_provider_config "
             + "WHERE tenant_id = #{tenantId} AND id = #{providerId}")
     ProviderRow findProvider(@Param("tenantId") long tenantId, @Param("providerId") long providerId);
 
@@ -46,6 +46,8 @@ public interface SecretLeaseMapper {
         private Long id;
         private String code;
         private String status;
+        private String baseUrl;
+        private String apiProtocol;
 
         public Long getId() { return id; }
         public void setId(Long id) { this.id = id; }
@@ -53,6 +55,10 @@ public interface SecretLeaseMapper {
         public void setCode(String code) { this.code = code; }
         public String getStatus() { return status; }
         public void setStatus(String status) { this.status = status; }
+        public String getBaseUrl() { return baseUrl; }
+        public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
+        public String getApiProtocol() { return apiProtocol; }
+        public void setApiProtocol(String apiProtocol) { this.apiProtocol = apiProtocol; }
     }
 
     /** Model Version 行。 */

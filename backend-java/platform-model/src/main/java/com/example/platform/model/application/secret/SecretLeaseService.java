@@ -126,7 +126,9 @@ public class SecretLeaseService {
                 jti,
                 true,
                 null,
-                secretValue);
+                secretValue,
+                provider.baseUrl(),
+                provider.apiProtocol());
     }
 
     private static byte[] sha256(String value) {

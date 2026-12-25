@@ -86,6 +86,10 @@ def get_execution_events(request: Request):  # type: ignore[no-untyped-def]
     return request.app.state.execution_events
 
 
+def get_provider_test(request: Request):  # type: ignore[no-untyped-def]
+    return request.app.state.provider_test
+
+
 def get_service_identity(
     settings: Annotated[Settings, Depends(get_app_settings)],
     assertion: str | None = Header(default=None, alias=SERVICE_ASSERTION_HEADER),

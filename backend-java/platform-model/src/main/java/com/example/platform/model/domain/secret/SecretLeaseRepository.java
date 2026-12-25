@@ -23,7 +23,10 @@ public interface SecretLeaseRepository {
     boolean isDelegationValid(long tenantId, long runId, byte[] jtiHash);
 
     /** Provider 视图。 */
-    record ProviderView(long id, String code, String status) {
+    record ProviderView(long id, String code, String status, String baseUrl, String apiProtocol) {
+        public ProviderView(long id, String code, String status) {
+            this(id, code, status, null, null);
+        }
     }
 
     /** Model Version 视图。 */

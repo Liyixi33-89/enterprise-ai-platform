@@ -93,6 +93,41 @@ public class AesGcmSecretDecryptor implements SecretDecryptor {
                 .getBytes(StandardCharsets.UTF_8);
     }
 
+    /** 用当前 KEK 加密一个 API Key（生成 ciphertext/nonce/wrapped_dek，线格式与 decrypt 对应）。 */
+    @Override
+    public SecretDecryptor.Envelope encrypt(long tenantId, long providerId, long apiKeyId,
+                                            String purpose, String apiKeyPlaintext) {
+        if (kek == null) {
+            throw new SecretDecryptException("KEK not configured");
+        }
+        try {
+            byte[] dek = new byte[DEK_BYTES];
+            new SecureRandom().nextBytes(dek);
+            byte[] kekNonce = new byte[GCM_NONCE_BYTES];
+            new SecureRandom().nextBytes(kekNonce);
+            Cipher wrap = Cipher.getInstance("AES/GCM/NoPadding");
+            wrap.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(kek, "AES"),
+                    new GCMParameterSpec(GCM_TAG_BITS, kekNonce));
+            byte[] dekCipher = wrap.doFinal(dek);
+            byte[] wrappedDek = new byte[GCM_NONCE_BYTES + dekCipher.length];
+            System.arraycopy(kekNonce, 0, wrappedDek, 0, GCM_NONCE_BYTES);
+            System.arraycopy(dekCipher, 0, wrappedDek, GCM_NONCE_BYTES, dekCipher.length);
+
+            byte[] nonce = new byte[GCM_NONCE_BYTES];
+            new SecureRandom().nextBytes(nonce);
+            Cipher enc = Cipher.getInstance("AES/GCM/NoPadding");
+            enc.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(dek, "AES"),
+                    new GCMParameterSpec(GCM_TAG_BITS, nonce));
+            enc.updateAAD(aad(tenantId, providerId, apiKeyId, purpose));
+            byte[] ciphertext = enc.doFinal(apiKeyPlaintext.getBytes(StandardCharsets.UTF_8));
+            return new SecretDecryptor.Envelope(ciphertext, nonce, wrappedDek);
+        } catch (SecretDecryptException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new SecretDecryptException("secret encryption failed");
+        }
+    }
+
     /** 测试/运维工具：用当前 KEK 加密一个 API Key（生成 ciphertext/nonce/wrapped_dek）。
      *  线格式与 {@link #decrypt} 对应；生产密钥由受控管理侧写入，本方法仅用于测试夹具。 */
     public static Envelope encryptForTest(String kekBase64, long tenantId, long providerId,
@@ -124,7 +159,7 @@ public class AesGcmSecretDecryptor implements SecretDecryptor {
         }
     }
 
-    /** 加密信封材料。 */
+    /** 加密信封材料（测试工具用；与 {@link SecretDecryptor.Envelope} 等价）。 */
     public record Envelope(byte[] ciphertext, byte[] nonce, byte[] wrappedDek) {
     }
 }

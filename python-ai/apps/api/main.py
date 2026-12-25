@@ -28,6 +28,7 @@ from ai_platform.modules.execution.service import ExecutionCommandService
 from ai_platform.modules.governance.service import GovernanceService, redact
 from ai_platform.modules.memory.store import LongTermMemory, ShortTermMemory
 from ai_platform.modules.model.gateway import ModelGateway
+from ai_platform.modules.model.provider_test import ProviderTestService
 from ai_platform.modules.prompt.registry import PromptRegistry
 from ai_platform.modules.rag.engine import (
     ChunkStrategy,
@@ -51,6 +52,7 @@ from apps.api.dependencies import (
     get_memory,
     get_principal,
     get_prompts,
+    get_provider_test,
     get_rag,
     get_reconciliation,
     get_service_identity,
@@ -74,6 +76,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     app.state.governance = GovernanceService()
     app.state.gateway = ModelGateway(settings)
+    app.state.provider_test = ProviderTestService(app.state.gateway)
     app.state.tools = build_default_registry()
     app.state.prompts = PromptRegistry()
     app.state.memory = LongTermMemory()
@@ -509,6 +512,37 @@ def create_app() -> FastAPI:
                 },
             }
         }
+
+    @app.post("/internal/v1/providers/test", tags=["provider"])
+    async def test_provider(
+        body: dict[str, Any],
+        identity: Annotated[ServiceIdentity, Depends(get_service_identity)],
+        service: Annotated[Any, Depends(get_provider_test)],
+    ) -> dict[str, Any]:
+        """Provider 连接测试（CONTRACT-013 §17.2；M3.1）。
+
+        - 只接受已配置的 modelVersionId；**不接受任意 BaseURL**（baseUrl 只来自 Java 配置）；
+        - 真实调用一次最小 chat（max_tokens=1），错误脱敏为 errorCode；
+        - 租户取自服务身份断言（不接受客户端自报）。
+        """
+        raw_version = body.get("modelVersionId")
+        try:
+            model_version_id = int(str(raw_version))
+        except (TypeError, ValueError) as exc:
+            raise PlatformError(
+                "COMMON_INVALID_ARGUMENT", "modelVersionId 必须为正整数", status_code=422
+            ) from exc
+        if body.get("baseUrl") is not None:
+            raise PlatformError(
+                "COMMON_INVALID_ARGUMENT", "baseUrl 不接受调用方自报（只能来自 Java 配置）",
+                status_code=422,
+            )
+        result = await service.test(
+            tenant_id=identity.tenant_id,
+            model_version_id=model_version_id,
+            prompt=body.get("prompt") if isinstance(body.get("prompt"), str) else None,
+        )
+        return _as_dict(result)
 
     @app.get("/internal/v1/executions/{run_id}/events", tags=["execution"])
     async def execution_events(

@@ -36,6 +36,11 @@ class ModelSpec:
     supports_tools: bool = False
     input_price_per_1k: float = 0.0
     output_price_per_1k: float = 0.0
+    # 以下字段由 Java 配置（Provider/ModelVersion）下发，用于真实协议适配（M3.1）
+    provider_id: int | None = None
+    model_version_id: int | None = None
+    api_protocol: str | None = None
+    base_url: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -97,6 +102,28 @@ class UsageRecord:
     cost: float
 
 
+@dataclass(frozen=True, slots=True)
+class ProviderCredentials:
+    """单次调用凭据（来自 Java Secret Lease；生命周期 = 一次调用，不落库/日志）。"""
+
+    api_protocol: str  # OPENAI_COMPATIBLE | ANTHROPIC_COMPATIBLE
+    base_url: str
+    api_key: str
+    timeout_seconds: float = 30.0
+
+    def __repr__(self) -> str:  # 绝不泄露 api_key
+        return (f"ProviderCredentials(protocol={self.api_protocol!r}, "
+                f"base_url={self.base_url!r}, api_key='***')")
+
+
+class ChatAdapter(Protocol):
+    """Provider 协议适配器（协议转换；不绕过授权）。"""
+
+    async def chat(
+        self, spec: ModelSpec, request: ChatRequest, credentials: ProviderCredentials
+    ) -> ChatResponse: ...
+
+
 class ModelGateway:
     """统一模型入口，带重试与用量登记。"""
 
@@ -107,11 +134,16 @@ class ModelGateway:
         chat_backend: ChatBackend | None = None,
         embedding_backend: EmbeddingBackend | None = None,
         on_usage: Callable[[UsageRecord], Awaitable[None] | None] | None = None,
+        on_credentials: Callable[[ModelSpec, int], Awaitable[ProviderCredentials]] | None = None,
     ) -> None:
         self._settings = settings
         self._chat_backend = chat_backend
         self._embedding_backend = embedding_backend
         self._on_usage = on_usage
+        # 凭据解析器：由装配根注入（申请 Secret Lease）；未注入 → 真实协议路径拒绝
+        self._on_credentials = on_credentials
+        # 协议适配器注册表：api_protocol → adapter（M3.1 真实 Provider 协议）
+        self._adapters: dict[str, Any] = {}
         self._models: dict[str, dict[str, ModelSpec]] = {}
         self.register(
             ModelSpec(
@@ -156,22 +188,49 @@ class ModelGateway:
             return list(self._models.get(kind.value, {}).values())
         return [spec for bucket in self._models.values() for spec in bucket.values()]
 
+    def register_adapter(self, api_protocol: str, adapter: Any) -> None:
+        """注册协议适配器（api_protocol → adapter；如 OPENAI_COMPATIBLE/ANTHROPIC_COMPATIBLE）。"""
+        self._adapters[api_protocol.upper()] = adapter
+
     # ---------------------------------------------------------------- calls
     async def chat(self, principal_tenant: int, request: ChatRequest) -> ChatResponse:
         spec = self.resolve(request.model, ModelKind.CHAT)
         if request.tools and not spec.supports_tools:
             raise UpstreamError("MODEL_CAPABILITY_UNSUPPORTED", f"{spec.model} 不支持工具调用")
+        adapter = self._adapter_for(spec)
+        if adapter is not None:
+            # 真实协议路径（M3.1）：每次调用申请短期 Secret Lease（不长期持有 Key）
+            if self._on_credentials is None:
+                raise UpstreamError(
+                    "MODEL_NOT_CONFIGURED",
+                    "尚未配置 Secret Lease 凭据解析器，无法获取 Provider 凭据",
+                    status_code=503,
+                )
+            credentials = await self._on_credentials(spec, principal_tenant)
+            started = time.perf_counter()
+            response: ChatResponse = await self._with_retry(
+                lambda: adapter.chat(spec, request, credentials)
+            )
+            latency = int((time.perf_counter() - started) * 1000)
+            await self._record(principal_tenant, spec, response.usage, latency)
+            return response
+
         if self._chat_backend is None:
             raise UpstreamError(
                 "MODEL_NOT_CONFIGURED", "尚未配置模型供应商，无法执行推理", status_code=503
             )
         started = time.perf_counter()
-        response: ChatResponse = await self._with_retry(
+        response = await self._with_retry(
             lambda: self._chat_backend.chat(spec, request)  # type: ignore[union-attr]
         )
         latency = int((time.perf_counter() - started) * 1000)
         await self._record(principal_tenant, spec, response.usage, latency)
         return response
+
+    def _adapter_for(self, spec: ModelSpec) -> Any:
+        if not spec.api_protocol:
+            return None
+        return self._adapters.get(spec.api_protocol.upper())
 
     async def embed(
         self, principal_tenant: int, texts: Sequence[str], model: str | None = None

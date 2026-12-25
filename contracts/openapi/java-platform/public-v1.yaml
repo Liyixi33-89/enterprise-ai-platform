@@ -244,7 +244,7 @@ paths:
     post:
       tags: [config]
       operationId: createProvider
-      summary: 创建 Provider
+      summary: 创建 Provider（默认 DRAFT；provider:create）
       responses:
         '201':
           description: 已创建
@@ -253,18 +253,150 @@ paths:
     get:
       tags: [config]
       operationId: listProviders
-      summary: 查询 Provider 列表
+      summary: 查询 Provider 列表（provider:view）
       responses:
         '200':
           description: 列表
+  /providers/{providerId}:
+    get:
+      tags: [config]
+      operationId: getProvider
+      summary: 查询 Provider 详情（provider:view；返回 maskedKey/hasKey 不含明文）
+      parameters:
+        - { name: providerId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 详情
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [config]
+      operationId: updateProvider
+      summary: 更新 Provider（provider:update；If-Match 428/412）
+      parameters:
+        - { name: providerId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已更新
+        '412':
+          $ref: '#/components/responses/Error'
+        '428':
+          $ref: '#/components/responses/Error'
+  /providers/{providerId}/activate:
+    post:
+      tags: [config]
+      operationId: activateProvider
+      summary: 启用 Provider（provider:update；DRAFT/DISABLED→ACTIVE）
+      parameters:
+        - { name: providerId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已启用
+        '409':
+          $ref: '#/components/responses/Error'
+  /providers/{providerId}/disable:
+    post:
+      tags: [config]
+      operationId: disableProvider
+      summary: 停用 Provider（provider:disable）
+      parameters:
+        - { name: providerId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已停用
+        '409':
+          $ref: '#/components/responses/Error'
+  /providers/{providerId}/api-keys:
+    post:
+      tags: [config]
+      operationId: createProviderApiKey
+      summary: 提交 Provider API Key（provider:manage_secret；信封加密；响应仅掩码）
+      parameters:
+        - { name: providerId, in: path, required: true, schema: { type: string } }
+      responses:
+        '201':
+          description: 已创建（maskedValue/fingerprint/hasKey）
+        '403':
+          $ref: '#/components/responses/Error'
+    get:
+      tags: [config]
+      operationId: listProviderApiKeys
+      summary: 列出 Provider API Key（provider:view；仅掩码）
+      parameters:
+        - { name: providerId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 列表
+  /providers/{providerId}/api-keys/{apiKeyId}/revoke:
+    post:
+      tags: [config]
+      operationId: revokeProviderApiKey
+      summary: 吊销 Provider API Key（provider:manage_secret）
+      parameters:
+        - { name: providerId, in: path, required: true, schema: { type: string } }
+        - { name: apiKeyId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已吊销
   /models:
     post:
       tags: [config]
       operationId: createModel
-      summary: 创建模型
+      summary: 创建模型（model:create；须同租户 Provider）
       responses:
         '201':
           description: 已创建
+        '404':
+          $ref: '#/components/responses/Error'
+  /models/{modelId}:
+    get:
+      tags: [config]
+      operationId: getModel
+      summary: 查询模型详情（model:view）
+      parameters:
+        - { name: modelId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 详情
+  /models/{modelId}/versions:
+    post:
+      tags: [config]
+      operationId: createModelVersion
+      summary: 创建模型不可变版本（model:update；DRAFT）
+      parameters:
+        - { name: modelId, in: path, required: true, schema: { type: string } }
+      responses:
+        '201':
+          description: 已创建（version 自增）
+    get:
+      tags: [config]
+      operationId: listModelVersions
+      summary: 列出模型版本（model:view）
+      parameters:
+        - { name: modelId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 列表
+  /models/{modelId}/versions/{versionId}/publish:
+    post:
+      tags: [config]
+      operationId: publishModelVersion
+      summary: 发布模型版本（model:update；If-Match；发布后 Model 置 ACTIVE）
+      parameters:
+        - { name: modelId, in: path, required: true, schema: { type: string } }
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已发布
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
 
   /prompts:
     post:
