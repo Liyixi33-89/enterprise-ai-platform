@@ -1,84 +1,112 @@
 # 模块错误码 —— kb（知识库与 RAG）
 #
 # 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
-# 本文件是**视图**。
-#
-# ⚠️ 本模块**尚无已注册错误码**（catalog 中 module: KB 的码为 0）。
-#    以下为建议新增（pendingSuggestions），须走 DEC-API-001 流程方可入 catalog。
+# 本文件是**视图**：只引用 catalog 已有常量，不重复定义 httpStatus/retryable。
 
 version: "1.0"
-lastModified: "2026-12-16"
+lastModified: "2026-12-28"
 
 module: KB
 description: "知识库、文档处理、Generation 与检索错误码"
 
-codes: []
+codes:
+  - code: KB_NOT_FOUND
+    role: "知识库不存在或不可见"
+    clientAction: "确认 kbId 与租户"
+    notes: |
+      同租户隔离；跨租户按不存在处理。
+  - code: KB_CODE_CONFLICT
+    role: "同租户知识库 code 重复"
+    clientAction: "换用未占用的 code"
+    notes: |
+      DB-005 AC-001/AC-002：同租户唯一，跨租户允许重复。
+  - code: KB_STATE_CONFLICT
+    role: "知识库状态不允许该操作"
+    clientAction: "确认知识库状态（DISABLED/DELETING 等）"
+    notes: |
+      DISABLED / DELETING / DELETED 不接受新增文档或激活。
+  - code: KB_GENERATION_REVISION_MISMATCH
+    role: "激活指针 CAS 失败"
+    clientAction: "重新读取 generationRevision 后重试"
+    notes: |
+      DB-005 §10.5：generation_revision 单调递增，旧修订不得覆盖新修订。
+  - code: KB_DOCUMENT_NOT_FOUND
+    role: "文档不存在或不可见"
+    clientAction: "确认 documentId 与租户"
+    notes: |
+      同租户隔离。
+  - code: KB_DOCUMENT_VERSION_NOT_FOUND
+    role: "文档版本不存在或不可见"
+    clientAction: "确认 versionId 与租户"
+    notes: |
+      版本号在同一文档内唯一且不可变。
+  - code: KB_DOCUMENT_FILE_INVALID
+    role: "文件摘要/大小/MIME/文件名非法"
+    clientAction: "按 PRD-04 §6.1 白名单与 20 MiB 上限修正"
+    notes: |
+      sha256 必须 64 位小写十六进制；fileSize 必须 > 0 且 ≤ 20 MiB。
+  - code: KB_DOCUMENT_STATE_CONFLICT
+    role: "文档/版本状态不允许该操作"
+    clientAction: "确认文档与版本状态"
+    notes: |
+      DELETING 文档不可新增版本；FAILED 版本不自动覆盖有效版本。
+  - code: KB_DOCUMENT_SCAN_FAILED
+    role: "安全扫描未通过（fail-closed）"
+    clientAction: "更换文件或联系管理员"
+    notes: |
+      不得继续进入解析/Embedding/检索（DB-005 §9.3）。
+  - code: KB_DOCUMENT_PARSE_FAILED
+    role: "文件解析失败"
+    clientAction: "确认文件未损坏、格式受支持"
+    notes: |
+      解析失败版本置 FAILED，不覆盖当前有效版本。
+  - code: KB_DOCUMENT_OCR_REQUIRED
+    role: "扫描版 PDF 需要 OCR（P0 不支持）"
+    clientAction: "上传带文本层的 PDF 或其他格式"
+    notes: |
+      扫描件 PDF 无文本层，P0 不提供 OCR（PRD-04 §6.1）。
+  - code: KB_GENERATION_NOT_READY
+    role: "Generation 非 READY，禁止激活"
+    clientAction: "等待构建完成并核验 READY 后再激活"
+    notes: |
+      DB-005 AC-023 / §10.3。
+  - code: KB_GENERATION_EPOCH_STALE
+    role: "激活命令 epoch 过旧"
+    clientAction: "无需处理（命令被丢弃）"
+    notes: |
+      旧修订号命令不得覆盖新修订（DB-005 §10.6）。
+  - code: KB_DELETE_COMMAND_CONFLICT
+    role: "相同 commandId 携带不同 payloadHash"
+    clientAction: "使用新的 commandId 重新发起"
+    notes: |
+      幂等冲突必须拒绝（DB-005 AC-034）。
+  - code: KB_EMBEDDING_DIMENSION_MISMATCH
+    role: "向量维度与 profile 不一致"
+    clientAction: "重建 Generation（新 profile）"
+    notes: |
+      DB-010：维度隔离，不混写不同维度向量。
 
 constraints:
   - rule: "ACL 不得冻结在 Manifest 中"
     detail: |
       Manifest 固定 Generation，但不冻结资源授权（CONTRACT-004 §11.4）。
-      每次检索仍必须校验 Tenant、用户当前 ACL、Document 当前状态与版本、
-      Generation 可用性。
     severity: CRITICAL
 
   - rule: "ANN 检索前必须应用过滤"
     detail: |
-      必须在 ANN 检索**前**应用 Tenant、ACL、Generation、Document Version
-      过滤条件，并在结果输出前做必要的授权复核。
-      ⚠️ 检索后再过滤会导致召回率异常、内存浪费，
-      且若过滤逻辑失效，敏感内容会进入后续流程。
-    source: "CONTRACT-004 §11.4"
+      CONTRACT-004 §11.4：过滤条件必须在 ANN 检索前应用，并在输出前复核。
     severity: CRITICAL
 
   - rule: "空授权集合必须拒绝"
     detail: |
-      CONTRACT-012 §5.5：空集合 ≠ 无过滤。
-      「用户没有权限」不得被误实现为「没有过滤条件」。
+      CONTRACT-012 §5.5：空集合 != 无过滤。
     severity: CRITICAL
 
   - rule: "Generation 不可用时不得自动升级"
     detail: |
-      CONTRACT-004 §11.5：已物理清理的 Generation，
-      Run 不得自动切换到最新 Generation。
+      CONTRACT-004 §11.5：Run 不得自动切换到最新 Generation。
     severity: HIGH
 
-  - rule: "用户 Metadata Filter 不得覆盖强制过滤"
-    detail: |
-      CONTRACT-012 §5.4：用户 metadata filter 只能收窄范围，
-      不得覆盖服务端生成的强制权限过滤。
-    severity: CRITICAL
-
-pendingSuggestions:
-  - code: "KB_GENERATION_UNAVAILABLE"
-    httpStatus: 503
-    reason: |
-      Manifest 引用的 Generation 已不可访问或已物理清理。
-      ⚠️ 不得自动切换到最新 Generation（CONTRACT-004 §11.5）。
-  - code: "KB_DOCUMENT_ACCESS_REVOKED"
-    httpStatus: 403
-    reason: |
-      检索结果中包含用户已无权访问的 Document。
-      ⚠️ 与 AUTH 的 ACCESS_REVOKED 粒度不同：
-      后者是整体撤权（停止全部输出），本码是特定文档不可访问（过滤后可继续）。
-  - code: "KB_INDEX_BUILD_FAILED"
-    httpStatus: 422
-    reason: "索引构建失败；须以新 Generation 重建，不得原地修复"
-  - code: "KB_RETRIEVAL_EMPTY_SCOPE"
-    httpStatus: 403
-    reason: |
-      授权过滤后资源集合为空。空授权集合不得理解为「检索全部」。
-  - code: "KB_DOCUMENT_PROCESS_FAILED"
-    httpStatus: 422
-    reason: "文档解析或处理失败（格式不支持、文件损坏、超限）"
-  - code: "KB_CHUNK_CONFIG_INVALID"
-    httpStatus: 422
-    reason: "分块配置非法"
-  - code: "KB_EMBEDDING_MISMATCH"
-    httpStatus: 422
-    reason: "检索用的 embedding 配置与索引构建时不一致"
-
 related:
-  - contract: "contracts/security/manifest.schema.json"
-    note: "KnowledgeSnapshot 固定 generationId；ACL 不冻结"
-  - contract: "CONTRACT-012-RAG检索证据引用与上下文安全契约.md"
+  - contract: "docs/06-数据库设计/DB-005-知识库与文档元数据数据库设计.md"
+  - contract: "docs/01-产品需求/PRD-04-知识库与文档管理需求.md"

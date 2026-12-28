@@ -80,6 +80,38 @@ public final class ErrorCode {
     /** 运行/租户预算超限（429；PRD-16 FR-16-008 预留失败不得继续启动）。 */
     public static final String RUN_BUDGET_EXCEEDED = "RUN_BUDGET_EXCEEDED";
 
+    // ------------------------------------------------- 知识库与文档（M4.1；DB-005）
+    /** 知识库不存在或不可见（404）。 */
+    public static final String KB_NOT_FOUND = "KB_NOT_FOUND";
+    /** 同租户知识库 code 重复（409；DB-005 AC-001/AC-002）。 */
+    public static final String KB_CODE_CONFLICT = "KB_CODE_CONFLICT";
+    /** 知识库状态不允许该操作（409；DISABLED/DELETING 不接受文档或激活）。 */
+    public static final String KB_STATE_CONFLICT = "KB_STATE_CONFLICT";
+    /** 激活指针 CAS 失败（412；DB-005 §10.5）。 */
+    public static final String KB_GENERATION_REVISION_MISMATCH = "KB_GENERATION_REVISION_MISMATCH";
+    /** 文档不存在或不可见（404）。 */
+    public static final String KB_DOCUMENT_NOT_FOUND = "KB_DOCUMENT_NOT_FOUND";
+    /** 文档版本不存在或不可见（404）。 */
+    public static final String KB_DOCUMENT_VERSION_NOT_FOUND = "KB_DOCUMENT_VERSION_NOT_FOUND";
+    /** 文件摘要/大小/MIME/文件名非法（422；PRD-04 §6.1）。 */
+    public static final String KB_DOCUMENT_FILE_INVALID = "KB_DOCUMENT_FILE_INVALID";
+    /** 文档/版本状态不允许该操作（409）。 */
+    public static final String KB_DOCUMENT_STATE_CONFLICT = "KB_DOCUMENT_STATE_CONFLICT";
+    /** 安全扫描未通过（422；fail-closed）。 */
+    public static final String KB_DOCUMENT_SCAN_FAILED = "KB_DOCUMENT_SCAN_FAILED";
+    /** 文件解析失败（422）。 */
+    public static final String KB_DOCUMENT_PARSE_FAILED = "KB_DOCUMENT_PARSE_FAILED";
+    /** 扫描版 PDF 需 OCR（422；P0 不支持）。 */
+    public static final String KB_DOCUMENT_OCR_REQUIRED = "KB_DOCUMENT_OCR_REQUIRED";
+    /** Generation 非 READY 禁止激活（409）。 */
+    public static final String KB_GENERATION_NOT_READY = "KB_GENERATION_NOT_READY";
+    /** 激活命令 epoch 过旧（409）。 */
+    public static final String KB_GENERATION_EPOCH_STALE = "KB_GENERATION_EPOCH_STALE";
+    /** 相同 commandId 不同 payloadHash（409）。 */
+    public static final String KB_DELETE_COMMAND_CONFLICT = "KB_DELETE_COMMAND_CONFLICT";
+    /** 向量维度与 profile 不一致（422）。 */
+    public static final String KB_EMBEDDING_DIMENSION_MISMATCH = "KB_EMBEDDING_DIMENSION_MISMATCH";
+
     private ErrorCode() {
     }
 }

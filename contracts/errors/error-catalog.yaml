@@ -961,3 +961,169 @@ errors:
     exposure: public
     retryCondition: null
     sinceVersion: "1.0"
+
+  # ===== 知识库与文档（M4.1；DB-005 / PRD-04）=====
+  KB_NOT_FOUND:
+    module: KB
+    httpStatus: 404
+    retryable: false
+    message: "Knowledge base not found."
+    description: "知识库不存在或不可见（同租户隔离）。责任方：调用方。"
+    owner: DB-005
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_CODE_CONFLICT:
+    module: KB
+    httpStatus: 409
+    retryable: false
+    message: "Knowledge base code already exists."
+    description: "同租户知识库 code 唯一（DB-005 AC-001/AC-002）。责任方：调用方。"
+    owner: DB-005
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_STATE_CONFLICT:
+    module: KB
+    httpStatus: 409
+    retryable: false
+    message: "Knowledge base state does not allow this operation."
+    description: "知识库当前状态不允许该操作（DISABLED/DELETING 不接受文档或激活）。"
+    owner: DB-005
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_GENERATION_REVISION_MISMATCH:
+    module: KB
+    httpStatus: 412
+    retryable: false
+    message: "Knowledge base generation revision does not match."
+    description: "激活指针 CAS 失败（generation_revision 已变化，DB-005 §10.5）。"
+    owner: DB-005
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_DOCUMENT_NOT_FOUND:
+    module: KB
+    httpStatus: 404
+    retryable: false
+    message: "Document not found."
+    description: "文档不存在或不可见（同租户隔离）。责任方：调用方。"
+    owner: DB-005
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_DOCUMENT_VERSION_NOT_FOUND:
+    module: KB
+    httpStatus: 404
+    retryable: false
+    message: "Document version not found."
+    description: "文档版本不存在或不可见。责任方：调用方。"
+    owner: DB-005
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_DOCUMENT_FILE_INVALID:
+    module: KB
+    httpStatus: 422
+    retryable: false
+    message: "Document file is invalid."
+    description: "文件摘要/大小/MIME/文件名不满足要求（sha256 64 hex、0 < size ≤ 20 MiB、MIME 属 PRD-04 §6.1 白名单）。责任方：调用方。"
+    owner: DB-005
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_DOCUMENT_STATE_CONFLICT:
+    module: KB
+    httpStatus: 409
+    retryable: false
+    message: "Document state does not allow this operation."
+    description: "文档/版本当前状态不允许该操作（如 DELETING 中不可新增版本）。"
+    owner: DB-005
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_DOCUMENT_SCAN_FAILED:
+    module: KB
+    httpStatus: 422
+    retryable: false
+    message: "Document security scan failed."
+    description: "文件安全扫描未通过，fail-closed 不得进入解析/Embedding/检索（DB-005 §9.3）。"
+    owner: DB-005
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_DOCUMENT_PARSE_FAILED:
+    module: KB
+    httpStatus: 422
+    retryable: false
+    message: "Document parsing failed."
+    description: "文件解析失败（格式损坏/不支持/超限）；需修复文件或换格式。"
+    owner: DB-005
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_DOCUMENT_OCR_REQUIRED:
+    module: KB
+    httpStatus: 422
+    retryable: false
+    message: "Scanned PDF requires OCR (not supported in P0)."
+    description: "扫描版 PDF 无可提取文本层，P0 不提供 OCR，按明确错误返回（PRD-04 §6.1）。"
+    owner: PRD-04
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_GENERATION_NOT_READY:
+    module: KB
+    httpStatus: 409
+    retryable: false
+    message: "Generation is not READY."
+    description: "非 READY 代次不允许激活（DB-005 AC-023 / §10.3）。"
+    owner: DB-005
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_GENERATION_EPOCH_STALE:
+    module: KB
+    httpStatus: 409
+    retryable: false
+    message: "Command epoch is stale."
+    description: "旧修订号的激活命令必须丢弃（DB-005 §10.6 / DEC-RAG-019 约束 B）。"
+    owner: DB-005
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_DELETE_COMMAND_CONFLICT:
+    module: KB
+    httpStatus: 409
+    retryable: false
+    message: "Delete command conflicts with previous payload."
+    description: "相同 commandId 不同 payloadHash 必须拒绝（DB-005 AC-034）。"
+    owner: DB-005
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_EMBEDDING_DIMENSION_MISMATCH:
+    module: KB
+    httpStatus: 422
+    retryable: false
+    message: "Embedding dimension does not match profile."
+    description: "向量维度与 index profile 不一致——不得混写不同维度向量（DB-010）。"
+    owner: DB-010
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"

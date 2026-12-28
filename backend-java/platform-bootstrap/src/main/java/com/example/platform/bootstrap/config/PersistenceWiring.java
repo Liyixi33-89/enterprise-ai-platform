@@ -653,6 +653,29 @@ public class PersistenceWiring {
                 repository, idGenerator, clock);
     }
 
+    // -------------------------------------------------------- 知识库与文档（M4.1）
+    @Bean
+    public com.example.platform.knowledge.domain.KnowledgeRepository knowledgeRepository(
+            com.example.platform.knowledge.infrastructure.KnowledgeMapper mapper) {
+        return new com.example.platform.knowledge.infrastructure.KnowledgeRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public com.example.platform.knowledge.application.KnowledgeBaseService knowledgeBaseService(
+            com.example.platform.knowledge.domain.KnowledgeRepository repository,
+            IdGenerator idGenerator, Clock clock) {
+        return new com.example.platform.knowledge.application.KnowledgeBaseService(
+                repository, idGenerator, clock);
+    }
+
+    @Bean
+    public com.example.platform.knowledge.application.DocumentService documentService(
+            com.example.platform.knowledge.domain.KnowledgeRepository repository,
+            IdGenerator idGenerator, Clock clock) {
+        return new com.example.platform.knowledge.application.DocumentService(
+                repository, idGenerator, clock);
+    }
+
     @Bean
     public SecretDecryptor secretDecryptor(@Value("${platform.security.kek:}") String kekBase64) {
         return new AesGcmSecretDecryptor(kekBase64);

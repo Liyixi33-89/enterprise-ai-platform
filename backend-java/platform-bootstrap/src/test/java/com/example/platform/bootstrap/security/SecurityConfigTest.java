@@ -136,6 +136,12 @@ class SecurityConfigTest {
     private com.example.platform.prompt.domain.prompt.PromptRenderGateway promptRenderGateway;
 
     @MockitoBean
+    private com.example.platform.knowledge.application.KnowledgeBaseService knowledgeBaseService;
+
+    @MockitoBean
+    private com.example.platform.knowledge.application.DocumentService documentService;
+
+    @MockitoBean
     private java.time.Clock clock;
 
     @RestController

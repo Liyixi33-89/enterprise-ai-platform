@@ -507,6 +507,171 @@ paths:
           description: 已停用
         '409':
           $ref: '#/components/responses/Error'
+  /knowledge-bases:
+    get:
+      tags: [knowledge]
+      operationId: listKnowledgeBases
+      summary: 查询知识库列表（knowledge_base:view）
+      responses:
+        '200':
+          description: 列表
+    post:
+      tags: [knowledge]
+      operationId: createKnowledgeBase
+      summary: 创建知识库（knowledge_base:create；code 同租户唯一 409）
+      responses:
+        '201':
+          description: 已创建
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /knowledge-bases/{kbId}:
+    get:
+      tags: [knowledge]
+      operationId: getKnowledgeBase
+      summary: 查询知识库详情（knowledge_base:view）
+      parameters:
+        - { name: kbId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 详情
+        '404':
+          $ref: '#/components/responses/Error'
+  /knowledge-bases/{kbId}/disable:
+    post:
+      tags: [knowledge]
+      operationId: disableKnowledgeBase
+      summary: 停用知识库（knowledge_base:disable；If-Match）
+      parameters:
+        - { name: kbId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已停用
+        '409':
+          $ref: '#/components/responses/Error'
+  /knowledge-bases/{kbId}/active-generation:
+    post:
+      tags: [knowledge]
+      operationId: activateKnowledgeGeneration
+      summary: 激活索引代次（knowledge_base:update；generation_revision CAS 412）
+      parameters:
+        - { name: kbId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 已激活
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+  /knowledge-bases/{kbId}/documents:
+    get:
+      tags: [knowledge]
+      operationId: listDocuments
+      summary: 列出知识库文档（document:view）
+      parameters:
+        - { name: kbId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 列表
+    post:
+      tags: [knowledge]
+      operationId: createDocument
+      summary: 创建文档（document:upload）
+      parameters:
+        - { name: kbId, in: path, required: true, schema: { type: string } }
+      responses:
+        '201':
+          description: 已创建
+        '409':
+          $ref: '#/components/responses/Error'
+  /documents/{documentId}:
+    get:
+      tags: [knowledge]
+      operationId: getDocument
+      summary: 查询文档详情（document:view）
+      parameters:
+        - { name: documentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 详情
+        '404':
+          $ref: '#/components/responses/Error'
+  /documents/{documentId}/versions:
+    get:
+      tags: [knowledge]
+      operationId: listDocumentVersions
+      summary: 列出文档版本（document:view）
+      parameters:
+        - { name: documentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 列表
+    post:
+      tags: [knowledge]
+      operationId: createDocumentVersion
+      summary: 新增文档版本（document:update；文件参数校验 422）
+      parameters:
+        - { name: documentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '201':
+          description: 已创建（version 自增）
+        '422':
+          $ref: '#/components/responses/Error'
+  /documents/{documentId}/versions/{versionId}/scan-pending:
+    post:
+      tags: [knowledge]
+      operationId: markDocumentScanPending
+      summary: 置待扫描（document:reprocess；If-Match）
+      parameters:
+        - { name: documentId, in: path, required: true, schema: { type: string } }
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已置待扫描
+        '409':
+          $ref: '#/components/responses/Error'
+  /documents/{documentId}/versions/{versionId}/processed:
+    post:
+      tags: [knowledge]
+      operationId: markDocumentProcessed
+      summary: Python 处理结果回写（READY/FAILED）
+      parameters:
+        - { name: documentId, in: path, required: true, schema: { type: string } }
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 已回写
+        '422':
+          $ref: '#/components/responses/Error'
+  /documents/{documentId}/delete:
+    post:
+      tags: [knowledge]
+      operationId: beginDocumentDelete
+      summary: 发起删除（document:delete；立即撤权 → DELETING）
+      parameters:
+        - { name: documentId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: DELETING
+        '409':
+          $ref: '#/components/responses/Error'
+  /documents/{documentId}/delete-ack:
+    post:
+      tags: [knowledge]
+      operationId: completeDocumentDelete
+      summary: Python 清理 ACK（DELETING → DELETED）
+      parameters:
+        - { name: documentId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: DELETED
+        '409':
+          $ref: '#/components/responses/Error'
   /agents:
     post:
       tags: [config]

@@ -525,3 +525,36 @@
   java internal-v1 补 prompt-versions 读取。
 - 测试：Java +9（PromptServiceTest 9）→ 全量单测 PASS；`PromptConfigIT` 真实 PG（2 用例）；
   Python +24（test_prompt_engine 16 / test_prompt_render_api 8）→ 152 passed。
+
+
+---
+
+## M4.1（2026-12-28）：知识库与文档管理（Java）+ 文档处理与 Generation（Python）
+
+### 1. Java platform-knowledge
+- 领域：`KnowledgeBase`（状态机 + profile_version/profile_hash + active_generation_id 弱引用 +
+  generation_revision CAS）、`DocumentRecord`（deleted_at 约束）、`DocumentVersion`
+  （mime 白名单 + 20 MiB 上限 + sha256）；`KnowledgeRepository` 端口。
+- 基础设施：`KnowledgeMapper`（三表参数化 SQL，全部带 tenant_id）+ `KnowledgeRepositoryAdapter`。
+- 应用：`KnowledgeBaseService`（code 唯一 409 KB_CODE_CONFLICT、停用 KB_STATE_CONFLICT、
+  激活 Generation revision CAS KB_GENERATION_REVISION_MISMATCH）；`DocumentService`
+  （文档/版本创建、scan-pending、READY/FAILED 回写并置文档 ACTIVE、删除 DELETING→DELETED ACK）。
+- API：`/api/v1/knowledge-bases*`、`/api/v1/documents*`（权限 knowledge_base:*/document:*）；
+  全部管理端点 If-Match 428/412。
+
+### 2. Python modules/knowledge
+- `parsers.py`：TXT/Markdown/HTML/CSV、PDF 文本层提取（页号 locator）、DOCX 解压提取；
+  扫描版 PDF → 422 KB_DOCUMENT_OCR_REQUIRED；加密 PDF/损坏 → 422 KB_DOCUMENT_PARSE_FAILED；
+  `scan_document` 规则式扫描（script/macro/PDF JavaScript）fail-closed。
+- `chunker.py`：段落+重叠切片，chunk_uid 稳定、content_hash、token 估算、locator 保真。
+- `pipeline.py`：SECURITY_SCAN→FILE_PARSE→CHUNK_SPLIT→EMBEDDING 阶段耗时，
+  扫描失败 fail-closed，向量维度不一致 422 KB_EMBEDDING_DIMENSION_MISMATCH。
+- `generation.py`：代次状态机 + 投影五态（DEC-RAG-019）+ 可检索双条件 + epoch 幂等/乱序丢弃 +
+  确认超时 fail-closed（不回退旧代次）。
+
+### 3. 契约与测试
+- error-catalog 新增 KB 模块 15 码（79→86 码，15 模块视图对齐）。
+- public-v1.yaml 补知识库/文档端点（含 active-generation、scan-pending、processed、delete/delete-ack）。
+- 测试：Java +10 KnowledgeServiceTest → 全量单测 PASS（含 ArchUnit）；
+  `KnowledgeConfigIT` 真实 PG（2 用例：全生命周期 + 403）；
+  Python +24（test_knowledge_pipeline）→ 176 passed。
