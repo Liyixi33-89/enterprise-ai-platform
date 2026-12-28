@@ -394,7 +394,7 @@ def check_error_prefix_policy(errors_def: dict, modules: dict) -> None:
         "AGENT": "AGENT_", "RUN": "RUN_", "APPROVAL": "APPROVAL_",
         "FILE": "FILE_", "CONFIG": "CONFIG_", "EVAL": "EVAL_",
         "TENANT": "TENANT_", "SEC": "SEC_", "MEMBER": "MEMBER_",
-        "INTERNAL": "INTERNAL_",
+        "INTERNAL": "INTERNAL_", "PROMPT": "PROMPT_",
     }
 
     missing_frozen = FROZEN_CODES - set(errors_def)

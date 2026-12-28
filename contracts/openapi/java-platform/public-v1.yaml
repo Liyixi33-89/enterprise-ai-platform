@@ -402,10 +402,111 @@ paths:
     post:
       tags: [config]
       operationId: createPrompt
-      summary: 创建 Prompt
+      summary: 创建 Prompt（prompt:create；默认 DRAFT）
       responses:
         '201':
           description: 已创建
+        '409':
+          $ref: '#/components/responses/Error'
+    get:
+      tags: [config]
+      operationId: listPrompts
+      summary: 查询 Prompt 列表（prompt:view；不返回模板正文）
+      responses:
+        '200':
+          description: 列表
+  /prompts/{promptId}:
+    get:
+      tags: [config]
+      operationId: getPrompt
+      summary: 查询 Prompt 详情（prompt:view）
+      parameters:
+        - { name: promptId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 详情
+        '404':
+          $ref: '#/components/responses/Error'
+  /prompts/{promptId}/versions:
+    post:
+      tags: [config]
+      operationId: createPromptVersion
+      summary: 创建不可变 Prompt 版本（prompt:update；模板+变量 Schema 校验 422）
+      parameters:
+        - { name: promptId, in: path, required: true, schema: { type: string } }
+      responses:
+        '201':
+          description: 已创建（version 自增；definitionHash）
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+    get:
+      tags: [config]
+      operationId: listPromptVersions
+      summary: 列出 Prompt 版本（prompt:view）
+      parameters:
+        - { name: promptId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 列表
+  /prompts/{promptId}/versions/{versionId}/publish:
+    post:
+      tags: [config]
+      operationId: publishPromptVersion
+      summary: 发布 Prompt 版本（prompt:publish；If-Match 428/412；发布后 Prompt 置 ACTIVE）
+      parameters:
+        - { name: promptId, in: path, required: true, schema: { type: string } }
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已发布
+        '409':
+          $ref: '#/components/responses/Error'
+        '412':
+          $ref: '#/components/responses/Error'
+  /prompts/{promptId}/versions/{versionId}/revoke:
+    post:
+      tags: [config]
+      operationId: revokePromptVersion
+      summary: 撤销已发布 Prompt 版本（prompt:publish；PUBLISHED→REVOKED）
+      parameters:
+        - { name: promptId, in: path, required: true, schema: { type: string } }
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已撤销
+        '409':
+          $ref: '#/components/responses/Error'
+  /prompts/{promptId}/rollback/{versionId}:
+    post:
+      tags: [config]
+      operationId: rollbackPrompt
+      summary: 回滚发布指针到既有 PUBLISHED 版本（prompt:rollback；不新增版本）
+      parameters:
+        - { name: promptId, in: path, required: true, schema: { type: string } }
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已回滚
+        '409':
+          $ref: '#/components/responses/Error'
+  /prompts/{promptId}/disable:
+    post:
+      tags: [config]
+      operationId: disablePrompt
+      summary: 停用 Prompt（prompt:disable）
+      parameters:
+        - { name: promptId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已停用
+        '409':
+          $ref: '#/components/responses/Error'
   /agents:
     post:
       tags: [config]

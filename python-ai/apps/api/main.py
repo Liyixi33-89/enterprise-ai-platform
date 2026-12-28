@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -30,6 +31,7 @@ from ai_platform.modules.memory.store import LongTermMemory, ShortTermMemory
 from ai_platform.modules.model.gateway import ModelGateway
 from ai_platform.modules.model.provider_test import ProviderTestService
 from ai_platform.modules.prompt.registry import PromptRegistry
+from ai_platform.modules.prompt.service import PromptRenderService
 from ai_platform.modules.rag.engine import (
     ChunkStrategy,
     Document,
@@ -51,6 +53,7 @@ from apps.api.dependencies import (
     get_governance,
     get_memory,
     get_principal,
+    get_prompt_render,
     get_prompts,
     get_provider_test,
     get_rag,
@@ -79,6 +82,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.provider_test = ProviderTestService(app.state.gateway)
     app.state.tools = build_default_registry()
     app.state.prompts = PromptRegistry()
+    app.state.prompt_render = PromptRenderService(app.state.gateway)
     app.state.memory = LongTermMemory()
     app.state.short_memory = ShortTermMemory()
     app.state.rag = RagEngine(
@@ -512,6 +516,84 @@ def create_app() -> FastAPI:
                 },
             }
         }
+
+    @app.post("/internal/v1/prompt-versions/{version_id}/render", tags=["prompt"])
+    async def render_prompt_version(
+        version_id: str,
+        body: dict[str, Any],
+        identity: Annotated[ServiceIdentity, Depends(get_service_identity)],
+        service: Annotated[Any, Depends(get_prompt_render)],
+    ) -> dict[str, Any]:
+        """指定 Prompt 版本渲染（CHAT_MESSAGES_JSON；变量 Schema + Token 预算；M3.2）。
+
+        - 模板与变量由 Java 下发（Python 不直接读 ai_prompt 表）；
+        - 变量缺失/类型错/未知变量 → 422；超预算 → 422 MODEL_CONTEXT_EXCEEDED；
+        - 返回 messages / renderedHash / tokenEstimate / truncation。
+        """
+        del identity  # 租户维度由 Java 侧完成（服务身份已校验）
+        try:
+            _ = int(version_id)
+        except ValueError as exc:
+            raise PlatformError(
+                "COMMON_INVALID_ARGUMENT", "versionId 必须为整数", status_code=422
+            ) from exc
+        template_format = str(body.get("templateFormat") or "")
+        template = str(body.get("template") or "")
+        variables_raw = body.get("variables")
+        variables = variables_raw if isinstance(variables_raw, str) else json.dumps(
+            variables_raw if isinstance(variables_raw, dict) else {}
+        )
+        values = body.get("values") if isinstance(body.get("values"), dict) else {}
+        token_budget_raw = body.get("tokenBudget")
+        token_budget = int(token_budget_raw) if isinstance(token_budget_raw, (int, float)) else None
+        result = service.render(
+            template_format=template_format,
+            template=template,
+            variables=variables,
+            values=values,
+            token_budget=token_budget,
+        )
+        return _as_dict(result)
+
+    @app.post("/internal/v1/prompt-versions/{version_id}/test", tags=["prompt"])
+    async def test_prompt_version(
+        version_id: str,
+        body: dict[str, Any],
+        identity: Annotated[ServiceIdentity, Depends(get_service_identity)],
+        service: Annotated[Any, Depends(get_prompt_render)],
+    ) -> dict[str, Any]:
+        """渲染 + 可选一次真实模型调用（prompt:test；结果含用量/错误码）。"""
+        try:
+            _ = int(version_id)
+        except ValueError as exc:
+            raise PlatformError(
+                "COMMON_INVALID_ARGUMENT", "versionId 必须为整数", status_code=422
+            ) from exc
+        template_format = str(body.get("templateFormat") or "")
+        template = str(body.get("template") or "")
+        variables_raw = body.get("variables")
+        variables = variables_raw if isinstance(variables_raw, str) else json.dumps(
+            variables_raw if isinstance(variables_raw, dict) else {}
+        )
+        values = body.get("values") if isinstance(body.get("values"), dict) else {}
+        model_version_raw = body.get("modelVersionId")
+        model_version_id: int | None = None
+        if isinstance(model_version_raw, (int, str)) and str(model_version_raw).strip():
+            try:
+                model_version_id = int(str(model_version_raw))
+            except ValueError as exc:
+                raise PlatformError(
+                    "COMMON_INVALID_ARGUMENT", "modelVersionId 必须为整数", status_code=422
+                ) from exc
+        outcome = await service.render_and_test(
+            tenant_id=identity.tenant_id,
+            template_format=template_format,
+            template=template,
+            variables=variables,
+            values=values,
+            model_version_id=model_version_id,
+        )
+        return _as_dict(outcome)
 
     @app.post("/internal/v1/providers/test", tags=["provider"])
     async def test_provider(

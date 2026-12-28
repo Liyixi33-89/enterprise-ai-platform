@@ -494,3 +494,34 @@
 - `public-v1.yaml` 补全 Provider/Model/API Key 端点；`secret-lease.schema.json` 增加可选 baseUrl/apiProtocol。
 - 测试：Java +12（ProviderServiceTest 7、ApiKeyServiceTest 5）+ `ProviderModelConfigIT`（真实 PG，2 用例）；
   Python +15（test_provider_adapters 8、test_provider_test_service 7）→ 128 passed。
+
+---
+
+## M3.2（2026-12-28）：Prompt 配置管理 + Python 渲染/模型测试/预算
+
+### 1. Java platform-prompt
+- 领域：`PromptConfig`（prompt_type 枚举）、`PromptVersion`（template_format 仅 CHAT_MESSAGES_JSON）、
+  `PromptRepository` 端口、`PromptRenderGateway` 端口；`PromptTemplateValidator` 放 application 层
+  （domain 禁依赖 Jackson——ArchUnit 规则）。
+- 应用：`PromptService`（创建 DRAFT、code 唯一 409、版本自增不可变、definitionHash 去重 409、
+  发布门禁 DRAFT/VALIDATED→PUBLISHED + Prompt 置 ACTIVE + published_version_id、回滚发布指针、
+  撤销 PUBLISHED→REVOKED、停用 ACTIVE/DRAFT→DISABLED）。
+- API：`/api/v1/prompts`（CRUD、/versions、/publish、/revoke、/rollback、/disable、/versions/{id}/render）；
+  权限 prompt:view/create/update/publish/rollback/disable/test。
+- 内部：`GET /internal/v1/prompt-versions/{versionId}`（仅 PUBLISHED，no-store）。
+
+### 2. Python 渲染引擎
+- `modules/prompt/engine.py`：CHAT_MESSAGES_JSON 解析校验、变量 Schema 校验（type/minLength/maxLength/
+  enum/minimum/maximum/default/required）、未知/缺失变量 422、renderedHash、Token 估算与预算裁剪
+  （保留 system/developer 与最后一条，超预算 422 MODEL_CONTEXT_EXCEEDED）。
+- `modules/prompt/service.py`：RenderService（definitionHash 一致性校验 412、可选模型测试 render_and_test）。
+- 内部端点：`POST /internal/v1/prompt-versions/{id}/render` 与 `/test`。
+- Java 侧 `PromptRenderGateway` 端口 + `PromptRenderApiClient`（bootstrap `PromptRenderWiring` 装配，
+  避免 module 层跨模块依赖）。
+
+### 3. 契约与测试
+- error-catalog 新增 PROMPT 模块 + 8 码（63→71 码，15 模块视图对齐）；`validate_contracts.py` 前缀表登记 PROMPT。
+- public-v1.yaml 补 `/prompts*` 端点；python internal-v1 补 prompt-versions render/test；
+  java internal-v1 补 prompt-versions 读取。
+- 测试：Java +9（PromptServiceTest 9）→ 全量单测 PASS；`PromptConfigIT` 真实 PG（2 用例）；
+  Python +24（test_prompt_engine 16 / test_prompt_render_api 8）→ 152 passed。

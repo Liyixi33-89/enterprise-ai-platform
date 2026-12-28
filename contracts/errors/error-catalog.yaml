@@ -31,6 +31,7 @@ modules:
   COMMON: 公共基础（参数、限流、上游依赖）
   AUTH: 身份授权（认证、Delegation、ACL）
   MODEL: 模型配置（Provider、Model、Key）
+  PROMPT: Prompt 模板与版本（模板/变量/发布）
   KB: 知识库与文档
   AGENT: Agent / Tool / Workflow 定义
   RUN: 执行与任务
@@ -869,5 +870,94 @@ errors:
       责任方：调用方。重新获取合法邀请或正常登录。
     owner: API-003
     exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  # ===== Prompt 模板与版本（M3.2；DB-004 / PRD-03）=====
+  PROMPT_NOT_FOUND:
+    module: PROMPT
+    httpStatus: 404
+    retryable: false
+    message: "Prompt not found."
+    description: "Prompt 不存在或不可见（同租户隔离）。责任方：调用方。"
+    owner: DB-004
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  PROMPT_VERSION_NOT_FOUND:
+    module: PROMPT
+    httpStatus: 404
+    retryable: false
+    message: "Prompt version not found."
+    description: "Prompt 版本不存在，或未发布（执行侧不可见）。责任方：调用方。"
+    owner: DB-004
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  PROMPT_VERSION_NOT_PUBLISHED:
+    module: PROMPT
+    httpStatus: 409
+    retryable: false
+    message: "Prompt version is not published."
+    description: "Prompt 版本未发布，不能被 Run 的 Manifest 引用。责任方：配置管理员。"
+    owner: DB-004
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  PROMPT_TEMPLATE_INVALID:
+    module: PROMPT
+    httpStatus: 422
+    retryable: false
+    message: "Prompt template is invalid."
+    description: "模板结构非法（schemaVersion/messages/role/content 不满足 CHAT_MESSAGES_JSON）。"
+    owner: DB-004
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  PROMPT_VARIABLE_MISSING:
+    module: PROMPT
+    httpStatus: 422
+    retryable: false
+    message: "Prompt variable is missing."
+    description: "必填变量缺失，或模板引用了未声明的变量。责任方：调用方。"
+    owner: DB-004
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  PROMPT_VARIABLE_UNKNOWN:
+    module: PROMPT
+    httpStatus: 422
+    retryable: false
+    message: "Unknown prompt variable."
+    description: "传入未在 variables Schema 中声明的变量（防越权/防注入）。责任方：调用方。"
+    owner: DB-004
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  PROMPT_VARIABLE_INVALID:
+    module: PROMPT
+    httpStatus: 422
+    retryable: false
+    message: "Prompt variable value is invalid."
+    description: "变量类型/长度/枚举/范围不满足 variables Schema。责任方：调用方。"
+    owner: DB-004
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  PROMPT_CONTEXT_BUDGET_EXCEEDED:
+    module: PROMPT
+    httpStatus: 422
+    retryable: false
+    message: "Prompt exceeds context token budget."
+    description: "渲染后超出 Token 预算（输出预留+安全余量后仍不足）；可缩减历史/证据后重试。"
+    owner: DB-004
+    exposure: public
     retryCondition: null
     sinceVersion: "1.0"

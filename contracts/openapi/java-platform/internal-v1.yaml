@@ -169,6 +169,22 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
 
+  /prompt-versions/{versionId}:
+    get:
+      tags: [runtime]
+      operationId: getPromptVersion
+      summary: 读取已发布 Prompt 版本（供 Python 渲染；DB-004 §2.1）
+      description: >
+        Python 不直接访问 ai_prompt / ai_prompt_version 表；只能读取 PUBLISHED 版本。
+        未发布版本按 404 隐藏存在性；响应 no-store。
+      parameters:
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 版本内容（template/variables/definitionHash）
+        '404':
+          $ref: '#/components/responses/Error'
+
 components:
   responses:
     Error:

@@ -1,0 +1,56 @@
+# 模块错误码 —— prompt（Prompt 模板与版本）
+#
+# 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
+# 本文件是**视图**：只引用 catalog 已有常量，不重复定义 httpStatus/retryable。
+
+version: "1.0"
+lastModified: "2026-12-28"
+
+module: PROMPT
+description: "Prompt 模板、变量渲染与版本发布错误码"
+
+codes:
+  - code: PROMPT_NOT_FOUND
+    role: "Prompt 不存在或不可见"
+    clientAction: "确认 promptId 与租户"
+    notes: |
+      同租户隔离；跨租户按不存在处理。
+  - code: PROMPT_VERSION_NOT_FOUND
+    role: "Prompt 版本不存在或未发布"
+    clientAction: "确认 versionId；仅 PUBLISHED 版本对执行侧开放"
+    notes: |
+      未发布版本对执行侧按不存在处理（不泄露草稿存在性）。
+  - code: PROMPT_VERSION_NOT_PUBLISHED
+    role: "Prompt 版本未发布"
+    clientAction: "先发布版本再引用"
+    notes: |
+      Manifest 只能引用 PUBLISHED 版本（管理不双写）。
+  - code: PROMPT_TEMPLATE_INVALID
+    role: "模板结构非法（CHAT_MESSAGES_JSON）"
+    clientAction: "修正 template（schemaVersion/messages/role/content）"
+    notes: |
+      role 仅允许 system/developer/user/assistant；消息数 ≤64；单条 ≤20000 字符。
+  - code: PROMPT_VARIABLE_MISSING
+    role: "必填变量缺失 / 模板引用未声明变量"
+    clientAction: "补齐 variables 或声明到 variables Schema"
+    notes: |
+      双端同判（Java 管理侧校验 + Python 执行侧复核）。
+  - code: PROMPT_VARIABLE_UNKNOWN
+    role: "传入未声明变量"
+    clientAction: "移除多余变量"
+    notes: |
+      防越权/防注入：变量集合严格等于 variables Schema 声明集合。
+  - code: PROMPT_VARIABLE_INVALID
+    role: "变量值不满足 Schema（类型/长度/枚举/范围）"
+    clientAction: "按 variables Schema 修正变量值"
+    notes: |
+      仅支持 string/integer/number/boolean/object/array；不 eval 表达式。
+  - code: PROMPT_CONTEXT_BUDGET_EXCEEDED
+    role: "渲染后超出 Token 预算"
+    clientAction: "缩减历史/证据后重试"
+    notes: |
+      预算 = tokenBudget - 输出预留 - 安全余量；裁剪保留 system/developer 与最后一条消息。
+
+related:
+  - contract: "docs/06-数据库设计/DB-004-Prompt模板与版本管理数据库设计.md"
+  - contract: "docs/01-产品需求/PRD-03-Prompt模板与版本管理需求.md"

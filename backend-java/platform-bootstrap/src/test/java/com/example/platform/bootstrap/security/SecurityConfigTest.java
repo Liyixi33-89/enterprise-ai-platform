@@ -130,6 +130,12 @@ class SecurityConfigTest {
     private com.example.platform.model.application.provider.ApiKeyService apiKeyService;
 
     @MockitoBean
+    private com.example.platform.prompt.application.PromptService promptService;
+
+    @MockitoBean
+    private com.example.platform.prompt.domain.prompt.PromptRenderGateway promptRenderGateway;
+
+    @MockitoBean
     private java.time.Clock clock;
 
     @RestController

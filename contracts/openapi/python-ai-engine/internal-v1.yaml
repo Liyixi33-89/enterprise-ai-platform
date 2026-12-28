@@ -190,6 +190,38 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
 
+  /prompt-versions/{versionId}/render:
+    post:
+      tags: [prompt]
+      operationId: renderPromptVersion
+      summary: 指定 Prompt 版本渲染（CHAT_MESSAGES_JSON；变量 Schema + Token 预算）
+      description: >
+        Java 下发模板与变量（Python 不直接读 ai_prompt）；变量缺失/类型错/未知变量 → 422；
+        超预算 → 422；返回 messages/renderedHash/tokenEstimate/truncation。
+      parameters:
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 渲染结果
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /prompt-versions/{versionId}/test:
+    post:
+      tags: [prompt]
+      operationId: testPromptVersion
+      summary: Prompt 渲染 + 可选一次真实模型测试（prompt:test）
+      description: >
+        渲染后若给 modelVersionId 则做一次最小真实调用；错误脱敏为 errorCode；
+        变量值不写日志。
+      parameters:
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 渲染与测试结果
+        '422':
+          $ref: '#/components/responses/Error'
+
   /reconciliation:
     get:
       tags: [reconciliation]

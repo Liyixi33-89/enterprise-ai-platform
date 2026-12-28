@@ -28,6 +28,9 @@ class PromptVersion:
     template: str
     variables: tuple[str, ...]
     status: PromptStatus
+    # 结构化模板（CHAT_MESSAGES_JSON）的变量 Schema JSON（M3.2）
+    variables_json: str = "{}"
+    template_format: str = "TEXT"
 
 
 @dataclass(slots=True)
@@ -70,6 +73,63 @@ class PromptRegistry:
 
     def __init__(self) -> None:
         self._prompts: dict[tuple[int, str], PromptRecord] = {}
+
+    # ---------------------------------------------------- 管理侧（M3.2：CHAT_MESSAGES_JSON）
+    def create_structured(
+        self, tenant_id: int, prompt_id: str, name: str, prompt_type: str = "SYSTEM"
+    ) -> PromptRecord:
+        """创建 Prompt（类型用于分类，不授予权限；PRD-03）。"""
+        del prompt_type  # 类型分类不影响运行时行为（非授权依据）
+        return self.create(tenant_id, prompt_id, name)
+
+    def add_structured_version(
+        self, tenant_id: int, prompt_id: str, template_json: str, variables_json: str = "{}"
+    ) -> PromptVersion:
+        """结构化模板版本（CHAT_MESSAGES_JSON）：模板与变量必须先经引擎校验。"""
+        from ai_platform.modules.prompt.engine import parse_template
+
+        parse_template(template_json)
+        record = self.get(tenant_id, prompt_id)
+        version = PromptVersion(
+            prompt_id=prompt_id,
+            version=len(record.versions) + 1,
+            template=template_json,
+            variables=(),
+            status=PromptStatus.DRAFT,
+            variables_json=variables_json or "{}",
+            template_format="CHAT_MESSAGES_JSON",
+        )
+        record.versions.append(version)
+        return version
+
+    def render_structured(
+        self,
+        tenant_id: int,
+        prompt_id: str,
+        version: int,
+        values: dict[str, object],
+        *,
+        token_budget: int | None = None,
+    ) -> object:
+        """按指定版本做 CHAT_MESSAGES_JSON 渲染（变量校验 + Token 预算）。"""
+        from ai_platform.modules.prompt.engine import PromptEngine
+
+        record = self.get(tenant_id, prompt_id)
+        target = self._find(record, version)
+        template_json = target.template
+        try:
+            import json as _json
+
+            parsed = _json.loads(template_json)
+        except Exception:
+            parsed = None
+        if not isinstance(parsed, dict):
+            raise ValidationError(
+                "PROMPT_TEMPLATE_INVALID", "该版本不是 CHAT_MESSAGES_JSON 结构化模板"
+            )
+        return PromptEngine().render(
+            template_json, target.variables_json, dict(values), token_budget=token_budget
+        )
 
     def create(self, tenant_id: int, prompt_id: str, name: str) -> PromptRecord:
         key = (tenant_id, prompt_id)

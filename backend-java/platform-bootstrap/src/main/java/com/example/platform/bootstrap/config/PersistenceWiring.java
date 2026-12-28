@@ -638,6 +638,21 @@ public class PersistenceWiring {
                 apiKeyRepository, providerRepository, secretDecryptor, idGenerator, clock);
     }
 
+    // ------------------------------------------------------------------ Prompt 配置管理（M3.2）
+    @Bean
+    public com.example.platform.prompt.domain.prompt.PromptRepository promptRepository(
+            com.example.platform.prompt.infrastructure.prompt.PromptMapper mapper) {
+        return new com.example.platform.prompt.infrastructure.prompt.PromptRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public com.example.platform.prompt.application.PromptService promptService(
+            com.example.platform.prompt.domain.prompt.PromptRepository repository,
+            IdGenerator idGenerator, Clock clock) {
+        return new com.example.platform.prompt.application.PromptService(
+                repository, idGenerator, clock);
+    }
+
     @Bean
     public SecretDecryptor secretDecryptor(@Value("${platform.security.kek:}") String kekBase64) {
         return new AesGcmSecretDecryptor(kekBase64);
