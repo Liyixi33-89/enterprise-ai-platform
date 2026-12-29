@@ -23,6 +23,7 @@ from ai_platform.core.service_identity import ServiceIdentity
 from ai_platform.infrastructure.db.execution_repository import build_execution_repository
 from ai_platform.infrastructure.db.reconciliation_repository import build_reconciliation_reader
 from ai_platform.infrastructure.db.session import create_db_engine, init_schema
+from ai_platform.infrastructure.db.tool_execution_repository import build_tool_execution_ledger
 from ai_platform.modules.agent.runtime import AgentPolicy, AgentRuntime
 from ai_platform.modules.execution.events import ExecutionEventStream, to_sse_frame
 from ai_platform.modules.execution.service import ExecutionCommandService
@@ -44,6 +45,7 @@ from ai_platform.modules.rag.pipeline import RetrievalCandidate, RetrievalPipeli
 from ai_platform.modules.rag.retrieval_service import RetrievalRequest, RetrievalService
 from ai_platform.modules.reconciliation.service import ReconciliationService
 from ai_platform.modules.tool.approval import ApprovalTicket
+from ai_platform.modules.tool.execution import ToolExecutionGateway
 from ai_platform.modules.tool.registry import build_default_registry
 from ai_platform.modules.workflow.engine import WorkflowEngine
 from apps.api import schemas
@@ -108,6 +110,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             max_iterations=settings.agent_max_iterations,
             max_tool_calls=settings.agent_max_tool_calls,
             max_duration_seconds=settings.agent_max_duration_seconds,
+        ),
+        tool_executor=ToolExecutionGateway(
+            app.state.tools,
+            build_tool_execution_ledger(engine),
         ),
     )
     app.state.workflow_engine = _build_workflow_engine()

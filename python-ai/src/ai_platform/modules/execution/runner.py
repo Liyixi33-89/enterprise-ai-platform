@@ -188,6 +188,7 @@ class ExecutionRunner:
                 system_prompt="你是企业 AI 助手。",
                 user_input=user_input,
                 hooks=hooks,
+                execution_id=execution.execution_id,
             )
         )
         status = _map_agent_status(run.status)
@@ -211,6 +212,11 @@ class ExecutionRunner:
         if definition is None:
             return ExecutionOutcome(execution.execution_id, "FAILED",
                                     error="WORKFLOW_DEFINITION_MISSING")
+        # 恢复：读取持久 checkpoint（已完成节点输出/下一步），复用不重跑（CONTRACT-007 §11.6）
+        latest = self._worker.repository.find_latest_checkpoint(
+            execution.tenant_id, execution.execution_id
+        )
+        resume = latest.state_json if latest is not None else None
         instance: WorkflowInstance = _run_sync(
             self._workflow_engine.run(
                 principal,
@@ -218,6 +224,7 @@ class ExecutionRunner:
                 definition=definition,
                 inputs=dict(manifest.get("inputs") or {}),
                 hooks=hooks,
+                resume=resume,
             )
         )
         status = _map_workflow_status(instance.status)

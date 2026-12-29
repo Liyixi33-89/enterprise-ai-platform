@@ -35,6 +35,20 @@ codes:
       MCP 场景下 schemaStatus 非 VALID 的 Tool 不得进入发布流程
       （CONTRACT-006 §9.2）。
 
+  - code: TOOL_EXECUTION_FAILED
+    role: "同一 logicalCallId 已确认失败（无副作用）"
+    clientAction: "如需重试使用新的 Attempt / 新 logicalCallId 策略"
+    notes: |
+      CONTRACT-007 §14：tool_execution 台账唯一约束 tenant+execution+logical_call。
+      已确认 FAILED 的调用不得直接复用原调用。
+
+  - code: TOOL_EXECUTION_IN_PROGRESS
+    role: "同一 logicalCallId 正在执行"
+    clientAction: "等待当前执行完成（不重复执行副作用）"
+    notes: |
+      CREATED/RUNNING/WAITING_APPROVAL 状态不得重复执行。
+      M5.2 幂等语义：先登记 intent 再发请求。
+
 constraints:
   - rule: "REJECTED 与 FAILED 的边界"
     detail: |

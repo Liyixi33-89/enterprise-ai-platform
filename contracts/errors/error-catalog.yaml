@@ -1338,3 +1338,25 @@ errors:
     exposure: public
     retryCondition: null
     sinceVersion: "1.0"
+
+  TOOL_EXECUTION_FAILED:
+    module: RUN
+    httpStatus: 409
+    retryable: false
+    message: "Tool execution already failed for this logical call."
+    description: "同一 logicalCallId 已有 FAILED 记录（已确认无副作用）；不得复用原调用。"
+    owner: CONTRACT-007
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  TOOL_EXECUTION_IN_PROGRESS:
+    module: RUN
+    httpStatus: 409
+    retryable: false
+    message: "Tool execution is already in progress."
+    description: "同一 logicalCallId 处于 CREATED/RUNNING/WAITING_APPROVAL；不得重复执行副作用。"
+    owner: CONTRACT-007
+    exposure: internal
+    retryCondition: null
+    sinceVersion: "1.0"

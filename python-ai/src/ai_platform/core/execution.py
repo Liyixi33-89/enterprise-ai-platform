@@ -114,6 +114,80 @@ class InboxDecision:
     payload: dict[str, Any] = field(default_factory=dict)
 
 
+@dataclass(frozen=True, slots=True)
+class ToolExecutionRecord:
+    """``tool_execution`` 视图（副作用台账；CONTRACT-007 §14 / DB-010）。"""
+
+    tool_execution_id: int
+    tenant_id: int
+    execution_id: int
+    logical_call_id: str
+    tool_id: int
+    tool_version_id: int
+    args_hash: str
+    tool_status: str  # CREATED | RUNNING | WAITING_APPROVAL | SUCCESS | FAILED | UNKNOWN | CANCELED
+    effect_type: str  # READ | WRITE | APPROVAL_REQUIRED
+    verification_status: str  # NOT_REQUIRED | PENDING | CONFIRMED_SUCCESS | ... | UNKNOWN
+    business_idempotency_key: str | None = None
+    external_request_id: str | None = None
+    result_ref: dict[str, Any] | None = None
+    error_code: str | None = None
+
+
+class ToolExecutionLedger(Protocol):
+    """Tool 副作用台账端口（core 契约；SQLAlchemy 实现在 infrastructure）。
+
+    ⚠️ 先登记 intent 再发请求；结果不确定必须进入 UNKNOWN（不得折叠 FAILED 后重放）。
+    """
+
+    def begin_intent(
+        self,
+        *,
+        tenant_id: int,
+        execution_id: int,
+        logical_call_id: str,
+        tool_id: int,
+        tool_version_id: int,
+        args_hash: str,
+        business_idempotency_key: str | None,
+        effect_type: str,
+    ) -> tuple[ToolExecutionRecord, bool]: ...
+
+    def mark_running(self, tenant_id: int, tool_execution_id: int) -> bool: ...
+
+    def mark_success(
+        self,
+        tenant_id: int,
+        tool_execution_id: int,
+        result_ref: dict[str, Any],
+        external_request_id: str | None = None,
+    ) -> bool: ...
+
+    def mark_failed(
+        self, tenant_id: int, tool_execution_id: int, error_code: str
+    ) -> bool: ...
+
+    def mark_unknown(
+        self, tenant_id: int, tool_execution_id: int, error_code: str
+    ) -> bool: ...
+
+    def find_by_logical_call(
+        self, tenant_id: int, execution_id: int, logical_call_id: str
+    ) -> ToolExecutionRecord | None: ...
+
+    def list_by_execution(
+        self, tenant_id: int, execution_id: int
+    ) -> list[ToolExecutionRecord]: ...
+
+    def reconcile(
+        self,
+        tenant_id: int,
+        tool_execution_id: int,
+        outcome: str,
+        result_ref: dict[str, Any] | None = None,
+    ) -> bool: ...
+
+
 class ExecutionRepository(Protocol):
     """执行存储端口（infrastructure 提供 SQLAlchemy 实现）。"""
 
@@ -221,4 +295,6 @@ __all__ = [
     "InboxDecision",
     "ManifestProvider",
     "ManifestSnapshot",
+    "ToolExecutionLedger",
+    "ToolExecutionRecord",
 ]

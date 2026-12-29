@@ -146,11 +146,34 @@ class WorkflowEngine:
         inputs: dict[str, Any],
         *,
         hooks: ExecutionHooks | None = None,
+        resume: dict[str, Any] | None = None,
     ) -> WorkflowInstance:
+        """执行工作流。
+
+        ``resume``（来自持久 checkpoint，CONTRACT-007 §11.6）：
+        - ``completed``：已成功节点 ID 列表（**复用其结果，不重新执行**）；
+        - ``outputs``：已完成节点输出（JSON 安全字典）；
+        - ``nextNode``：下一步节点 ID（已提交的分支选择不再重算）。
+        """
         validate(definition)
         instance = WorkflowInstance(instance_id=instance_id, status=NodeStatus.RUNNING)
-        current = definition.start()
         context: dict[str, Any] = dict(inputs)
+        completed_prior: list[str] = []
+        if resume is not None:
+            completed_prior = [str(n) for n in (resume.get("completed") or [])]
+            outputs = resume.get("outputs") or {}
+            if isinstance(outputs, dict):
+                for node_id, value in outputs.items():
+                    context[str(node_id)] = value
+                    instance.nodes.append(NodeExecution(
+                        node_id=str(node_id), status=NodeStatus.SUCCEEDED, output=value))
+            next_node = resume.get("nextNode")
+            if isinstance(next_node, str) and next_node:
+                current = definition.node(next_node)
+            else:
+                current = definition.start()
+        else:
+            current = definition.start()
 
         while True:
             # 安全停止点：节点开始前允许被取消/租约丢失中止（不重跑已完成节点）
@@ -164,6 +187,24 @@ class WorkflowEngine:
                 instance.status = NodeStatus.SUCCEEDED
                 instance.output = context
                 return instance
+
+            # 恢复：已完成节点（checkpoint 中记录）直接复用输出，不重新执行（尤其不重跑 TOOL）
+            if current.node_id in completed_prior:
+                execution.status = NodeStatus.SUCCEEDED
+                branch = None
+                if current.kind is NodeKind.CONDITION and current.node_id in context:
+                    branch = str(context[current.node_id])
+                edges = (
+                    definition.outgoing(current.node_id, branch) if branch
+                    else definition.outgoing(current.node_id)
+                )
+                if not edges:
+                    execution.status = NodeStatus.FAILED
+                    execution.error = "没有后继节点"
+                    instance.status = NodeStatus.FAILED
+                    return instance
+                current = definition.node(edges[0].target)
+                continue
 
             executor = self._executors.get(current.kind)
             if executor is None:
@@ -211,13 +252,40 @@ class WorkflowEngine:
             target = definition.node(edges[0].target)
             if hooks is not None:
                 completed = [n.node_id for n in instance.nodes if n.status is NodeStatus.SUCCEEDED]
+                # checkpoint 含已完成节点输出（JSON 安全）：resume 时复用，不重跑副作用
+                outputs = {nid: _json_safe(context.get(nid)) for nid in completed}
                 ok = await hooks.on_progress(
                     "ExecutionProgressed",
                     {"status": "RUNNING", "nodeId": current.node_id, "completed": completed},
-                    checkpoint={"completed": completed, "nextNode": target.node_id},
+                    checkpoint={"completed": completed, "nextNode": target.node_id,
+                                "outputs": outputs},
                     next_action=target.node_id,
                 )
                 if not ok:
                     instance.status = NodeStatus.CANCELED
                     raise ExecutionAborted("LEASE_LOST")
             current = target
+
+def _json_safe(value: Any) -> Any:
+    """把节点输出收敛为 JSON 安全结构（checkpoint 只能存可序列化数据，不存密钥/对象）。"""
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, dict):
+        return {str(k): _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    return str(value)
+
+
+__all__ = [
+    "NodeExecution",
+    "NodeExecutor",
+    "NodeKind",
+    "NodeStatus",
+    "WorkflowDefinition",
+    "WorkflowEdge",
+    "WorkflowEngine",
+    "WorkflowInstance",
+    "WorkflowNode",
+    "validate",
+]

@@ -87,10 +87,13 @@ class AgentRuntime:
         gateway: ModelGateway,
         tools: ToolRegistry,
         policy: AgentPolicy | None = None,
+        tool_executor: Any = None,
     ) -> None:
         self._gateway = gateway
         self._tools = tools
         self._policy = policy or AgentPolicy()
+        # ToolExecutionGateway（M5.2 副作用台账/幂等/UNKNOWN）；未注入时直接调 registry
+        self._tool_executor = tool_executor
 
     async def run(
         self,
@@ -102,6 +105,7 @@ class AgentRuntime:
         model: str | None = None,
         hooks: ExecutionHooks | None = None,
         bound_tools: set[str] | None = None,
+        execution_id: int | None = None,
     ) -> AgentRun:
         if not user_input.strip():
             raise UpstreamError("INPUT_EMPTY", "用户输入不能为空", status_code=422)
@@ -188,15 +192,38 @@ class AgentRuntime:
                     )
                     continue
                 try:
-                    output = await self._tools.execute(
-                        tool_call.name, principal, tool_call.arguments
-                    )
-                    status = "ok"
+                    if self._tool_executor is not None:
+                        outcome = await self._tool_executor.execute(
+                            tool_call.name, principal, tool_call.arguments,
+                            execution_id=execution_id,
+                        )
+                        output = outcome.output
+                        status = "reused" if outcome.reused else "ok"
+                    else:
+                        output = await self._tools.execute(
+                            tool_call.name, principal, tool_call.arguments
+                        )
+                        status = "ok"
                 except Exception as exc:
                     # 有副作用工具结果不确定（超时/连接中断）→ UNKNOWN，不得折叠 FAILED 或重放
                     if hooks is not None and self._is_uncertain_tool_error(tool_call.name, exc):
                         run.status = RunStatus.UNKNOWN
                         run.error = f"TOOL_RESULT_UNKNOWN: {type(exc).__name__}"
+                        run.steps.append(
+                            Step(
+                                index=len(run.steps),
+                                kind=StepKind.TOOL,
+                                detail=f"{tool_call.name} status=unknown",
+                                elapsed_ms=int((time.perf_counter() - tool_started) * 1000),
+                            )
+                        )
+                        return run
+                    if getattr(exc, "detail", None) is not None and getattr(
+                            getattr(exc, "detail", None), "code", ""
+                    ) == "TOOL_RESULT_UNKNOWN":
+                        # 台账中该 logicalCall 已为 UNKNOWN：不得折叠 FAILED，不重放
+                        run.status = RunStatus.UNKNOWN
+                        run.error = str(exc)
                         run.steps.append(
                             Step(
                                 index=len(run.steps),

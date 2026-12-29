@@ -655,3 +655,37 @@
 - public-v1.yaml 补 agents/tools 全套端点。
 - 测试：Java +14（ToolServiceTest 7 + AgentServiceTest 7）；`ToolAgentConfigIT` 真实 PG（3 用例）；
   Python +13（test_tool_schema_and_agent_binding）→ 214 passed。
+
+
+---
+
+## M5.2（2026-12-29）：Tool 执行台账/幂等/UNKNOWN + 持久 checkpoint 恢复
+
+### 1. Tool 执行台账（Python）
+- `core/execution.py`：新增 `ToolExecutionRecord`（tool_execution 视图）+ `ToolExecutionLedger` 端口。
+- `infrastructure/db/tool_execution_repository.py`：`SqlAlchemyToolExecutionLedger` ——
+  `begin_intent`（幂等：tenant+execution+logical_call 唯一约束，已存在返回既有记录）、
+  `mark_running` / `mark_success` / `mark_failed` / `mark_unknown`（verification_status=UNKNOWN）、
+  `reconcile`（CONFIRMED_SUCCESS → SUCCESS；CONFIRMED_NOT_EXECUTED → FAILED）、
+  `find_by_logical_call` / `list_by_execution`。
+- `modules/tool/execution.py`：`ToolExecutionGateway`（先登记 intent 再发请求；已 SUCCESS →
+  复用原结果不重复执行副作用；已 UNKNOWN → 拒绝重放；已 FAILED / 进行中 → 拒绝；
+  WRITE/APPROVAL_REQUIRED 超时/连接中断 → UNKNOWN 不折叠 FAILED）；`ToolReconciler`
+  （UNKNOWN 外部核验 fail-closed：无核验能力 → 保持 UNKNOWN）。
+- 装配：`main.py` / `apps_worker.py` 为 AgentRuntime 注入 `ToolExecutionGateway`；
+  `ExecutionRunner` 传 `execution_id`。
+
+### 2. 持久 checkpoint 恢复
+- `WorkflowEngine.run(resume=...)`：读 checkpoint 的 `completed` / `outputs` / `nextNode`，
+  **复用已完成节点输出（不重跑 TOOL 副作用）**；checkpoint 写入 `outputs`（JSON 安全，
+  `_json_safe` 收敛）。
+- `ExecutionRunner._run_workflow`：从 `find_latest_checkpoint` 读取并传入 resume。
+- `mark_cancel_requested`：**UNKNOWN 不因取消请求被抹掉**（CONTRACT-007 §15.2：只记录取消意图，
+  状态保持 UNKNOWN）。
+
+### 3. 契约与测试
+- RUN 模块新增 `TOOL_EXECUTION_FAILED` / `TOOL_EXECUTION_IN_PROGRESS`（105→107 码 / 15 视图）；
+  `validate_contracts.py` FROZEN_CODES 登记；run.yaml 视图同步。
+- 测试：Python +11（test_tool_execution_idempotency：hash 稳定/logicalCallId/台账幂等/
+  UNKNOWN/复用不重复执行/拒绝重放/取消不抹 UNKNOWN/checkpoint resume 不重跑/checkpoint outputs）
+  → 225 passed。

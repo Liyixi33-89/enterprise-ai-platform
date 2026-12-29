@@ -23,6 +23,7 @@ from ai_platform.core.config import Settings, get_settings
 from ai_platform.infrastructure.db.execution_repository import build_execution_repository
 from ai_platform.infrastructure.db.outbox_repository import build_outbox_store
 from ai_platform.infrastructure.db.session import create_db_engine
+from ai_platform.infrastructure.db.tool_execution_repository import build_tool_execution_ledger
 from ai_platform.infrastructure.http.outbox_transport import OutboxHttpTransport
 from ai_platform.infrastructure.mq.rocketmq_grpc import (
     RocketMqGrpcConsumer,
@@ -39,6 +40,7 @@ from ai_platform.modules.execution.worker import (
     ExecutionCommandConsumer,
     OutboxMqPublisher,
 )
+from ai_platform.modules.tool.execution import ToolExecutionGateway
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +51,10 @@ def build_worker(settings: Settings, agent_runtime: Any = None) -> dict[str, Any
     repo = build_execution_repository(engine)
     command_service = ExecutionCommandService(repo)
     worker = ExecutionWorker(repo, worker_id="python-worker-1")
+    ledger = build_tool_execution_ledger(engine)
+    if agent_runtime is not None and getattr(agent_runtime, "_tool_executor", None) is None:
+        # 给注入的 AgentRuntime 补上副作用台账网关（M5.2；未注入时保持原直调）
+        agent_runtime._tool_executor = ToolExecutionGateway(agent_runtime._tools, ledger)
     runner = ExecutionRunner(worker, agent_runtime=agent_runtime)
     driver = ExecutionDriver(worker, runner)
     outbox_store = build_outbox_store(engine)

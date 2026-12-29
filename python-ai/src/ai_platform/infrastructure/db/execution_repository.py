@@ -391,7 +391,9 @@ class SqlAlchemyExecutionRepository:
             if row.execution_status in TERMINAL_STATUSES:
                 return _record(row)
             row.cancel_requested_at = _as_utc(row.cancel_requested_at) or now
-            if row.execution_status != "RUNNING":
+            # ⚠️ UNKNOWN 不因取消请求被抹掉（CONTRACT-007 §15.2：取消不抹 UNKNOWN，
+            #    无法取消的外部操作必须进入核验流程）——只记录取消意图，状态保持 UNKNOWN。
+            if row.execution_status != "RUNNING" and row.execution_status != "UNKNOWN":
                 row.execution_status = "CANCEL_REQUESTED"
             row.updated_at = now
             session.commit()
