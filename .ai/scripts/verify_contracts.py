@@ -71,9 +71,13 @@ def check_openapi_boundaries(root: str, res: Result) -> None:
             if not srv.startswith("/internal/"):
                 res.fail(f"[API-001] 内部 API servers.url 应为 /internal/...，实际={srv}")
     if "java_public" in loaded and "python_internal" in loaded:
-        pub = set((loaded["java_public"].get("paths") or {}).keys())
-        py = set((loaded["python_internal"].get("paths") or {}).keys())
-        overlap = sorted(pub & py)
+        # 比较「完整路径」= servers.url + path（前缀不同则实际不重合；
+        # 例：/api/v1/retrievals/{id} 与 /internal/v1/retrievals/{id} 是两个不同端点）
+        def _full(d: dict) -> set[str]:
+            srv = ((d.get("servers") or [{}])[0]).get("url", "").rstrip("/")
+            return {srv + p for p in (d.get("paths") or {})}
+
+        overlap = sorted(_full(loaded["java_public"]) & _full(loaded["python_internal"]))
         if overlap:
             res.fail(f"[API-001] Java 公网与 Python 内部路径重合: {overlap}")
     if not res.fails:

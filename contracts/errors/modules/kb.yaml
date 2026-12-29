@@ -85,6 +85,47 @@ codes:
     clientAction: "重建 Generation（新 profile）"
     notes: |
       DB-010：维度隔离，不混写不同维度向量。
+  - code: KB_RETRIEVAL_NOT_FOUND
+    role: "检索记录不存在或不可见"
+    clientAction: "确认 retrievalRunId 与租户"
+    notes: |
+      同租户隔离。
+  - code: KB_RETRIEVAL_QUERY_INVALID
+    role: "检索查询非法"
+    clientAction: "检查 query 长度与字符"
+    notes: |
+      空查询/超长/控制字符拒绝。
+  - code: KB_RETRIEVAL_FILTER_INVALID
+    role: "Metadata Filter 非法"
+    clientAction: "按字段/操作符白名单收紧过滤条件"
+    notes: |
+      只能缩小授权范围，不得移除 Mandatory Filter（CONTRACT-012 §5.3/§5.4）。
+  - code: KB_RETRIEVAL_GENERATION_UNAVAILABLE
+    role: "检索代次不可用"
+    clientAction: "确认知识库已激活 Generation 且投影 APPLIED"
+    notes: |
+      可检索(G) = Java 指针匹配 AND Python 投影 APPLIED（DEC-RAG-019）。
+  - code: KB_RETRIEVAL_EMPTY_AUTHORIZATION
+    role: "空授权集合"
+    clientAction: "申请资源授权后重试"
+    notes: |
+      空集合必须拒绝，不得退化为仅 Tenant Filter（CONTRACT-012 §5.5）。
+  - code: KB_RETRIEVAL_CONTEXT_BUDGET_EXCEEDED
+    role: "Context 超预算且无法安全降级"
+    clientAction: "缩小 topK 或提高预算"
+    notes: |
+      禁止静默丢弃全部证据后伪造依据。
+  - code: KB_RETRIEVAL_AUTHORIZATION_STALE
+    role: "输出前二次授权复查失败"
+    clientAction: "重新授权后重试"
+    notes: |
+      authorizationEpoch 变化或 ACL 撤销 → 停止输出（CONTRACT-012 §15）。
+  - code: KB_CITATION_INVALID_REFERENCE
+    role: "引用未知 Evidence"
+    clientAction: "仅引用本次 Retrieval 返回的 Evidence ID"
+    notes: |
+      INVALID_REFERENCE 必须标记，不得补成有效引用（CONTRACT-012 §11.3）。
+
 
 constraints:
   - rule: "ACL 不得冻结在 Manifest 中"

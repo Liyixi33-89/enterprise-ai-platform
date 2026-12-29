@@ -1127,3 +1127,92 @@ errors:
     exposure: internal
     retryCondition: null
     sinceVersion: "1.0"
+
+  # ===== RAG 检索与引用（M4.2；CONTRACT-012）=====
+  KB_RETRIEVAL_NOT_FOUND:
+    module: KB
+    httpStatus: 404
+    retryable: false
+    message: "Retrieval record not found."
+    description: "检索记录不存在或不可见（同租户隔离）。责任方：调用方。"
+    owner: CONTRACT-012
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_RETRIEVAL_QUERY_INVALID:
+    module: KB
+    httpStatus: 422
+    retryable: false
+    message: "Retrieval query is invalid."
+    description: "查询为空/超长/含非法控制字符。责任方：调用方。"
+    owner: CONTRACT-012
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_RETRIEVAL_FILTER_INVALID:
+    module: KB
+    httpStatus: 422
+    retryable: false
+    message: "Retrieval metadata filter is invalid."
+    description: "Metadata Filter 只能缩小授权范围：字段/操作符/值类型/长度/复杂度受限， 不得移除 Mandatory Filter（CONTRACT-012 §5.3/§5.4）。"
+    owner: CONTRACT-012
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_RETRIEVAL_GENERATION_UNAVAILABLE:
+    module: KB
+    httpStatus: 409
+    retryable: false
+    message: "Retrieval generation is unavailable."
+    description: "当前知识库无激活 Generation 或投影非 APPLIED： 可检索(G) = Java 指针匹配 AND Python 投影 APPLIED（DEC-RAG-019）。"
+    owner: CONTRACT-012
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_RETRIEVAL_EMPTY_AUTHORIZATION:
+    module: KB
+    httpStatus: 403
+    retryable: false
+    message: "No authorized documents for retrieval."
+    description: "空授权集合必须拒绝，不得退化为仅 Tenant Filter 或扩大 TopK 补候选 （CONTRACT-012 §5.5）。"
+    owner: CONTRACT-012
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_RETRIEVAL_CONTEXT_BUDGET_EXCEEDED:
+    module: KB
+    httpStatus: 422
+    retryable: false
+    message: "Context exceeds token budget."
+    description: "Context 组装超预算且无法安全降级（禁止静默丢弃全部证据后伪造依据）。 责任方：调用方/配置。"
+    owner: CONTRACT-012
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_RETRIEVAL_AUTHORIZATION_STALE:
+    module: KB
+    httpStatus: 403
+    retryable: false
+    message: "Authorization changed during retrieval."
+    description: "输出前二次授权复查失败（authorizationEpoch 变化或 ACL 撤销）： 证据撤销，停止后续输出（CONTRACT-012 §15）。"
+    owner: CONTRACT-012
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  KB_CITATION_INVALID_REFERENCE:
+    module: KB
+    httpStatus: 422
+    retryable: false
+    message: "Citation references unknown evidence."
+    description: "引用 Evidence ID 不存在或不属于本次 Retrieval（不得补成有效引用， CONTRACT-012 §11.3/§12.2 INVALID_REFERENCE）。"
+    owner: CONTRACT-012
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"

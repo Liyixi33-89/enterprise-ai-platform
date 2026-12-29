@@ -558,3 +558,54 @@
 - 测试：Java +10 KnowledgeServiceTest → 全量单测 PASS（含 ArchUnit）；
   `KnowledgeConfigIT` 真实 PG（2 用例：全生命周期 + 403）；
   Python +24（test_knowledge_pipeline）→ 176 passed。
+
+
+---
+
+## M4.2（2026-12-29）：Python RAG 检索链路 + Java 检索代理
+
+### 1. Python modules/rag（新增检索链路）
+- `mandatory_filter.py`：`MandatoryFilter` 服务端生成（tenant / kb / generation / 授权文档集合 /
+  授权版本集合 / authorization_epoch / document_status=READY）；空授权集合 → 403
+  `KB_RETRIEVAL_EMPTY_AUTHORIZATION`；`MetadataFilter` 白名单（字段 / 操作符 EQ/IN/RANGE/EXISTS /
+  条款数 ≤10 / 值 ≤50 / 字符串 ≤200 / 拒绝 sql & expression & 越权字段）。
+- `pipeline.py`：`RetrievalPipeline.retrieve` —— ACL 召回前过滤（空 ACL 不可见）→ 打分 →
+  阈值/去重（content_hash）/TopK → Evidence Map（`evidence_001..N` 指针：chunkId/chunkUid/
+  documentId/documentVersionId/knowledgeBaseId/generationId/locator/contentHash，**不含正文副本**）→
+  Context 组装（Token 预算；记录 selected/truncated evidence 与 truncationReason；预算无法容纳
+  任何证据 → 422 `KB_RETRIEVAL_CONTEXT_BUDGET_EXCEEDED`）→ 引用校验（未知 evidenceId →
+  `INVALID_REFERENCE`）→ `recheck_authorization`（epoch 变化或 ACL 撤销 → 403
+  `KB_RETRIEVAL_AUTHORIZATION_STALE`）。
+- `retrieval_service.py`：`RetrievalService`（execute/get/verify_citations_from_record；
+  独立检索 executionId NULL，DEC-RAG-016）；记录落库 `retrieval_record`（DEC-RAG-017/018：
+  只存 evidenceIds 指针 + contextRef=hash 引用，不存 Context 全文）。
+- `core/rag.py`：`RetrievalRecordData`（core 契约，modules 与 infrastructure 共用）。
+- `infrastructure/db/retrieval_repository.py`：SQLAlchemy 实现，retrievalRunId = 表主键。
+- 内部端点：`POST /internal/v1/retrievals`、`GET /internal/v1/retrievals/{id}`、
+  `POST /internal/v1/retrievals/{id}/verify`（服务身份断言）。
+
+### 2. Java 检索代理（platform-knowledge）
+- `RetrievalController`：`POST /api/v1/knowledge-bases/{kbId}/search`（mode=execute → retrieval:execute；
+  mode=test → retrieval:test；JWT 主体取角色与 userId，**不接受客户端自报 tenant/acl/generation**）、
+  `GET /api/v1/retrievals/{id}`（retrieval:view_trace）、`GET /api/v1/retrievals/{id}/trace`
+  （服务端分层裁剪，DEC-RAG-020）。
+- `KnowledgeSearchService`：服务端生成 Mandatory Filter 输入 —— 授权文档 = 该 KB 下 ACTIVE 且有
+  activeVersionId 的文档；授权版本 = activeVersionId；代次 = KB.active_generation_id；
+  epoch = generationRevision；无激活代次 → 409 `KB_RETRIEVAL_GENERATION_UNAVAILABLE`；
+  空授权集合 → 403 `KB_RETRIEVAL_EMPTY_AUTHORIZATION`；停用 KB → 409。
+- `RetrievalGateway` 端口 + bootstrap `RetrievalWiring` + integration `RetrievalApiClient`
+  （403/409/422 错误码透传）。
+
+### 3. 契约与治理
+- error-catalog KB 追加 8 个检索错误码（KB_RETRIEVAL_* + KB_CITATION_INVALID_REFERENCE），
+  86→94 码 / 15 模块视图对齐；kb.yaml 视图同步。
+- public-v1.yaml 补 `/knowledge-bases/{kbId}/search`、`/retrievals/{retrievalRunId}`、
+  `/retrievals/{retrievalRunId}/trace`。
+- ⚠️ 修正 `.ai/scripts/verify_contracts.py` API-001 路径重合检查：改为比较「完整路径」
+  （servers.url + path）——此前裸 path 比较会把 `/api/v1/retrievals/{id}` 与
+  `/internal/v1/retrievals/{id}` 误判为重合（25 反例仍全 PASS）。
+
+### 4. 测试
+- Python +25（test_rag_pipeline 18 + test_retrieval_api 7）→ 201 passed。
+- Java +6 KnowledgeSearchServiceTest；`RetrievalSearchIT` 真实 PG（3 用例：无激活代次 409 /
+  空授权集合 403 / 无权限 403）。

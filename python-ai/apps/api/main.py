@@ -39,6 +39,9 @@ from ai_platform.modules.rag.engine import (
     InMemoryVectorStore,
     RagEngine,
 )
+from ai_platform.modules.rag.memory_repository import InMemoryRetrievalRepository
+from ai_platform.modules.rag.pipeline import RetrievalCandidate, RetrievalPipeline
+from ai_platform.modules.rag.retrieval_service import RetrievalRequest, RetrievalService
 from ai_platform.modules.reconciliation.service import ReconciliationService
 from ai_platform.modules.tool.approval import ApprovalTicket
 from ai_platform.modules.tool.registry import build_default_registry
@@ -58,6 +61,7 @@ from apps.api.dependencies import (
     get_provider_test,
     get_rag,
     get_reconciliation,
+    get_retrieval_service,
     get_service_identity,
     get_tools,
     get_workflow_engine,
@@ -89,6 +93,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         InMemoryVectorStore(),
         Embedder(dimensions=settings.rag_embedding_dimensions),
         min_score=settings.rag_min_score,
+    )
+    app.state.retrieval_service = RetrievalService(
+        InMemoryRetrievalRepository(),
+        RetrievalPipeline(
+            top_k=settings.rag_top_k_default,
+            min_score=settings.rag_min_score,
+        ),
     )
     app.state.agent_runtime = AgentRuntime(
         app.state.gateway,
@@ -595,6 +606,85 @@ def create_app() -> FastAPI:
         )
         return _as_dict(outcome)
 
+    @app.post("/internal/v1/retrievals", tags=["retrieval"], status_code=200)
+    async def retrieve(
+        body: dict[str, Any],
+        identity: Annotated[ServiceIdentity, Depends(get_service_identity)],
+        service: Annotated[Any, Depends(get_retrieval_service)],
+    ) -> dict[str, Any]:
+        """执行检索 Pipeline（CONTRACT-012；M4.2）。
+
+        Java 生成 Mandatory Filter 输入（授权文档/版本集合、代次、epoch）随请求下发；
+        Python 只做「按授权过滤 + 检索 + Evidence Map + Context 预算 + 引用校验」。
+        独立检索 executionId 为 NULL；空授权集合 → 403；超预算 → 422。
+        """
+        try:
+            request = _to_retrieval_request(body, identity.tenant_id)
+        except ValueError as exc:
+            raise PlatformError(
+                "COMMON_INVALID_ARGUMENT", str(exc), status_code=422
+            ) from exc
+
+        candidates = [
+            RetrievalCandidate(
+                chunk_id=str(item.get("chunkId") or item.get("chunk_id") or ""),
+                chunk_uid=str(item.get("chunkUid") or item.get("chunk_uid") or ""),
+                document_id=str(item.get("documentId") or item.get("document_id") or ""),
+                document_version_id=str(item.get("documentVersionId")
+                                        or item.get("document_version_id") or ""),
+                knowledge_base_id=str(item.get("knowledgeBaseId")
+                                      or request.knowledge_base_id),
+                generation_id=str(item.get("generationId") or request.generation_id),
+                content=str(item.get("content") or ""),
+                content_hash=str(item.get("contentHash") or item.get("content_hash") or ""),
+                locator=_dict_of(item.get("locator")),
+                title=str(item.get("title") or ""),
+                page_number=item.get("pageNumber") if isinstance(item.get("pageNumber"), int)
+                else None,
+                section_path=item.get("sectionPath") if isinstance(item.get("sectionPath"), str)
+                else None,
+                embedding=tuple(float(x) for x in (item.get("embedding") or [])),
+                acl_subjects=tuple(str(x) for x in (item.get("aclSubjects") or [])),
+                metadata=_dict_of(item.get("metadata")),
+            )
+            for item in (body.get("candidates") or [])
+            if isinstance(item, dict)
+        ]
+        outcome = await service.execute(request, candidates)
+        return _retrieval_outcome_view(outcome)
+
+    @app.get("/internal/v1/retrievals/{retrieval_run_id}", tags=["retrieval"])
+    async def get_retrieval(
+        retrieval_run_id: str,
+        identity: Annotated[ServiceIdentity, Depends(get_service_identity)],
+        service: Annotated[Any, Depends(get_retrieval_service)],
+    ) -> dict[str, Any]:
+        """检索记录详情（含 Evidence Map 指针与 timings；DEC-RAG-017/018 不存正文）。"""
+        record = service.get(identity.tenant_id, retrieval_run_id)
+        data: dict[str, Any] = dict(record.to_dict())
+        data["trace"] = {
+            "evidenceMap": record.evidence_ids,
+            "timings": record.timings,
+            "profile": record.profile,
+            "filterSummary": record.filter_summary,
+        }
+        return data
+
+    @app.post("/internal/v1/retrievals/{retrieval_run_id}/verify", tags=["retrieval"])
+    async def verify_citations(
+        retrieval_run_id: str,
+        body: dict[str, Any],
+        identity: Annotated[ServiceIdentity, Depends(get_service_identity)],
+        service: Annotated[Any, Depends(get_retrieval_service)],
+    ) -> dict[str, Any]:
+        """引用补充核验（只允许引用本次 Retrieval 的 Evidence Map 中的 Evidence ID）。"""
+        record = service.get(identity.tenant_id, retrieval_run_id)
+        result = service.verify_citations_from_record(record, body.get("citations") or [])
+        return {
+            "retrievalRunId": record.retrieval_run_id,
+            "results": [item.to_dict() for item in result],
+        }
+
     @app.post("/internal/v1/providers/test", tags=["provider"])
     async def test_provider(
         body: dict[str, Any],
@@ -827,6 +917,94 @@ async def _run_in_thread(fn: Any, *args: Any) -> Any:
 def _as_dict(result: Any) -> dict[str, Any]:
     """把命令结果对象转成响应字典（显式类型，避免 Any 直接返回）。"""
     data: dict[str, Any] = result.to_dict()
+    return data
+
+
+def _dict_of(raw: Any) -> dict[str, Any]:
+    """把 Any 收窄为 dict（非 dict 返回空 dict）。"""
+    return raw if isinstance(raw, dict) else {}
+
+
+def _to_retrieval_request(body: dict[str, Any], tenant_id: int) -> RetrievalRequest:
+    """把内部 API 请求体转成 RetrievalRequest（字段缺失 → ValueError → 422）。"""
+
+    def _int(raw: Any, field: str) -> int:
+        try:
+            return int(str(raw))
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{field} must be an integer") from exc
+
+    def _list(raw: Any, field: str) -> list[str]:
+        if raw is None:
+            raise ValueError(f"{field} is required")
+        if not isinstance(raw, list):
+            raise ValueError(f"{field} must be a list")
+        return [str(item) for item in raw]
+
+    user_id = _int(body.get("userId"), "userId")
+    knowledge_base_id = _int(body.get("knowledgeBaseId"), "knowledgeBaseId")
+    generation_id = body.get("generationId")
+    if not isinstance(generation_id, str) or not generation_id.strip():
+        raise ValueError("generationId is required")
+    roles = body.get("roles")
+    if roles is None:
+        roles = ("USER",)
+    if not isinstance(roles, list):
+        raise ValueError("roles must be a list")
+    acl_subjects = body.get("aclSubjects")
+    execution_id_raw = body.get("executionId")
+    top_k_raw = body.get("topK")
+    return RetrievalRequest(
+        tenant_id=tenant_id,
+        user_id=user_id,
+        roles=tuple(str(r) for r in roles),
+        knowledge_base_id=knowledge_base_id,
+        generation_id=generation_id.strip(),
+        query=str(body.get("query") or ""),
+        authorized_document_ids=_list(body.get("authorizedDocumentIds"),
+                                      "authorizedDocumentIds"),
+        authorized_document_version_ids=_list(body.get("authorizedDocumentVersionIds"),
+                                              "authorizedDocumentVersionIds"),
+        authorization_epoch=_int(body.get("authorizationEpoch") or 0, "authorizationEpoch"),
+        acl_subjects=tuple(str(x) for x in acl_subjects) if isinstance(acl_subjects, list) else (),
+        metadata_filter=body.get("metadataFilter")
+        if isinstance(body.get("metadataFilter"), dict) else None,
+        top_k=_int(top_k_raw, "topK") if top_k_raw is not None else None,
+        execution_id=_int(execution_id_raw, "executionId")
+        if execution_id_raw is not None else None,
+        mode=str(body.get("mode") or "execute"),
+        extra={"traceId": str(body.get("traceId") or "retrieval")},
+    )
+
+
+def _retrieval_outcome_view(outcome: Any) -> dict[str, Any]:
+    """检索结果视图（证据 + Context + 指针，不含内部实现细节）。"""
+    data: dict[str, Any] = {
+        "retrievalRunId": outcome.retrieval_run_id,
+        "generationId": outcome.generation_id,
+        "status": outcome.status,
+        "authorizationEpoch": outcome.authorization_epoch,
+        "evidences": [
+            {
+                "evidenceId": e.evidence_id,
+                "chunkId": e.chunk_id,
+                "documentId": e.document_id,
+                "documentVersionId": e.document_version_id,
+                "title": e.title,
+                "content": e.content,
+                "contentHash": e.content_hash,
+                "locator": e.locator,
+                "score": e.score,
+            }
+            for e in outcome.evidences
+        ],
+        "context": outcome.context.to_dict(),
+        "evidenceMap": list(outcome.evidence_map),
+        "filterSummary": outcome.filter_summary,
+        "profile": outcome.profile,
+        "timings": outcome.timings,
+        "queryHash": outcome.query_hash,
+    }
     return data
 
 

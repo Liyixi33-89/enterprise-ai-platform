@@ -111,6 +111,26 @@ public final class ErrorCode {
     public static final String KB_DELETE_COMMAND_CONFLICT = "KB_DELETE_COMMAND_CONFLICT";
     /** 向量维度与 profile 不一致（422）。 */
     public static final String KB_EMBEDDING_DIMENSION_MISMATCH = "KB_EMBEDDING_DIMENSION_MISMATCH";
+    /** 检索记录不存在（404）。 */
+    public static final String KB_RETRIEVAL_NOT_FOUND = "KB_RETRIEVAL_NOT_FOUND";
+    /** 检索查询非法（422）。 */
+    public static final String KB_RETRIEVAL_QUERY_INVALID = "KB_RETRIEVAL_QUERY_INVALID";
+    /** Metadata Filter 非法（422）。 */
+    public static final String KB_RETRIEVAL_FILTER_INVALID = "KB_RETRIEVAL_FILTER_INVALID";
+    /** 检索代次不可用（409）。 */
+    public static final String KB_RETRIEVAL_GENERATION_UNAVAILABLE =
+            "KB_RETRIEVAL_GENERATION_UNAVAILABLE";
+    /** 空授权集合（403）。 */
+    public static final String KB_RETRIEVAL_EMPTY_AUTHORIZATION =
+            "KB_RETRIEVAL_EMPTY_AUTHORIZATION";
+    /** Context 超预算（422）。 */
+    public static final String KB_RETRIEVAL_CONTEXT_BUDGET_EXCEEDED =
+            "KB_RETRIEVAL_CONTEXT_BUDGET_EXCEEDED";
+    /** 输出前二次授权复查失败（403）。 */
+    public static final String KB_RETRIEVAL_AUTHORIZATION_STALE =
+            "KB_RETRIEVAL_AUTHORIZATION_STALE";
+    /** 引用未知 Evidence（422）。 */
+    public static final String KB_CITATION_INVALID_REFERENCE = "KB_CITATION_INVALID_REFERENCE";
 
     private ErrorCode() {
     }

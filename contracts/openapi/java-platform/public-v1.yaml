@@ -586,6 +586,53 @@ paths:
           description: 已创建
         '409':
           $ref: '#/components/responses/Error'
+  /knowledge-bases/{kbId}/search:
+    post:
+      tags: [knowledge]
+      operationId: searchKnowledgeBase
+      summary: 知识库检索（retrieval:execute | retrieval:test；mode=execute|test）
+      description: >
+        Java 生成 Mandatory Filter 输入（授权文档/版本集合、代次、epoch），
+        按授权执行检索；返回证据 / Evidence Map / Context / timings。
+        空授权集合 → 403；无激活代次 → 409；Metadata Filter 只能缩小授权范围。
+      parameters:
+        - { name: kbId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 检索结果（status OK | INSUFFICIENT）
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /retrievals/{retrievalRunId}:
+    get:
+      tags: [knowledge]
+      operationId: getRetrieval
+      summary: 检索记录元数据（retrieval:view_trace）
+      parameters:
+        - { name: retrievalRunId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 检索记录（Evidence Map 指针 / timings / profile）
+        '404':
+          $ref: '#/components/responses/Error'
+  /retrievals/{retrievalRunId}/trace:
+    get:
+      tags: [knowledge]
+      operationId: getRetrievalTrace
+      summary: 检索 Trace（retrieval:view_trace；服务端分层裁剪）
+      description: >
+        traceMetadata 始终返回；context / documents 字段由服务端按授权填充
+        （不接受客户端指定层级，DEC-RAG-020）。
+      parameters:
+        - { name: retrievalRunId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 分层裁剪后的 Trace
+        '404':
+          $ref: '#/components/responses/Error'
   /documents/{documentId}:
     get:
       tags: [knowledge]
