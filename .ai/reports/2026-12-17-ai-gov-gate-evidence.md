@@ -609,3 +609,49 @@
 - Python +25（test_rag_pipeline 18 + test_retrieval_api 7）→ 201 passed。
 - Java +6 KnowledgeSearchServiceTest；`RetrievalSearchIT` 真实 PG（3 用例：无激活代次 409 /
   空授权集合 403 / 无权限 403）。
+
+
+---
+
+## M5.1（2026-12-29）：Tool / Agent 配置管理（Java）+ Tool Schema 校验/绑定白名单/Token 预算（Python）
+
+### 1. Java platform-tool（Tool 配置）
+- 领域：`ToolConfig`（tool_type HTTP_API/MCP/INTERNAL_SERVICE/DATABASE_QUERY/KNOWLEDGE_SEARCH/
+  FILE_OPERATION；ownership_type PLATFORM/TENANT；状态机）、`ToolVersion`（input_schema /
+  output_schema / execution_config / security_policy / risk_level / definition_hash /
+  schema_version；状态机）、`ToolRepository` 端口。
+- 基础设施：`ToolMapper`（ai_tool_config / ai_tool_version 两表，JSONB CAST，全参数化）+ Adapter。
+- 校验：`ToolSchemaValidator`（application 层）——schema 顶层 type=object、关键字白名单、
+  required 必须声明于 properties、items 递归校验；execution_config 拒绝 url/shellCommand/sql
+  自由字段（必须 endpointRef）；全部字段禁止密钥形态（DB-006 §9.5）。
+- 服务/API：`ToolService`（code 唯一 409、版本自增不可变、definitionHash 去重 409、发布门禁
+  DRAFT/VALIDATED→PUBLISHED + Tool 置 PUBLISHED、撤销、停用）；`/api/v1/tools*` 全套端点。
+
+### 2. Java platform-agent（Agent 配置 + 工具绑定）
+- 领域：`AgentConfig`（agent_type GENERAL/RAG/WORKFLOW/ASSISTANT/SPECIALIZED）、`AgentVersion`
+  （definition_json / definition_hash / dependency_hash / schema_version）、`AgentToolBinding`
+  （必须明确 AgentVersion + ToolVersion；bindingCode 同版本唯一）、`AgentRepository` 端口。
+- 校验：`AgentDefinitionValidator` —— 引用必须明确版本（禁止 latest）、knowledgeBaseIds 必须为
+  id 字符串、runtimePolicy 正数、禁止密钥形态与 eval/import/shell/sql 字段。
+- 服务/API：`AgentService`（创建/版本/发布/撤销/停用 + bindTool（ToolVersion 必须 PUBLISHED）
+  + setBindingEnabled）；`/api/v1/agents*` 全套端点。
+
+### 3. Python 执行侧
+- `modules/tool/schema.py`：运行时入参 JSON Schema 子集校验（type/properties/required/
+  additionalProperties/enum/minimum/maximum/minLength/maxLength/items/minItems/maxItems/pattern），
+  不支持的关键字拒绝（fail-closed），失败 422 TOOL_SCHEMA_INVALID；`ToolRegistry.execute` 先校验
+  再执行（DB-006 §9.3）。
+- `ToolRegistry.model_catalog(allowed=...)` 按 AgentVersion 绑定集合暴露工具；`AgentRuntime.run`
+  新增 `bound_tools`（未绑定工具拒绝执行并回填错误给模型），`AgentPolicy.token_budget` 累计 token
+  超限终止（RUN_BUDGET_EXCEEDED）。
+- 原生 tool call 归一化：OpenAI `tool_calls[]` / Anthropic `tool_use` 已归一化为
+  `{"tool": ..., "arguments": ...}`（M3.1 既有）。
+
+### 4. 契约与测试
+- error-catalog AGENT 模块追加 11 码（AGENT_NOT_FOUND / AGENT_CODE_CONFLICT / AGENT_STATE_CONFLICT /
+  AGENT_VERSION_NOT_FOUND / AGENT_DEFINITION_INVALID / AGENT_TOOL_BINDING_INVALID / AGENT_TOOL_NOT_FOUND /
+  AGENT_TOOL_CODE_CONFLICT / AGENT_TOOL_STATE_CONFLICT / AGENT_TOOL_VERSION_NOT_FOUND /
+  AGENT_TOOL_CONFIG_INVALID）→ 94→105 码 / 15 视图。
+- public-v1.yaml 补 agents/tools 全套端点。
+- 测试：Java +14（ToolServiceTest 7 + AgentServiceTest 7）；`ToolAgentConfigIT` 真实 PG（3 用例）；
+  Python +13（test_tool_schema_and_agent_binding）→ 214 passed。

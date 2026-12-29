@@ -676,6 +676,36 @@ public class PersistenceWiring {
                 repository, idGenerator, clock);
     }
 
+    // ------------------------------------------------- Agent / Tool 配置（M5.1）
+    @Bean
+    public com.example.platform.tool.domain.tool.ToolRepository toolRepository(
+            com.example.platform.tool.infrastructure.tool.ToolMapper mapper) {
+        return new com.example.platform.tool.infrastructure.tool.ToolRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public com.example.platform.tool.application.tool.ToolService toolService(
+            com.example.platform.tool.domain.tool.ToolRepository repository,
+            IdGenerator idGenerator, Clock clock) {
+        return new com.example.platform.tool.application.tool.ToolService(
+                repository, idGenerator, clock);
+    }
+
+    @Bean
+    public com.example.platform.agent.domain.agent.AgentRepository agentRepository(
+            com.example.platform.agent.infrastructure.AgentMapper mapper) {
+        return new com.example.platform.agent.infrastructure.AgentRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public com.example.platform.agent.application.AgentService agentService(
+            com.example.platform.agent.domain.agent.AgentRepository repository,
+            com.example.platform.tool.domain.tool.ToolRepository toolRepository,
+            IdGenerator idGenerator, Clock clock) {
+        return new com.example.platform.agent.application.AgentService(
+                repository, toolRepository, idGenerator, clock);
+    }
+
     @Bean
     public SecretDecryptor secretDecryptor(@Value("${platform.security.kek:}") String kekBase64) {
         return new AesGcmSecretDecryptor(kekBase64);

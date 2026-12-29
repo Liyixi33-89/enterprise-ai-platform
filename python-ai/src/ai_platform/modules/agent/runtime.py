@@ -44,6 +44,7 @@ class AgentPolicy:
     max_iterations: int = 8
     max_tool_calls: int = 10
     max_duration_seconds: float = 120.0
+    token_budget: int = 0  # 0 = 不限制；>0 时累计 token 超限即终止（CONTRACT-008）
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +66,7 @@ class AgentRun:
     error: str | None = None
     tool_calls: int = 0
     iterations: int = 0
+    tokens_used: int = 0
 
     @property
     def succeeded(self) -> bool:
@@ -99,6 +101,7 @@ class AgentRuntime:
         *,
         model: str | None = None,
         hooks: ExecutionHooks | None = None,
+        bound_tools: set[str] | None = None,
     ) -> AgentRun:
         if not user_input.strip():
             raise UpstreamError("INPUT_EMPTY", "用户输入不能为空", status_code=422)
@@ -120,8 +123,17 @@ class AgentRuntime:
 
                 response = await self._gateway.chat(
                     principal.tenant_id,
-                    ChatRequest(messages=messages, model=model, tools=self._tools.model_catalog()),
+                    ChatRequest(
+                        messages=messages,
+                        model=model,
+                        tools=self._tools.model_catalog(allowed=bound_tools),
+                    ),
                 )
+                run.tokens_used += response.usage.total
+                if self._policy.token_budget > 0 and run.tokens_used > self._policy.token_budget:
+                    raise BudgetExceededError(
+                        f"Token 预算超限（{run.tokens_used} > {self._policy.token_budget}）"
+                    )
                 run.steps.append(
                     Step(
                         index=len(run.steps),
@@ -154,6 +166,27 @@ class AgentRuntime:
                 run.tool_calls += 1
 
                 tool_started = time.perf_counter()
+                if bound_tools is not None and tool_call.name not in bound_tools:
+                    # 未经 AgentVersion 绑定的工具不得执行（CONTRACT-005 §10.3）
+                    run.steps.append(
+                        Step(
+                            index=len(run.steps),
+                            kind=StepKind.TOOL,
+                            detail=f"{tool_call.name} rejected=NOT_BOUND",
+                            elapsed_ms=int((time.perf_counter() - tool_started) * 1000),
+                        )
+                    )
+                    messages.append(ChatMessage(role="assistant", content=response.content))
+                    messages.append(
+                        ChatMessage(
+                            role="tool",
+                            content=json.dumps(
+                                {"error": f"工具 {tool_call.name} 未绑定到当前 Agent 版本"},
+                                ensure_ascii=False,
+                            ),
+                        )
+                    )
+                    continue
                 try:
                     output = await self._tools.execute(
                         tool_call.name, principal, tool_call.arguments

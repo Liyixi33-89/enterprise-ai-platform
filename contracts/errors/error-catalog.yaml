@@ -1216,3 +1216,125 @@ errors:
     exposure: public
     retryCondition: null
     sinceVersion: "1.0"
+
+  # ===== Agent / Tool 配置管理（M5.1；DB-006）=====
+  AGENT_NOT_FOUND:
+    module: AGENT
+    httpStatus: 404
+    retryable: false
+    message: "Agent not found."
+    description: "Agent 不存在或不可见（同租户隔离）。责任方：调用方。"
+    owner: DB-006
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  AGENT_CODE_CONFLICT:
+    module: AGENT
+    httpStatus: 409
+    retryable: false
+    message: "Agent code already exists."
+    description: "同租户 Agent code 唯一（ai_agent_config uk_ai_agent_config_code）。"
+    owner: DB-006
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  AGENT_STATE_CONFLICT:
+    module: AGENT
+    httpStatus: 409
+    retryable: false
+    message: "Agent state does not allow this operation."
+    description: "Agent 状态不允许该操作（DISABLED 不接受新 Run / 不可发布）。"
+    owner: DB-006
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  AGENT_VERSION_NOT_FOUND:
+    module: AGENT
+    httpStatus: 404
+    retryable: false
+    message: "Agent version not found."
+    description: "Agent 版本不存在或不可见。责任方：调用方。"
+    owner: DB-006
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  AGENT_DEFINITION_INVALID:
+    module: AGENT
+    httpStatus: 422
+    retryable: false
+    message: "Agent definition is invalid."
+    description: "Agent 版本定义非法（definition_json 结构/引用版本/禁止密钥形态）。 责任方：配置方。"
+    owner: DB-006
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  AGENT_TOOL_BINDING_INVALID:
+    module: AGENT
+    httpStatus: 422
+    retryable: false
+    message: "Agent tool binding is invalid."
+    description: "绑定必须指向明确的 AgentVersion 与 ToolVersion（禁止只存 Tool ID 或 latest）。 责任方：配置方。"
+    owner: DB-006
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  AGENT_TOOL_NOT_FOUND:
+    module: AGENT
+    httpStatus: 404
+    retryable: false
+    message: "Tool not found."
+    description: "Tool 不存在或不可见（同租户隔离）。责任方：调用方。"
+    owner: DB-006
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  AGENT_TOOL_CODE_CONFLICT:
+    module: AGENT
+    httpStatus: 409
+    retryable: false
+    message: "Tool code already exists."
+    description: "同租户 Tool code 唯一（ai_tool_config uk_ai_tool_config_code）。"
+    owner: DB-006
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  AGENT_TOOL_STATE_CONFLICT:
+    module: AGENT
+    httpStatus: 409
+    retryable: false
+    message: "Tool state does not allow this operation."
+    description: "Tool 状态不允许该操作（DISABLED 不可发布/启用）。"
+    owner: DB-006
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  AGENT_TOOL_VERSION_NOT_FOUND:
+    module: AGENT
+    httpStatus: 404
+    retryable: false
+    message: "Tool version not found."
+    description: "Tool 版本不存在或不可见。责任方：调用方。"
+    owner: DB-006
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  AGENT_TOOL_CONFIG_INVALID:
+    module: AGENT
+    httpStatus: 422
+    retryable: false
+    message: "Tool configuration is invalid."
+    description: "Tool 版本配置非法（schema / executionConfig / securityPolicy / 密钥形态 / 任意 URL）。 责任方：配置方。"
+    owner: DB-006
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"

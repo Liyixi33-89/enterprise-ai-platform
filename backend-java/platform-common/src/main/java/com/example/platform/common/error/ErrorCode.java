@@ -132,6 +132,30 @@ public final class ErrorCode {
     /** 引用未知 Evidence（422）。 */
     public static final String KB_CITATION_INVALID_REFERENCE = "KB_CITATION_INVALID_REFERENCE";
 
+    // ------------------------------------------- Agent / Tool 配置管理（M5.1；DB-006）
+    /** Agent 不存在或不可见（404）。 */
+    public static final String AGENT_NOT_FOUND = "AGENT_NOT_FOUND";
+    /** 同租户 Agent code 重复（409）。 */
+    public static final String AGENT_CODE_CONFLICT = "AGENT_CODE_CONFLICT";
+    /** Agent 状态不允许该操作（409）。 */
+    public static final String AGENT_STATE_CONFLICT = "AGENT_STATE_CONFLICT";
+    /** Agent 版本不存在（404）。 */
+    public static final String AGENT_VERSION_NOT_FOUND = "AGENT_VERSION_NOT_FOUND";
+    /** Agent 版本定义非法（422）。 */
+    public static final String AGENT_DEFINITION_INVALID = "AGENT_DEFINITION_INVALID";
+    /** Agent 工具绑定非法（422）。 */
+    public static final String AGENT_TOOL_BINDING_INVALID = "AGENT_TOOL_BINDING_INVALID";
+    /** Tool 不存在或不可见（404）。 */
+    public static final String AGENT_TOOL_NOT_FOUND = "AGENT_TOOL_NOT_FOUND";
+    /** 同租户 Tool code 重复（409）。 */
+    public static final String AGENT_TOOL_CODE_CONFLICT = "AGENT_TOOL_CODE_CONFLICT";
+    /** Tool 状态不允许该操作（409）。 */
+    public static final String AGENT_TOOL_STATE_CONFLICT = "AGENT_TOOL_STATE_CONFLICT";
+    /** Tool 版本不存在（404）。 */
+    public static final String AGENT_TOOL_VERSION_NOT_FOUND = "AGENT_TOOL_VERSION_NOT_FOUND";
+    /** Tool 版本配置非法（422）。 */
+    public static final String AGENT_TOOL_CONFIG_INVALID = "AGENT_TOOL_CONFIG_INVALID";
+
     private ErrorCode() {
     }
 }

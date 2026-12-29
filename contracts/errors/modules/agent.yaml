@@ -22,6 +22,61 @@ codes:
       ⚠️ 原为 WORKFLOW_NODE_UNSUPPORTED，代码中已实际使用但注册表未登记
       （属契约缺口）。DEC-API-001 §2.5 补入，并按 §2.2 加 AGENT_ 前缀。
       责任方：配置方（属配置校验类失败，非服务故障，不可通过重试解决）。
+  - code: AGENT_NOT_FOUND
+    role: "Agent 不存在或不可见"
+    clientAction: "确认 agentId 与租户"
+    notes: |
+      同租户隔离。
+  - code: AGENT_CODE_CONFLICT
+    role: "同租户 Agent code 重复"
+    clientAction: "换用未占用的 code"
+    notes: |
+      ai_agent_config 唯一约束。
+  - code: AGENT_STATE_CONFLICT
+    role: "Agent 状态不允许该操作"
+    clientAction: "确认 Agent 状态"
+    notes: |
+      DISABLED 不接受新 Run。
+  - code: AGENT_VERSION_NOT_FOUND
+    role: "Agent 版本不存在或不可见"
+    clientAction: "确认 versionId 与租户"
+    notes: |
+      版本号在同一 Agent 内唯一且不可变。
+  - code: AGENT_DEFINITION_INVALID
+    role: "Agent 版本定义非法"
+    clientAction: "修正 definition（结构/版本引用）"
+    notes: |
+      DB-006 §7.3：禁止 API Key、任意表达式/eval、任意导入/命令。
+  - code: AGENT_TOOL_BINDING_INVALID
+    role: "Agent 工具绑定非法"
+    clientAction: "绑定明确的 AgentVersion + ToolVersion"
+    notes: |
+      DB-006 §10.1：禁止只存 Tool ID 或运行期自动选最新版本。
+  - code: AGENT_TOOL_NOT_FOUND
+    role: "Tool 不存在或不可见"
+    clientAction: "确认 toolId 与租户"
+    notes: |
+      同租户隔离。
+  - code: AGENT_TOOL_CODE_CONFLICT
+    role: "同租户 Tool code 重复"
+    clientAction: "换用未占用的 code"
+    notes: |
+      ai_tool_config 唯一约束。
+  - code: AGENT_TOOL_STATE_CONFLICT
+    role: "Tool 状态不允许该操作"
+    clientAction: "确认 Tool 状态"
+    notes: |
+      DISABLED 不可发布/启用。
+  - code: AGENT_TOOL_VERSION_NOT_FOUND
+    role: "Tool 版本不存在或不可见"
+    clientAction: "确认 versionId 与租户"
+    notes: |
+      版本号在同一 Tool 内唯一且不可变。
+  - code: AGENT_TOOL_CONFIG_INVALID
+    role: "Tool 版本配置非法"
+    clientAction: "修正 input/output schema 或 execution/security 配置"
+    notes: |
+      DB-006 §9.5：execution_config 不得保存密钥/任意 URL/任意 Shell。
 
 # 常被误放到本模块、但 catalog 归属为 RUN 的错误码
 relatedCodes:

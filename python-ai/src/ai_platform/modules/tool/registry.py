@@ -18,6 +18,7 @@ from ai_platform.modules.tool.approval import (
     ApprovalTicket,
     verify_ticket,
 )
+from ai_platform.modules.tool.schema import validate_args
 
 
 class ToolRisk(StrEnum):
@@ -79,13 +80,21 @@ class ToolRegistry:
             for s in self._tools.values()
         ]
 
-    def model_catalog(self) -> list[dict[str, Any]]:
-        """只向模型暴露只读工具。"""
+    def model_catalog(self, *, allowed: set[str] | None = None) -> list[dict[str, Any]]:
+        """只向模型暴露只读工具。
+
+        ⚠️ ``allowed`` = AgentVersion 绑定集合（Java 下发）。绑定之外的工具不暴露，
+        即「授权交集」的一部分（CONTRACT-005 §10.3 / Agent 工具设计 §1）。
+        """
         return [
             {"name": s.name, "description": s.description, "input_schema": s.input_schema}
             for s in self._tools.values()
-            if s.risk is ToolRisk.READ
+            if s.risk is ToolRisk.READ and (allowed is None or s.name in allowed)
         ]
+
+    def bound_tools(self, bound: set[str]) -> list[ToolSpec]:
+        """返回 AgentVersion 绑定集合内的已注册工具（供模型目录与执行前校验）。"""
+        return [s for name, s in self._tools.items() if name in bound]
 
     async def execute(
         self,
@@ -102,6 +111,8 @@ class ToolRegistry:
         任意非空字符串、裸 token 一律拒绝（「非空字符串绝不放行」）。
         """
         spec = self.get(name)
+        # DB-006 §9.3 / CONTRACT-005：运行时必须校验实际输入
+        validate_args(spec.input_schema, args)
         if spec.risk is ToolRisk.READ:
             return await spec.handler(principal, args)
         if spec.risk is ToolRisk.WRITE:

@@ -145,6 +145,12 @@ class SecurityConfigTest {
     private com.example.platform.knowledge.application.KnowledgeSearchService knowledgeSearchService;
 
     @MockitoBean
+    private com.example.platform.tool.application.tool.ToolService toolService;
+
+    @MockitoBean
+    private com.example.platform.agent.application.AgentService agentService;
+
+    @MockitoBean
     private java.time.Clock clock;
 
     @RestController

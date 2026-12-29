@@ -720,21 +720,217 @@ paths:
         '409':
           $ref: '#/components/responses/Error'
   /agents:
+    get:
+      tags: [config]
+      operationId: listAgents
+      summary: 查询 Agent 列表（agent:view）
+      responses:
+        '200':
+          description: 列表
     post:
       tags: [config]
       operationId: createAgent
-      summary: 创建 Agent
+      summary: 创建 Agent（agent:create；code 同租户唯一 409）
       responses:
         '201':
           description: 已创建
+        '409':
+          $ref: '#/components/responses/Error'
+  /agents/{agentId}:
+    get:
+      tags: [config]
+      operationId: getAgent
+      summary: 查询 Agent 详情（agent:view）
+      parameters:
+        - { name: agentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 详情
+        '404':
+          $ref: '#/components/responses/Error'
+  /agents/{agentId}/disable:
+    post:
+      tags: [config]
+      operationId: disableAgent
+      summary: 停用 Agent（agent:disable；If-Match）
+      parameters:
+        - { name: agentId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已停用
+        '409':
+          $ref: '#/components/responses/Error'
+  /agents/{agentId}/versions:
+    get:
+      tags: [config]
+      operationId: listAgentVersions
+      summary: 列出 Agent 版本（agent:view）
+      parameters:
+        - { name: agentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 列表
+    post:
+      tags: [config]
+      operationId: createAgentVersion
+      summary: 创建 Agent 不可变版本（agent:update；definition 校验 422）
+      parameters:
+        - { name: agentId, in: path, required: true, schema: { type: string } }
+      responses:
+        '201':
+          description: 已创建
+        '422':
+          $ref: '#/components/responses/Error'
+  /agents/{agentId}/versions/{versionId}/publish:
+    post:
+      tags: [config]
+      operationId: publishAgentVersion
+      summary: 发布 Agent 版本（agent:publish；If-Match）
+      parameters:
+        - { name: agentId, in: path, required: true, schema: { type: string } }
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已发布
+        '409':
+          $ref: '#/components/responses/Error'
+  /agents/{agentId}/versions/{versionId}/revoke:
+    post:
+      tags: [config]
+      operationId: revokeAgentVersion
+      summary: 撤销已发布 Agent 版本（agent:publish）
+      parameters:
+        - { name: agentId, in: path, required: true, schema: { type: string } }
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已撤销
+        '409':
+          $ref: '#/components/responses/Error'
+  /agents/{agentId}/versions/{versionId}/tools:
+    get:
+      tags: [config]
+      operationId: listAgentToolBindings
+      summary: 列出 AgentVersion 的工具绑定（agent:view）
+      parameters:
+        - { name: agentId, in: path, required: true, schema: { type: string } }
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 绑定列表
+    post:
+      tags: [config]
+      operationId: bindAgentTool
+      summary: 绑定 Tool 版本到 Agent 版本（agent:update；必须指向明确 ToolVersion）
+      parameters:
+        - { name: agentId, in: path, required: true, schema: { type: string } }
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+      responses:
+        '201':
+          description: 已绑定
+        '422':
+          $ref: '#/components/responses/Error'
+  /agents/{agentId}/versions/{versionId}/tools/{bindingId}/enabled:
+    post:
+      tags: [config]
+      operationId: setAgentToolBindingEnabled
+      summary: 启用/停用工具绑定（agent:update；If-Match）
+      parameters:
+        - { name: agentId, in: path, required: true, schema: { type: string } }
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+        - { name: bindingId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已更新
   /tools:
+    get:
+      tags: [config]
+      operationId: listTools
+      summary: 查询 Tool 列表（tool:view）
+      responses:
+        '200':
+          description: 列表
     post:
       tags: [config]
       operationId: createTool
-      summary: 创建 Tool
+      summary: 创建 Tool（tool:create；code 同租户唯一 409）
       responses:
         '201':
           description: 已创建
+        '409':
+          $ref: '#/components/responses/Error'
+  /tools/{toolId}:
+    get:
+      tags: [config]
+      operationId: getTool
+      summary: 查询 Tool 详情（tool:view）
+      parameters:
+        - { name: toolId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 详情
+        '404':
+          $ref: '#/components/responses/Error'
+  /tools/{toolId}/disable:
+    post:
+      tags: [config]
+      operationId: disableTool
+      summary: 停用 Tool（tool:disable；If-Match）
+      parameters:
+        - { name: toolId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已停用
+  /tools/{toolId}/versions:
+    get:
+      tags: [config]
+      operationId: listToolVersions
+      summary: 列出 Tool 版本（tool:view）
+      parameters:
+        - { name: toolId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 列表
+    post:
+      tags: [config]
+      operationId: createToolVersion
+      summary: 创建 Tool 不可变版本（tool:update；schema/配置校验 422）
+      parameters:
+        - { name: toolId, in: path, required: true, schema: { type: string } }
+      responses:
+        '201':
+          description: 已创建
+        '422':
+          $ref: '#/components/responses/Error'
+  /tools/{toolId}/versions/{versionId}/publish:
+    post:
+      tags: [config]
+      operationId: publishToolVersion
+      summary: 发布 Tool 版本（tool:publish；If-Match）
+      parameters:
+        - { name: toolId, in: path, required: true, schema: { type: string } }
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已发布
+  /tools/{toolId}/versions/{versionId}/revoke:
+    post:
+      tags: [config]
+      operationId: revokeToolVersion
+      summary: 撤销已发布 Tool 版本（tool:publish）
+      parameters:
+        - { name: toolId, in: path, required: true, schema: { type: string } }
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已撤销
   /workflows:
     post:
       tags: [config]
