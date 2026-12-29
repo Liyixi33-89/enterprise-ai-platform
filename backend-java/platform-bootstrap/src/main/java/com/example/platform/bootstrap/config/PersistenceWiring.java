@@ -721,6 +721,21 @@ public class PersistenceWiring {
                 repository, idGenerator, clock);
     }
 
+    // ------------------------------------------------ 文件保留与删除（M6.2）
+    @Bean
+    public com.example.platform.file.domain.FileRepository fileRepository(
+            com.example.platform.file.infrastructure.FileMapper mapper) {
+        return new com.example.platform.file.infrastructure.FileRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public com.example.platform.file.application.FileLifecycleService fileLifecycleService(
+            com.example.platform.file.domain.FileRepository repository,
+            IdGenerator idGenerator, Clock clock) {
+        return new com.example.platform.file.application.FileLifecycleService(
+                repository, idGenerator, clock);
+    }
+
     @Bean
     public SecretDecryptor secretDecryptor(@Value("${platform.security.kek:}") String kekBase64) {
         return new AesGcmSecretDecryptor(kekBase64);

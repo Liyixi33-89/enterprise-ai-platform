@@ -38,6 +38,32 @@ class NodeStatus(StrEnum):
     SKIPPED = "SKIPPED"
     UNKNOWN = "UNKNOWN"
     CANCELED = "CANCELED"
+    # interrupt/resume（CONTRACT-007 §12.3）：暂停等待 Java 真实审批，不代表已批准
+    WAITING_APPROVAL = "WAITING_APPROVAL"
+
+
+class ApprovalInterrupt(Exception):
+    """节点需要审批时触发的工作流中断（CONTRACT-007 §12.3）。
+
+    ⚠️ 只代表「执行等待」：不代表已批准、不代表权限通过，恢复前必须由 Java 校验并
+    消费一次性审批票据。
+    """
+
+    def __init__(
+        self,
+        *,
+        node_id: str,
+        tool_name: str,
+        action: str,
+        args_hash: str,
+        arguments: dict[str, Any],
+    ) -> None:
+        super().__init__(f"APPROVAL_REQUIRED: node={node_id} tool={tool_name}")
+        self.node_id = node_id
+        self.tool_name = tool_name
+        self.action = action
+        self.args_hash = args_hash
+        self.arguments = arguments
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,6 +158,12 @@ class WorkflowInstance:
     status: NodeStatus = NodeStatus.PENDING
     nodes: list[NodeExecution] = field(default_factory=list)
     output: Any = None
+    # interrupt/resume（CONTRACT-007 §12.3）：等待审批时记录待恢复位置与待审批动作
+    waiting: dict[str, Any] | None = None
+
+
+# 审批票据在节点上下文中的键（恢复时由 runner 注入，TOOL 执行器读取）
+APPROVAL_TICKET_CONTEXT_KEY = "__approvalTicket"
 
 
 class WorkflowEngine:
@@ -167,6 +199,11 @@ class WorkflowEngine:
                     context[str(node_id)] = value
                     instance.nodes.append(NodeExecution(
                         node_id=str(node_id), status=NodeStatus.SUCCEEDED, output=value))
+            # interrupt/resume（CONTRACT-007 §12.4）：恢复时由 Java 侧审批通过后
+            # 通过 ResumeRun 下发一次性审批票据，注入本次执行上下文供 TOOL 节点消费。
+            ticket = resume.get("approvalTicket")
+            if isinstance(ticket, dict) and ticket:
+                context[APPROVAL_TICKET_CONTEXT_KEY] = ticket
             next_node = resume.get("nextNode")
             if isinstance(next_node, str) and next_node:
                 current = definition.node(next_node)
@@ -215,6 +252,41 @@ class WorkflowEngine:
 
             try:
                 result = await executor(principal, current, context)
+            except ApprovalInterrupt as interrupt:
+                # interrupt/resume（CONTRACT-007 §12.3）：只代表执行等待，不代表已批准；
+                # 保存待恢复位置 + 待审批动作，由 Java 审批决定后通过 ResumeRun 继续。
+                execution.status = NodeStatus.WAITING_APPROVAL
+                execution.error = "APPROVAL_REQUIRED"
+                instance.status = NodeStatus.WAITING_APPROVAL
+                instance.waiting = {
+                    "nodeId": current.node_id,
+                    "toolName": interrupt.tool_name,
+                    "action": interrupt.action,
+                    "argsHash": interrupt.args_hash,
+                    "arguments": _json_safe(interrupt.arguments),
+                    "approvalId": None,
+                    "status": "WAITING_APPROVAL",
+                }
+                if hooks is not None:
+                    completed = [n.node_id for n in instance.nodes
+                                 if n.status is NodeStatus.SUCCEEDED]
+                    outputs = {nid: _json_safe(context.get(nid)) for nid in completed}
+                    ok = await hooks.on_progress(
+                        "ExecutionWaitingApproval",
+                        {"status": "WAITING", "nodeId": current.node_id,
+                         "waitingReason": "APPROVAL", **instance.waiting},
+                        checkpoint={
+                            "completed": completed,
+                            "nextNode": current.node_id,
+                            "outputs": outputs,
+                            "waitingApproval": instance.waiting,
+                        },
+                        next_action=current.node_id,
+                    )
+                    if not ok:
+                        instance.status = NodeStatus.CANCELED
+                        raise ExecutionAborted("LEASE_LOST") from None
+                return instance
             except Exception as exc:
                 # 有副作用节点（TOOL）超时/连接中断 → 结果不确定（UNKNOWN），不折叠失败、不自动重放
                 if current.kind is NodeKind.TOOL and isinstance(
@@ -235,6 +307,9 @@ class WorkflowEngine:
             if current.kind is NodeKind.CONDITION:
                 branch = str(result)
             context[current.node_id] = result
+            # 一次性票据在消费它的 TOOL 节点成功后移除（不得被下游节点复用）
+            if current.kind is NodeKind.TOOL:
+                context.pop(APPROVAL_TICKET_CONTEXT_KEY, None)
 
             edges = definition.outgoing(current.node_id, branch) if branch else definition.outgoing(
                 current.node_id
@@ -267,17 +342,26 @@ class WorkflowEngine:
             current = target
 
 def _json_safe(value: Any) -> Any:
-    """把节点输出收敛为 JSON 安全结构（checkpoint 只能存可序列化数据，不存密钥/对象）。"""
+    """把节点输出收敛为 JSON 安全结构（checkpoint 只能存可序列化数据，不存密钥/对象）。
+
+    ⚠️ 审批票据（APPROVAL_TICKET_CONTEXT_KEY）不进入 checkpoint（一次性凭据不得落盘）。
+    """
     if value is None or isinstance(value, (str, int, float, bool)):
         return value
     if isinstance(value, dict):
-        return {str(k): _json_safe(v) for k, v in value.items()}
+        return {
+            str(k): _json_safe(v)
+            for k, v in value.items()
+            if str(k) != APPROVAL_TICKET_CONTEXT_KEY
+        }
     if isinstance(value, (list, tuple)):
         return [_json_safe(v) for v in value]
     return str(value)
 
 
 __all__ = [
+    "APPROVAL_TICKET_CONTEXT_KEY",
+    "ApprovalInterrupt",
     "NodeExecution",
     "NodeExecutor",
     "NodeKind",

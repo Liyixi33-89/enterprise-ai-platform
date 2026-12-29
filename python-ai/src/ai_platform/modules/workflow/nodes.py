@@ -27,7 +27,12 @@ from ai_platform.core.errors import PlatformError, ValidationError
 from ai_platform.core.identity import TrustedPrincipal
 from ai_platform.modules.model.gateway import ChatMessage, ChatRequest, ModelGateway
 from ai_platform.modules.tool.execution import ToolExecutionGateway
-from ai_platform.modules.workflow.engine import NodeKind, WorkflowNode
+from ai_platform.modules.workflow.engine import (
+    APPROVAL_TICKET_CONTEXT_KEY,
+    ApprovalInterrupt,
+    NodeKind,
+    WorkflowNode,
+)
 
 _CONDITION_RE = re.compile(
     r"^\s*([A-Za-z_][A-Za-z0-9_.]*)\s*(==|!=|<=|>=|<|>)\s*(.+?)\s*$"
@@ -59,8 +64,13 @@ def build_node_executors(deps: NodeExecutionContext) -> dict[NodeKind, Any]:
 async def _passthrough(
     principal: TrustedPrincipal, node: WorkflowNode, context: dict[str, Any]
 ) -> Any:
+    """START/END 透传：返回上下文快照（浅拷贝，避免自引用导致序列化死循环）。"""
     del principal
-    return context.get(node.node_id, context)
+    if node.node_id in context:
+        return context[node.node_id]
+    return {
+        k: v for k, v in context.items() if k != APPROVAL_TICKET_CONTEXT_KEY
+    }
 
 
 def _llm_executor(deps: NodeExecutionContext) -> Any:
@@ -148,12 +158,70 @@ def _tool_executor(deps: NodeExecutionContext) -> Any:
                                   f"节点 {node.node_id} 缺少 toolName")
         raw_args = cfg.get("arguments")
         args: dict[str, Any] = raw_args if isinstance(raw_args, dict) else {}
+        # 高风险工具：无审批票据时触发 interrupt（CONTRACT-007 §12.2/§12.3），
+        # 只代表执行等待，不代表已批准；恢复必须由 Java 校验并消费一次性票据。
+        risk = getattr(deps.tool_executor, "risk_of", lambda _n: None)(tool_name)
+        if str(getattr(risk, "value", risk)) == "APPROVAL_REQUIRED":
+            ticket = _ticket_from_context(context)
+            if ticket is None:
+                raise ApprovalInterrupt(
+                    node_id=node.node_id,
+                    tool_name=tool_name,
+                    action=f"tool:{tool_name}:execute",
+                    args_hash=_args_hash(args),
+                    arguments=dict(args),
+                )
+            outcome = await deps.tool_executor.execute(
+                tool_name, principal, dict(args), execution_id=None, approval_ticket=ticket,
+            )
+            return {"tool": tool_name, "output": outcome.output, "status": outcome.status}
         outcome = await deps.tool_executor.execute(
             tool_name, principal, dict(args), execution_id=None,
         )
         return {"tool": tool_name, "output": outcome.output, "status": outcome.status}
 
     return execute
+
+
+def _ticket_from_context(context: dict[str, Any]) -> Any:
+    """从恢复上下文读取一次性审批票据（ApprovalTicket 或 dict）。"""
+    from ai_platform.modules.tool.approval import ApprovalTicket
+    from ai_platform.modules.workflow.engine import APPROVAL_TICKET_CONTEXT_KEY
+
+    raw = context.get(APPROVAL_TICKET_CONTEXT_KEY)
+    if isinstance(raw, ApprovalTicket):
+        return raw
+    if isinstance(raw, dict):
+        try:
+            expiry = raw["expiry"]
+            if isinstance(expiry, str):
+                from datetime import UTC, datetime
+
+                expiry = datetime.fromisoformat(expiry.replace("Z", "+00:00"))
+                if expiry.tzinfo is None:
+                    expiry = expiry.replace(tzinfo=UTC)
+            return ApprovalTicket(
+                approval_id=str(raw["approval_id"]),
+                tenant_id=int(raw["tenant_id"]),
+                user_id=int(raw["user_id"]),
+                tool_version_id=str(raw["tool_version_id"]),
+                action=str(raw["action"]),
+                args_hash=str(raw["args_hash"]),
+                nonce=str(raw["nonce"]),
+                expiry=expiry,
+                signature=str(raw.get("signature") or ""),
+            )
+        except (KeyError, TypeError, ValueError):
+            return None
+    return None
+
+
+def _args_hash(arguments: dict[str, Any]) -> str:
+    """参数 hash（与 approval.args_hash 同一规范化）。"""
+    import hashlib
+
+    body = json.dumps(arguments, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
 async def _condition_executor(

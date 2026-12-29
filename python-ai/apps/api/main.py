@@ -21,6 +21,7 @@ from ai_platform.core.execution import CommandEnvelope
 from ai_platform.core.identity import TrustedPrincipal
 from ai_platform.core.service_identity import ServiceIdentity
 from ai_platform.infrastructure.db.execution_repository import build_execution_repository
+from ai_platform.infrastructure.db.memory_repository import build_memory_store
 from ai_platform.infrastructure.db.reconciliation_repository import build_reconciliation_reader
 from ai_platform.infrastructure.db.session import create_db_engine, init_schema
 from ai_platform.infrastructure.db.tool_execution_repository import build_tool_execution_ledger
@@ -28,7 +29,7 @@ from ai_platform.modules.agent.runtime import AgentPolicy, AgentRuntime
 from ai_platform.modules.execution.events import ExecutionEventStream, to_sse_frame
 from ai_platform.modules.execution.service import ExecutionCommandService
 from ai_platform.modules.governance.service import GovernanceService, redact
-from ai_platform.modules.memory.store import LongTermMemory, ShortTermMemory
+from ai_platform.modules.memory.store import ShortTermMemory
 from ai_platform.modules.model.gateway import ModelGateway
 from ai_platform.modules.model.provider_test import ProviderTestService
 from ai_platform.modules.prompt.registry import PromptRegistry
@@ -85,12 +86,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.execution_events = ExecutionEventStream(execution_repo)
 
     app.state.governance = GovernanceService()
+    # Memory 持久化（M6.2；PRD-09）：按 (tenant,user) 隔离 + 真实删除（memory_record 表）
+    app.state.memory = build_memory_store(engine)
     app.state.gateway = ModelGateway(settings)
     app.state.provider_test = ProviderTestService(app.state.gateway)
     app.state.tools = build_default_registry()
     app.state.prompts = PromptRegistry()
     app.state.prompt_render = PromptRenderService(app.state.gateway)
-    app.state.memory = LongTermMemory()
     app.state.short_memory = ShortTermMemory()
     app.state.rag = RagEngine(
         InMemoryVectorStore(),
@@ -445,7 +447,7 @@ def create_app() -> FastAPI:
     async def save_memory(
         body: schemas.MemoryIn,
         who: Annotated[TrustedPrincipal, Depends(get_principal)],
-        memory: Annotated[LongTermMemory, Depends(get_memory)],
+        memory: Annotated[Any, Depends(get_memory)],
     ) -> dict[str, str]:
         record = memory.save(who, body.memory_id, body.content)
         return {"memoryId": record.memory_id, "createdAt": record.created_at}
@@ -453,7 +455,7 @@ def create_app() -> FastAPI:
     @app.get(f"{prefix}/memory", tags=["memory"])
     async def list_memory(
         who: Annotated[TrustedPrincipal, Depends(get_principal)],
-        memory: Annotated[LongTermMemory, Depends(get_memory)],
+        memory: Annotated[Any, Depends(get_memory)],
     ) -> list[dict[str, str]]:
         return [
             {"memoryId": r.memory_id, "content": redact(r.content), "createdAt": r.created_at}
@@ -464,7 +466,7 @@ def create_app() -> FastAPI:
     async def delete_memory(
         memory_id: str,
         who: Annotated[TrustedPrincipal, Depends(get_principal)],
-        memory: Annotated[LongTermMemory, Depends(get_memory)],
+        memory: Annotated[Any, Depends(get_memory)],
     ) -> dict[str, bool]:
         return {"deleted": memory.delete(who, memory_id)}
 

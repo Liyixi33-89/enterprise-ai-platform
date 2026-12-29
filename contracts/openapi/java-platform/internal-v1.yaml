@@ -83,6 +83,33 @@ paths:
         '403':
           $ref: '#/components/responses/Error'
 
+  /approvals/{approvalId}:
+    get:
+      tags: [approval]
+      operationId: getApprovalState
+      summary: 查询审批权威状态（Python 恢复前必须查询；M6.2）
+      description: >
+        CONTRACT-010 §8.3：Checkpoint 不是审批事实的权威来源；Python 恢复执行前必须
+        向 Java 查询审批状态。只读、no-store；租户来自服务身份断言。
+      parameters:
+        - { name: approvalId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 审批状态
+        '404':
+          $ref: '#/components/responses/Error'
+
+  /approvals/by-run/{runId}:
+    get:
+      tags: [approval]
+      operationId: listApprovalsByRun
+      summary: 查询某 Run 下的审批列表（M6.2）
+      parameters:
+        - { name: runId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 审批列表
+
   /approvals/{approvalId}/consume:
     post:
       tags: [approval]

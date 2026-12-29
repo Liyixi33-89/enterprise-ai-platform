@@ -45,7 +45,7 @@ public final class ArchRules {
     /** 业务模块名（模块划分.md §1；不含 common / bootstrap）。 */
     public static final String[] BUSINESS_MODULES = {
             "tenant", "security", "user", "model", "prompt", "knowledge", "agent", "tool",
-            "workflow", "conversation", "task", "evaluation", "billing", "audit", "inbox",
+            "workflow", "file", "conversation", "task", "evaluation", "billing", "audit", "inbox",
             "outbox", "integration"
     };
 

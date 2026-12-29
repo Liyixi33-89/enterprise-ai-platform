@@ -49,6 +49,12 @@ class ApprovalConsumeServiceTest {
         }
 
         @Override
+        public java.util.List<ApprovalRecord> listByRun(long tenantId, long runId) {
+            return record == null ? java.util.List.of()
+                    : java.util.List.of(record);
+        }
+
+        @Override
         public void insertApproval(com.example.platform.tool.domain.approval.ApprovalRequestRecord r) {
             record = new ApprovalRecord(r.id(), r.tenantId(), r.approvalCode(), r.runId(),
                     r.taskId(), r.requesterUserId(), r.toolId(), r.toolVersionId(), r.policyId(),

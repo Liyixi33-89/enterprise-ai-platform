@@ -270,7 +270,12 @@ class ExecutionRepository(Protocol):
     def list_claimable(self, limit: int = 50) -> list[ExecutionRecord]: ...
 
     def requeue_for_resume(
-        self, tenant_id: int, execution_id: int, now: datetime
+        self,
+        tenant_id: int,
+        execution_id: int,
+        now: datetime,
+        *,
+        approval_ticket: dict[str, Any] | None = None,
     ) -> bool: ...
 
     def manifest_json(self, tenant_id: int, execution_id: int) -> dict[str, Any]: ...

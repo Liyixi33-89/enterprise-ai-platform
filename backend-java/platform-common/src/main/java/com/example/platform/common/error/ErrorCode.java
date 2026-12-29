@@ -176,6 +176,19 @@ public final class ErrorCode {
     public static final String AGENT_WORKFLOW_VALIDATION_FAILED =
             "AGENT_WORKFLOW_VALIDATION_FAILED";
 
+    // --------------------------------------------------- 文件保留与删除（M6.2；DB-012 / CONTRACT-011）
+    /** 文件不存在或不可见（404）。 */
+    public static final String FILE_NOT_FOUND = "FILE_NOT_FOUND";
+    /** 文件状态不允许该操作（409）。 */
+    public static final String FILE_STATE_CONFLICT = "FILE_STATE_CONFLICT";
+    /** 法律保留或保留期未到，禁止删除（409）。 */
+    public static final String FILE_RETENTION_BLOCKED = "FILE_RETENTION_BLOCKED";
+    /** DELETING 未收到两侧清理 ACK，不能置 DELETED（409）。 */
+    public static final String FILE_DELETION_NOT_ACKNOWLEDGED =
+            "FILE_DELETION_NOT_ACKNOWLEDGED";
+    /** 同租户存储策略 code 重复（409）。 */
+    public static final String FILE_STORAGE_POLICY_CONFLICT = "FILE_STORAGE_POLICY_CONFLICT";
+
     private ErrorCode() {
     }
 }

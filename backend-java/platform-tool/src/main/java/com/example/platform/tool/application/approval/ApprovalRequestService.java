@@ -91,6 +91,11 @@ public class ApprovalRequestService {
         return repository.findById(tenantId, approvalId);
     }
 
+    /** 某 Run 下的全部审批（权威状态查询；Python 恢复前查询；M6.2）。 */
+    public java.util.List<ApprovalRecord> listByRun(long tenantId, long runId) {
+        return repository.listByRun(tenantId, runId);
+    }
+
     private static void validate(CreateApprovalCommand command) {
         if (command.runId() == null || command.runId().isBlank()) {
             throw new PlatformException(ErrorCode.COMMON_INVALID_ARGUMENT, 400, "runId is required.");

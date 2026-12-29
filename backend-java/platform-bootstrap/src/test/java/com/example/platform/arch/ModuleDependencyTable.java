@@ -26,6 +26,7 @@ public final class ModuleDependencyTable {
         ALLOWED.put("tool", List.of("security"));
         ALLOWED.put("agent", List.of("model", "prompt", "tool", "knowledge"));
         ALLOWED.put("workflow", List.of("model", "prompt", "tool", "knowledge"));
+        ALLOWED.put("file", List.of("security"));
         ALLOWED.put("conversation", List.of("security"));
         ALLOWED.put("task", List.of("security"));
         ALLOWED.put("evaluation", List.of("security"));

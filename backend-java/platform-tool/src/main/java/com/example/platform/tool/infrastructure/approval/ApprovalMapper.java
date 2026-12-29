@@ -50,6 +50,14 @@ public interface ApprovalMapper {
             + "FROM ai_approval WHERE tenant_id = #{tenantId} AND id = #{approvalId}")
     ApprovalRow findById(@Param("tenantId") long tenantId, @Param("approvalId") long approvalId);
 
+    @Select("SELECT id, tenant_id, approval_code, run_id, task_id, requester_user_id, "
+            + "tool_id, tool_version_id, policy_id, policy_version, action_code, input_hash, "
+            + "status, expires_at, row_version "
+            + "FROM ai_approval WHERE tenant_id = #{tenantId} AND run_id = #{runId} "
+            + "ORDER BY id DESC")
+    java.util.List<ApprovalRow> listByRun(@Param("tenantId") long tenantId,
+                                          @Param("runId") long runId);
+
     /** ai_approval 插入参数。 */
     class ApprovalInsertRow {
         private Long id;

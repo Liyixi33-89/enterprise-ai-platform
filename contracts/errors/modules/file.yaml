@@ -3,8 +3,6 @@
 # 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
 # 本文件是**视图**。
 #
-# ⚠️ 本模块**尚无已注册错误码**（catalog 中 module: FILE 的码为 0）。
-#    以下为建议新增（pendingSuggestions），须走 DEC-API-001 流程方可入 catalog。
 
 version: "1.0"
 lastModified: "2026-12-16"
@@ -12,7 +10,32 @@ lastModified: "2026-12-16"
 module: FILE
 description: "文件上传、对象存储、下载与访问控制错误码"
 
-codes: []
+codes:
+  - code: FILE_NOT_FOUND
+    role: "文件不存在或不可见"
+    clientAction: "确认 fileId 与租户"
+    notes: |
+      同租户隔离。
+  - code: FILE_STATE_CONFLICT
+    role: "文件状态不允许该操作"
+    clientAction: "确认文件状态"
+    notes: |
+      删除中/已删除不可再操作。
+  - code: FILE_RETENTION_BLOCKED
+    role: "法律保留或保留期未到，禁止删除"
+    clientAction: "等待保留期结束或解除法律保留"
+    notes: |
+      DB-012：legal_hold / retention_until。
+  - code: FILE_DELETION_NOT_ACKNOWLEDGED
+    role: "DELETING 未收到清理 ACK，不能置 DELETED"
+    clientAction: "等待 Python 清理 ACK 与对象存储确认"
+    notes: |
+      CONTRACT-011 12.9：两侧清理都确认完成才允许最终删除。
+  - code: FILE_STORAGE_POLICY_CONFLICT
+    role: "同租户存储策略 code 重复"
+    clientAction: "换用未占用的 policy_code"
+    notes: |
+      platform_storage_policy 唯一约束。
 
 constraints:
   - rule: "存储型 XSS 必须独立内容域"

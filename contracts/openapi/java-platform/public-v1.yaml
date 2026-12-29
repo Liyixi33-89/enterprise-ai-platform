@@ -1437,6 +1437,124 @@ paths:
         '200':
           description: 更正记录列表
 
+  # ---- 文件保留与删除政策（M6.2；DB-012 / CONTRACT-011 / PRD-17）----
+  /storage-policies:
+    get:
+      tags: [governance]
+      operationId: listStoragePolicies
+      summary: 存储策略列表（retention:view）
+      responses:
+        '200':
+          description: 存储策略列表
+    post:
+      tags: [governance]
+      operationId: createStoragePolicy
+      summary: 创建存储策略（retention:manage；policyCode 同租户唯一 409）
+      responses:
+        '201':
+          description: 已创建
+        '409':
+          $ref: '#/components/responses/Error'
+  /files:
+    post:
+      tags: [governance]
+      operationId: registerFile
+      summary: 登记文件（retention:manage；按策略计算 retentionUntil）
+      responses:
+        '201':
+          description: 已登记
+  /files/{fileId}:
+    get:
+      tags: [governance]
+      operationId: getFile
+      summary: 文件详情（retention:view）
+      parameters:
+        - { name: fileId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 文件详情
+        '404':
+          $ref: '#/components/responses/Error'
+  /files/{fileId}/legal-hold:
+    post:
+      tags: [governance]
+      operationId: setFileLegalHold
+      summary: 设置/解除法律保留（retention:manage；If-Match）
+      parameters:
+        - { name: fileId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已更新
+  /files/{fileId}/delete:
+    post:
+      tags: [governance]
+      operationId: requestFileDeletion
+      summary: 发起删除（retention:manage；法律保留/保留期阻断 409 FILE_RETENTION_BLOCKED）
+      parameters:
+        - { name: fileId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '202':
+          description: 已受理（文件 DELETING + 删除任务 WAITING_ENGINE）
+        '409':
+          $ref: '#/components/responses/Error'
+  /files/{fileId}/deletion-jobs:
+    get:
+      tags: [governance]
+      operationId: listFileDeletionJobs
+      summary: 文件删除任务列表（retention:view）
+      parameters:
+        - { name: fileId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 删除任务列表
+  /files/{fileId}/deletion-jobs/{jobId}/engine-ack:
+    post:
+      tags: [governance]
+      operationId: acknowledgeEngineCleanup
+      summary: Python 清理 ACK（engine_cleanup_status）
+      parameters:
+        - { name: fileId, in: path, required: true, schema: { type: string } }
+        - { name: jobId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 已记录
+  /files/{fileId}/deletion-jobs/{jobId}/storage-ack:
+    post:
+      tags: [governance]
+      operationId: acknowledgeStorageCleanup
+      summary: 对象存储清理确认（storage_cleanup_status）
+      parameters:
+        - { name: fileId, in: path, required: true, schema: { type: string } }
+        - { name: jobId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 已记录
+  /files/{fileId}/deletion-jobs/{jobId}/complete:
+    post:
+      tags: [governance]
+      operationId: completeFileDeletion
+      summary: 最终删除（DELETING → DELETED；两侧清理均 COMPLETED 才允许，否则 409）
+      parameters:
+        - { name: fileId, in: path, required: true, schema: { type: string } }
+        - { name: jobId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 已最终删除
+        '409':
+          $ref: '#/components/responses/Error'
+  /files/retention-expired:
+    get:
+      tags: [governance]
+      operationId: listRetentionExpiredFiles
+      summary: 到期可清理文件列表（retention:view）
+      parameters:
+        - { name: limit, in: query, required: false, schema: { type: integer } }
+      responses:
+        '200':
+          description: 到期文件列表
+
 components:
   responses:
     Error:

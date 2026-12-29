@@ -731,3 +731,56 @@
 - public-v1.yaml 补 workflows 全套端点（含 /validated）。
 - 测试：Python +25（test_workflow_validation 21 + test_workflow_validate_api 4）→ 250 passed；
   Java +8 WorkflowServiceTest；`WorkflowConfigIT` 真实 PG（2 用例）。
+
+
+---
+
+## M6.2（2026-12-29）：文件保留/删除政策（Java）+ 审批状态查询 + Python interrupt/resume 与 Memory 持久化
+
+### 1. Java 文件保留与删除政策（新建 platform-file 模块）
+- 领域：`StoragePolicy`（retentionDays、legalHoldAllowed；`retentionUntil` 计算）、
+  `FileRecord`（8 态、legalHold/retentionUntil/deletedAt）、`FileDeletionJob`（9 态状态机 +
+  engine/storage 双清理状态）。
+- 基础设施：`FileMapper`（platform_storage_policy / platform_file / platform_file_deletion_job）
+  + `FileRepositoryAdapter`。
+- 服务/API：`FileLifecycleService`：
+  - 法律保留或保留期未到 → 409 `FILE_RETENTION_BLOCKED`（留痕 BLOCKED 任务，文件不撤权）；
+  - 删除 → `DELETING`（`deleted_at` 置位立即撤权）+ `WAITING_ENGINE` 任务；
+  - Python 清理 ACK（engine_cleanup_status）与对象存储清理（storage_cleanup_status）；
+  - **两侧都 COMPLETED 才允许 DELETING → DELETED**，否则 409 `FILE_DELETION_NOT_ACKNOWLEDGED`；
+  - 清理失败 → `RETRY_WAIT` 且文件保持 DELETING（不恢复访问权限，CONTRACT-011 §12.7）。
+- `FileLifecycleController`：`/api/v1/storage-policies`、`/api/v1/files`、legal-hold、delete、
+  deletion-jobs、engine-ack/storage-ack/complete、retention-expired；权限 `retention:view` /
+  `retention:manage`（AUTH-SPEC-001 §14.7）。
+
+### 2. Java 审批权威状态查询
+- `InternalApprovalQueryController`：`GET /internal/v1/approvals/{approvalId}` 与
+  `/by-run/{runId}`（CONTRACT-010 §8.3：Python 恢复执行前必须查 Java 权威状态，不能只读本地 checkpoint）。
+- `ApprovalRepository.listByRun` + `ApprovalMapper.listByRun` SQL + `ApprovalRequestService.listByRun`。
+
+### 3. Python interrupt/resume（CONTRACT-007 §12.3/§12.4）
+- `WorkflowEngine`：`NodeStatus.WAITING_APPROVAL` + `ApprovalInterrupt`（TOOL 节点
+  APPROVAL_REQUIRED 且无票据 → 中断等待，工具不执行、不写终态，checkpoint 记录 waitingApproval）；
+  `resume` 注入 `approvalTicket` 到执行上下文（成功后移除，不进入 checkpoint——`_json_safe` 排除票据键）。
+- `ExecutionWorker.waiting_approval`：提交 WAITING_APPROVAL 状态 + `ExecutionWaitingApproval`
+  事件 + RunStatusChanged outbox。
+- `requeue_for_resume` 支持 `approvalTicket`（写入新 checkpoint）；WAITING_APPROVAL 无票据恢复 →
+  409 `APPROVAL_STATE_INVALID`。
+- 票据校验：tenant/user/action/argsHash/expiry/nonce + 一次性消费（重放/改参数/过期均拒绝）。
+- 修复：`_passthrough` 返回上下文浅拷贝（避免自引用导致 `_json_safe` 递归）；ExecuteRun
+  manifest_json 保存 `userId`（执行身份与票据 user_id 绑定一致）。
+
+### 4. Python Memory 持久化（PRD-09）
+- `infrastructure/db/memory_repository.py`（`SqlAlchemyMemoryStore`）：SQLAlchemy
+  `memory_record` 实现，按 (tenant, user) 分区隔离（SQL 条件强制）；真实删除（状态 DELETED +
+  content 清空，删除后不再返回）；覆盖同 memory_id、配额上限、purge_user。
+- `main.py` 装配持久化 Memory（替换内存版 LongTermMemory）。
+
+### 5. 契约与测试
+- FILE 模块新增 5 码（FILE_NOT_FOUND / FILE_STATE_CONFLICT / FILE_RETENTION_BLOCKED /
+  FILE_DELETION_NOT_ACKNOWLEDGED / FILE_STORAGE_POLICY_CONFLICT）→ 114→119 码 / 15 视图。
+- internal-v1.yaml 补审批状态查询端点（/approvals/{approvalId}、/approvals/by-run/{runId}）。
+- 测试：Python +20（test_workflow_interrupt_resume 12 + test_memory_persistence 8）→ 270 passed；
+  Java +11 FileLifecycleServiceTest；`FileLifecycleIT` 真实 PG（2 用例）。
+- 模块注册：platform-file 加入父 pom modules + dependencyManagement + bootstrap pom +
+  ModuleDependencyTable + ArchRules.BUSINESS_MODULES。

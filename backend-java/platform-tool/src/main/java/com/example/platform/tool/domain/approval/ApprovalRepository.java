@@ -89,4 +89,7 @@ public interface ApprovalRepository {
 
     /** 按 id 读取审批（不锁）。 */
     Optional<ApprovalRecord> findById(long tenantId, long approvalId);
+
+    /** 列出某 Run 下的全部审批（Python 恢复前查询权威状态；M6.2）。 */
+    java.util.List<ApprovalRecord> listByRun(long tenantId, long runId);
 }

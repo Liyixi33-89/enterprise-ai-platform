@@ -154,6 +154,9 @@ class SecurityConfigTest {
     private com.example.platform.workflow.application.WorkflowService workflowService;
 
     @MockitoBean
+    private com.example.platform.file.application.FileLifecycleService fileLifecycleService;
+
+    @MockitoBean
     private java.time.Clock clock;
 
     @RestController

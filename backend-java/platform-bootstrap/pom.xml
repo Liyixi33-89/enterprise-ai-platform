@@ -56,6 +56,10 @@
     </dependency>
     <dependency>
       <groupId>com.example.platform</groupId>
+      <artifactId>platform-file</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.example.platform</groupId>
       <artifactId>platform-conversation</artifactId>
     </dependency>
     <dependency>

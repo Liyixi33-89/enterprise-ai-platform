@@ -74,6 +74,10 @@ class ToolExecutionGateway:
         self._ledger = ledger
         self._tool_ids = tool_ids or {}
 
+    def risk_of(self, name: str) -> ToolRisk:
+        """工具风险等级（未注册 → NotFoundError，不写台账）。"""
+        return self._registry.get(name).risk
+
     async def execute(
         self,
         name: str,

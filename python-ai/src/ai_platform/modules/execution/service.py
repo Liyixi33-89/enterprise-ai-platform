@@ -130,6 +130,8 @@ class ExecutionCommandService:
             "agentVersionId": payload.get("agentVersionId"),
             "workflowVersionId": payload.get("workflowVersionId"),
             "inputRef": payload.get("inputRef"),
+            # 发起用户（CONTRACT-008 §3.5）：执行身份与审批票据 user_id 绑定必须一致
+            "userId": payload.get("userId"),
         }
         execution, created = self._repo.create_or_get_execution(
             tenant_id=envelope.tenant_id,
@@ -190,9 +192,19 @@ class ExecutionCommandService:
         if execution.execution_status == "UNKNOWN":
             # UNKNOWN 必须先裁决，不得直接恢复（API契约 §2）
             raise ConflictError("RUN_STATE_CONFLICT", "UNKNOWN 执行必须先裁决后才能恢复")
+        approval_ticket = payload.get("approvalTicket")
+        ticket: dict[str, Any] | None = (
+            approval_ticket if isinstance(approval_ticket, dict) and approval_ticket else None
+        )
+        if execution.execution_status == "WAITING_APPROVAL" and ticket is None:
+            # interrupt/resume（CONTRACT-007 §12.4）：等待审批必须携带一次性审批票据
+            raise ConflictError(
+                "APPROVAL_STATE_INVALID", "WAITING_APPROVAL 恢复必须携带审批票据"
+            )
         # 非终态且非 UNKNOWN：置回 QUEUED 供 Worker 重新 claim（新 fencing_token）
         requeued = self._repo.requeue_for_resume(
-            envelope.tenant_id, execution.execution_id, _utcnow()
+            envelope.tenant_id, execution.execution_id, _utcnow(),
+            approval_ticket=ticket,
         )
         status = "QUEUED" if requeued else execution.execution_status
         return CommandResult(
@@ -321,6 +333,41 @@ class ExecutionWorker:
             new_status="UNKNOWN",
             error_code=error_code,
             event_type="ExecutionUnknown",
+            event_payload=payload,
+            outbox_type="RunStatusChanged",
+            outbox_payload=payload,
+        )
+
+    def waiting_approval(
+        self,
+        tenant_id: int,
+        execution: ExecutionRecord,
+        waiting: dict[str, Any],
+    ) -> bool:
+        """interrupt：执行进入 WAITING_APPROVAL（不写终态；释放租约等待 Java 审批）。
+
+        ⚠️ 等待审批不代表已批准（CONTRACT-007 §12.3）；恢复必须由 Java 校验审批状态
+        并通过 ResumeRun 下发一次性审批票据。
+        """
+        payload = {
+            "status": "WAITING",
+            "waitingReason": "APPROVAL",
+            "nodeId": waiting.get("nodeId"),
+            "toolName": waiting.get("toolName"),
+            "action": waiting.get("action"),
+            "argsHash": waiting.get("argsHash"),
+            "eventSeq": execution.last_event_sequence + 1,
+        }
+        return self._repo.commit_with_fence(
+            tenant_id=tenant_id,
+            execution_id=execution.execution_id,
+            owner=self._worker_id,
+            fencing_token=execution.fencing_token,
+            now=_utcnow(),
+            new_status="WAITING_APPROVAL",
+            error_code="APPROVAL_REQUIRED",
+            finished=True,
+            event_type="ExecutionWaitingApproval",
             event_payload=payload,
             outbox_type="RunStatusChanged",
             outbox_payload=payload,

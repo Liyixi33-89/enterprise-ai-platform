@@ -29,6 +29,7 @@
     <module>platform-agent</module>
     <module>platform-tool</module>
     <module>platform-workflow</module>
+    <module>platform-file</module>
     <module>platform-conversation</module>
     <module>platform-task</module>
     <module>platform-evaluation</module>
@@ -112,6 +113,11 @@
       <dependency>
         <groupId>com.example.platform</groupId>
         <artifactId>platform-workflow</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.example.platform</groupId>
+        <artifactId>platform-file</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>

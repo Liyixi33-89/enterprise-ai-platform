@@ -133,6 +133,11 @@ public class ApprovalRepositoryAdapter implements ApprovalRepository {
     }
 
     @Override
+    public java.util.List<ApprovalRecord> listByRun(long tenantId, long runId) {
+        return mapper.listByRun(tenantId, runId).stream().map(row -> toRecord(row)).toList();
+    }
+
+    @Override
     public void insertDecision(ApprovalDecisionInsert insertion) {
         ApprovalMapper.DecisionInsertRow row = new ApprovalMapper.DecisionInsertRow();
         row.setId(insertion.id());

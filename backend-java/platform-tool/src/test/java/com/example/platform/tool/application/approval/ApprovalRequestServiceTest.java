@@ -52,6 +52,11 @@ class ApprovalRequestServiceTest {
         }
 
         @Override
+        public java.util.List<ApprovalRecord> listByRun(long tenantId, long runId) {
+            return byId.values().stream().filter(r -> r.runId() == runId).toList();
+        }
+
+        @Override
         public void insertApproval(ApprovalRequestRecord r) {
             byId.put(r.id(), new ApprovalRecord(r.id(), r.tenantId(), r.approvalCode(), r.runId(),
                     r.taskId(), r.requesterUserId(), r.toolId(), r.toolVersionId(), r.policyId(),

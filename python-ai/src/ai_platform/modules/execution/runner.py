@@ -228,9 +228,11 @@ class ExecutionRunner:
             )
         )
         status = _map_workflow_status(instance.status)
-        detail = {
+        detail: dict[str, Any] = {
             "nodes": [{"nodeId": n.node_id, "status": n.status.value} for n in instance.nodes],
         }
+        if instance.waiting is not None:
+            detail["waitingApproval"] = dict(instance.waiting)
         return ExecutionOutcome(execution.execution_id, status, None, detail)
 
     # ------------------------------------------------------------- finish
@@ -242,6 +244,13 @@ class ExecutionRunner:
         error: str | None,
         detail: dict[str, Any] | None,
     ) -> ExecutionOutcome:
+        if status == "WAITING_APPROVAL":
+            waiting = dict((detail or {}).get("waitingApproval") or {})
+            ok = self._worker.waiting_approval(execution.tenant_id, execution, waiting)
+            return ExecutionOutcome(
+                execution.execution_id, "WAITING_APPROVAL" if ok else "LEASE_LOST",
+                error or "APPROVAL_REQUIRED", detail,
+            )
         if status == "UNKNOWN":
             ok = self._worker.unknown(
                 execution.tenant_id, execution, error or "EXECUTION_UNKNOWN"
@@ -298,6 +307,7 @@ def _map_workflow_status(status: NodeStatus) -> str:
         NodeStatus.RUNNING: "RUNNING",
         NodeStatus.PENDING: "RUNNING",
         NodeStatus.SKIPPED: "SUCCESS",
+        NodeStatus.WAITING_APPROVAL: "WAITING_APPROVAL",
     }.get(status, "FAILED")
 
 

@@ -1437,3 +1437,58 @@ errors:
     exposure: public
     retryCondition: null
     sinceVersion: "1.0"
+
+  FILE_NOT_FOUND:
+    module: FILE
+    httpStatus: 404
+    retryable: false
+    message: "File not found."
+    description: "文件不存在或不可见（同租户隔离）。责任方：调用方。"
+    owner: DB-012
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  FILE_STATE_CONFLICT:
+    module: FILE
+    httpStatus: 409
+    retryable: false
+    message: "File state does not allow this operation."
+    description: "文件状态不允许该操作（删除中/已删除等）。责任方：调用方。"
+    owner: DB-012
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  FILE_RETENTION_BLOCKED:
+    module: FILE
+    httpStatus: 409
+    retryable: false
+    message: "File is under legal hold or retention period."
+    description: "法律保留（legal_hold）或保留期未到（retention_until）禁止删除（DB-012）。"
+    owner: DB-012
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  FILE_DELETION_NOT_ACKNOWLEDGED:
+    module: FILE
+    httpStatus: 409
+    retryable: false
+    message: "File deletion requires engine and storage cleanup ACK."
+    description: "DELETING 状态未收到 Python 清理 ACK 与对象存储清理确认，不能置 DELETED（CONTRACT-011 §12.9）。"
+    owner: CONTRACT-011
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  FILE_STORAGE_POLICY_CONFLICT:
+    module: FILE
+    httpStatus: 409
+    retryable: false
+    message: "Storage policy code already exists."
+    description: "同租户存储策略 policy_code 唯一（platform_storage_policy）。"
+    owner: DB-012
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"

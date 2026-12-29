@@ -429,9 +429,19 @@ class SqlAlchemyExecutionRepository:
             return [_record(r) for r in rows]
 
     def requeue_for_resume(
-        self, tenant_id: int, execution_id: int, now: datetime
+        self,
+        tenant_id: int,
+        execution_id: int,
+        now: datetime,
+        *,
+        approval_ticket: dict[str, Any] | None = None,
     ) -> bool:
-        """恢复：非终态且非 UNKNOWN 的执行置回 QUEUED（由下一次 claim 重新租约）。"""
+        """恢复：非终态且非 UNKNOWN 的执行置回 QUEUED（由下一次 claim 重新租约）。
+
+        ``approval_ticket``（interrupt/resume，CONTRACT-007 §12.4）：审批通过后由 Java
+        ResumeRun 下发的一次性票据。写入新的 checkpoint（state 合并 approvalTicket），
+        由 Worker 恢复时注入执行上下文；票据只在 Java 侧真实校验/消费后才有效。
+        """
         with self._session_factory() as session:
             row = session.scalars(
                 select(EngineExecution)
@@ -447,6 +457,40 @@ class SqlAlchemyExecutionRepository:
                 or row.execution_status == "UNKNOWN"
             ):
                 return False
+            if row.execution_status == "WAITING_APPROVAL" and not approval_ticket:
+                return False
+            if approval_ticket:
+                prev = session.scalars(
+                    select(EngineCheckpoint)
+                    .where(
+                        EngineCheckpoint.tenant_id == tenant_id,
+                        EngineCheckpoint.execution_id == execution_id,
+                    )
+                    .order_by(EngineCheckpoint.checkpoint_sequence.desc())
+                ).first()
+                state: dict[str, Any] = (
+                    dict(prev.state_json) if prev is not None and prev.state_json else {}
+                )
+                state["approvalTicket"] = approval_ticket
+                seq = 1 if prev is None else prev.checkpoint_sequence + 1
+                cp_id = self._next_id(session, EngineCheckpoint)
+                session.add(
+                    EngineCheckpoint(
+                        id=cp_id,
+                        tenant_id=tenant_id,
+                        execution_id=execution_id,
+                        checkpoint_sequence=seq,
+                        graph_version="v1",
+                        runtime_version="1.0",
+                        state_schema_version="1.0",
+                        state_json=state,
+                        state_hash=_canonical_hash(state),
+                        next_action=prev.next_action if prev is not None else None,
+                        parent_checkpoint_id=row.current_checkpoint_id,
+                        fencing_token=row.fencing_token,
+                    )
+                )
+                row.current_checkpoint_id = cp_id
             row.execution_status = "QUEUED"
             row.cancel_requested_at = None
             row.updated_at = now
