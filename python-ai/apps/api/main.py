@@ -52,6 +52,7 @@ from apps.api import schemas
 from apps.api.dependencies import (
     get_agent_runtime,
     get_app_settings,
+    get_definition_validator,
     get_execution_commands,
     get_execution_events,
     get_gateway,
@@ -103,6 +104,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             min_score=settings.rag_min_score,
         ),
     )
+
+    def _definition_validator(body: dict[str, Any]) -> dict[str, Any]:
+        from ai_platform.modules.workflow.validation_service import validate_definition
+
+        raw_manifest = body.get("manifest")
+        manifest: dict[str, Any] = raw_manifest if isinstance(raw_manifest, dict) else {}
+        return validate_definition(
+            manifest=manifest,
+            schema_version=str(body.get("schemaVersion") or "1.0"),
+            declared_hash=str(body.get("hash") or ""),
+            resource_type=str(body.get("resourceType") or "WORKFLOW"),
+        )
+
+    app.state.definition_validator = _definition_validator
     app.state.agent_runtime = AgentRuntime(
         app.state.gateway,
         app.state.tools,
@@ -116,7 +131,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             build_tool_execution_ledger(engine),
         ),
     )
-    app.state.workflow_engine = _build_workflow_engine()
+    app.state.workflow_engine = _build_workflow_engine(app)
     try:
         yield
     finally:
@@ -454,6 +469,22 @@ def create_app() -> FastAPI:
         return {"deleted": memory.delete(who, memory_id)}
 
     # ------------------------------------------------------------------ internal（Java 调用）
+    @app.post("/internal/v1/definitions/validate", tags=["definition"])
+    async def validate_definition(
+        body: dict[str, Any],
+        identity: Annotated[ServiceIdentity, Depends(get_service_identity)],
+        validator: Annotated[Any, Depends(get_definition_validator)],
+    ) -> dict[str, Any]:
+        """配置定义完整校验（CONTRACT-007 §5.5 / ADR-205；M6.1）。
+
+        - **无副作用**：不调用模型/工具；
+        - 返回三态 validationStatus（PASS/FAIL/INDETERMINATE）+ valid + contentHash + 回执；
+        - Workflow 走完整图校验（START/END/重复/边引用/无环/孤立/可达/终止/条件/预算/变量支配）。
+        """
+        del identity
+        result: dict[str, Any] = validator(body)
+        return result
+
     @app.post("/internal/v1/executions", tags=["execution"], status_code=202)
     async def create_execution(
         body: dict[str, Any],
@@ -1026,36 +1057,33 @@ def _parse_positive_int(raw: str, field: str) -> int:
     return value
 
 
-def _build_workflow_engine() -> WorkflowEngine:
-    """注册 P0 节点执行器。
+def _build_workflow_engine(app: Any = None) -> WorkflowEngine:
+    """注册 P0 六型节点执行器（M6.1；START/END/LLM/RAG/TOOL/CONDITION）。
 
-    START/END 为透传；LLM/RAG/TOOL 需要具体依赖，未装配时明确失败，
-    而不是静默返回空结果。
+    依赖未装配时明确失败（AGENT_WORKFLOW_NODE_UNSUPPORTED），不静默返回空结果。
     """
-    from typing import Any as _Any
+    from ai_platform.modules.workflow.nodes import NodeExecutionContext, build_node_executors
 
-    from ai_platform.modules.workflow.engine import NodeKind, WorkflowNode
+    gateway = getattr(app.state, "gateway", None) if app is not None else None
+    tool_executor = None
+    if app is not None and getattr(app.state, "agent_runtime", None) is not None:
+        tool_executor = getattr(app.state.agent_runtime, "_tool_executor", None)
+    rag_engine = getattr(app.state, "rag", None) if app is not None else None
 
-    async def passthrough(
-        _: TrustedPrincipal, node: WorkflowNode, context: dict[str, _Any]
-    ) -> _Any:
-        return context.get(node.node_id, context)
+    async def _rag_retriever(
+        principal: TrustedPrincipal, query: str, top_k: int
+    ) -> Any:
+        if rag_engine is None:
+            raise PlatformError("AGENT_WORKFLOW_NODE_UNSUPPORTED",
+                                "RAG 节点执行器未装配检索器", status_code=500)
+        return await rag_engine.retrieve(principal, query, top_k=top_k)
 
-    async def unsupported(_: TrustedPrincipal, node: WorkflowNode, __: dict[str, _Any]) -> _Any:
-        raise PlatformError(
-            "AGENT_WORKFLOW_NODE_UNSUPPORTED", f"节点类型 {node.kind.value} 尚未装配执行器"
-        )
-
-    return WorkflowEngine(
-        {
-            NodeKind.START: passthrough,
-            NodeKind.END: passthrough,
-            NodeKind.LLM: unsupported,
-            NodeKind.RAG: unsupported,
-            NodeKind.TOOL: unsupported,
-            NodeKind.CONDITION: unsupported,
-        }
-    )
+    executors = build_node_executors(NodeExecutionContext(
+        gateway=gateway,
+        tool_executor=tool_executor,
+        rag_retriever=_rag_retriever if rag_engine is not None else None,
+    ))
+    return WorkflowEngine(executors)
 
 
 def _default_system_prompt(prompts: PromptRegistry, tenant_id: int) -> str:

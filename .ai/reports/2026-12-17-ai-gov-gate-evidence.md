@@ -689,3 +689,45 @@
 - 测试：Python +11（test_tool_execution_idempotency：hash 稳定/logicalCallId/台账幂等/
   UNKNOWN/复用不重复执行/拒绝重放/取消不抹 UNKNOWN/checkpoint resume 不重跑/checkpoint outputs）
   → 225 passed。
+
+
+---
+
+## M6.1（2026-12-29）：Workflow 配置管理（Java）+ 完整图校验/三态回执/六型 handler（Python）
+
+### 1. Java platform-workflow
+- 领域：`WorkflowConfig`（workflow_type GENERAL/RAG/TOOL/APPROVAL/DATA_PIPELINE；状态机）、
+  `WorkflowVersion`（definition_json / definition_hash / schema_version / dependency_hash）、
+  `WorkflowRepository` 端口。
+- 基础设施：`WorkflowMapper`（ai_workflow_config + ai_workflow_version）+ Adapter。
+- 校验：`WorkflowDefinitionValidator`（结构预校验：顶层对象 / schemaVersion / nodes / edges /
+  uiMetadata 对象 / 禁止密钥与禁用字段）；`canonicalWithoutUiMetadata` 与 Python `definition_hash`
+  同一口径（sha256(去 uiMetadata 的规范化 JSON)，已用基准值比对一致）。
+- 服务/API：`WorkflowService`（code 唯一 409、版本自增不可变、definitionHash 去重、**发布门禁：
+  DRAFT/VALIDATING → 409 AGENT_WORKFLOW_VALIDATION_REQUIRED，须先 markValidated**、撤销、停用）；
+  `/api/v1/workflows*` 全套端点（含 `/versions/{id}/validated`）。
+
+### 2. Python 完整校验与回执
+- `modules/workflow/validator.py`：完整图校验 —— 恰好单 START / 至少一 END / 节点边 ID 重复 /
+  边引用存在 / 自环 / 无环 DAG（Kahn）/ 孤立节点 / 可达性 / 终止性（反图可达 END）/
+  CONDITION 必须 cases+default 且分支与出边一致 / 节点类型必须六型之一 / LLM 必须明确
+  modelVersionId+promptVersionId（禁 latest）/ RAG 需 knowledgeBaseId / TOOL 需 toolName /
+  runtimePolicy 预算上限 / 变量引用必须存在且被支配 / 禁止密钥与禁用字段。
+- `modules/workflow/validation_service.py`：三态回执（PASS / FAIL / INDETERMINATE）+ valid +
+  contentHash + receiptHash + engineProtocolVersion + validatorVersion + expiry；无副作用。
+- 内部端点：`POST /internal/v1/definitions/validate`（服务身份断言）。
+
+### 3. 六型节点执行器
+- `modules/workflow/nodes.py`：`build_node_executors`（START/END 透传、LLM 调 ModelGateway、
+  RAG 调检索器、TOOL 调 ToolExecutionGateway、CONDITION 受控比较语法 `var op literal`（禁 eval）
+  按 cases 顺序求值否则 default）；`main.py` `_build_workflow_engine(app)` 装配六型；
+  两条件路径实际执行（CONDITION 选分支后只走对应路径）有单测覆盖。
+
+### 4. 契约与测试
+- AGENT 模块新增 7 码（AGENT_WORKFLOW_NOT_FOUND / AGENT_WORKFLOW_CODE_CONFLICT /
+  AGENT_WORKFLOW_STATE_CONFLICT / AGENT_WORKFLOW_VERSION_NOT_FOUND /
+  AGENT_WORKFLOW_DEFINITION_INVALID / AGENT_WORKFLOW_VALIDATION_REQUIRED /
+  AGENT_WORKFLOW_VALIDATION_FAILED）→ 107→114 码 / 15 视图。
+- public-v1.yaml 补 workflows 全套端点（含 /validated）。
+- 测试：Python +25（test_workflow_validation 21 + test_workflow_validate_api 4）→ 250 passed；
+  Java +8 WorkflowServiceTest；`WorkflowConfigIT` 真实 PG（2 用例）。

@@ -77,6 +77,41 @@ codes:
     clientAction: "修正 input/output schema 或 execution/security 配置"
     notes: |
       DB-006 §9.5：execution_config 不得保存密钥/任意 URL/任意 Shell。
+  - code: AGENT_WORKFLOW_NOT_FOUND
+    role: "Workflow 不存在或不可见"
+    clientAction: "确认 workflowId 与租户"
+    notes: |
+      同租户隔离。
+  - code: AGENT_WORKFLOW_CODE_CONFLICT
+    role: "同租户 Workflow code 重复"
+    clientAction: "换用未占用的 code"
+    notes: |
+      ai_workflow_config 唯一约束。
+  - code: AGENT_WORKFLOW_STATE_CONFLICT
+    role: "Workflow 状态不允许该操作"
+    clientAction: "确认 Workflow 状态"
+    notes: |
+      DISABLED 不可发布。
+  - code: AGENT_WORKFLOW_VERSION_NOT_FOUND
+    role: "Workflow 版本不存在或不可见"
+    clientAction: "确认 versionId 与租户"
+    notes: |
+      版本号在同一 Workflow 内唯一且不可变。
+  - code: AGENT_WORKFLOW_DEFINITION_INVALID
+    role: "Workflow 定义非法"
+    clientAction: "修正 definition（结构/节点类型/密钥）"
+    notes: |
+      CONTRACT-007 §5：完整图校验由 Python validate 负责。
+  - code: AGENT_WORKFLOW_VALIDATION_REQUIRED
+    role: "发布前必须通过 Python 校验（PASS + contentHash 一致）"
+    clientAction: "先调用校验并拿到 PASS 回执再发布"
+    notes: |
+      ADR-205 决策 3：发布门禁只有 PASS 才允许发布。
+  - code: AGENT_WORKFLOW_VALIDATION_FAILED
+    role: "Workflow 校验失败"
+    clientAction: "按 errors 修正定义（坏图/类型/支配/default/非法资源）"
+    notes: |
+      CONTRACT-007 §5.2 必须通过的图校验。
 
 # 常被误放到本模块、但 catalog 归属为 RUN 的错误码
 relatedCodes:

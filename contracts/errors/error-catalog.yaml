@@ -1360,3 +1360,80 @@ errors:
     exposure: internal
     retryCondition: null
     sinceVersion: "1.0"
+
+  AGENT_WORKFLOW_NOT_FOUND:
+    module: AGENT
+    httpStatus: 404
+    retryable: false
+    message: "Workflow not found."
+    description: "Workflow 不存在或不可见（同租户隔离）。责任方：调用方。"
+    owner: DB-006
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  AGENT_WORKFLOW_CODE_CONFLICT:
+    module: AGENT
+    httpStatus: 409
+    retryable: false
+    message: "Workflow code already exists."
+    description: "同租户 Workflow code 唯一（ai_workflow_config uk_ai_workflow_config_code）。"
+    owner: DB-006
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  AGENT_WORKFLOW_STATE_CONFLICT:
+    module: AGENT
+    httpStatus: 409
+    retryable: false
+    message: "Workflow state does not allow this operation."
+    description: "Workflow 状态不允许该操作（DISABLED / 未校验通过不可发布）。"
+    owner: DB-006
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  AGENT_WORKFLOW_VERSION_NOT_FOUND:
+    module: AGENT
+    httpStatus: 404
+    retryable: false
+    message: "Workflow version not found."
+    description: "Workflow 版本不存在或不可见。责任方：调用方。"
+    owner: DB-006
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  AGENT_WORKFLOW_DEFINITION_INVALID:
+    module: AGENT
+    httpStatus: 422
+    retryable: false
+    message: "Workflow definition is invalid."
+    description: "Workflow 定义非法（结构/节点类型/密钥形态/禁止字段）。责任方：配置方。"
+    owner: CONTRACT-007
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  AGENT_WORKFLOW_VALIDATION_REQUIRED:
+    module: AGENT
+    httpStatus: 409
+    retryable: false
+    message: "Workflow version must pass Python validation before publish."
+    description: "发布门禁（ADR-205 决策 3）：只有 validationStatus == PASS 且回执 contentHash 一致 才允许发布。责任方：配置方。"
+    owner: CONTRACT-007
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  AGENT_WORKFLOW_VALIDATION_FAILED:
+    module: AGENT
+    httpStatus: 422
+    retryable: false
+    message: "Workflow validation failed."
+    description: "Python 完整图校验返回 FAIL（坏图/类型/支配/default/非法资源）。"
+    owner: CONTRACT-007
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"

@@ -151,6 +151,9 @@ class SecurityConfigTest {
     private com.example.platform.agent.application.AgentService agentService;
 
     @MockitoBean
+    private com.example.platform.workflow.application.WorkflowService workflowService;
+
+    @MockitoBean
     private java.time.Clock clock;
 
     @RestController

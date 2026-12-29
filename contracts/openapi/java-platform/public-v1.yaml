@@ -932,13 +932,106 @@ paths:
         '200':
           description: 已撤销
   /workflows:
+    get:
+      tags: [config]
+      operationId: listWorkflows
+      summary: 查询 Workflow 列表（workflow:view）
+      responses:
+        '200':
+          description: 列表
     post:
       tags: [config]
       operationId: createWorkflow
-      summary: 创建 Workflow
+      summary: 创建 Workflow（workflow:create；code 同租户唯一 409）
       responses:
         '201':
           description: 已创建
+        '409':
+          $ref: '#/components/responses/Error'
+  /workflows/{workflowId}:
+    get:
+      tags: [config]
+      operationId: getWorkflow
+      summary: 查询 Workflow 详情（workflow:view）
+      parameters:
+        - { name: workflowId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 详情
+        '404':
+          $ref: '#/components/responses/Error'
+  /workflows/{workflowId}/disable:
+    post:
+      tags: [config]
+      operationId: disableWorkflow
+      summary: 停用 Workflow（workflow:disable；If-Match）
+      parameters:
+        - { name: workflowId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已停用
+        '409':
+          $ref: '#/components/responses/Error'
+  /workflows/{workflowId}/versions:
+    get:
+      tags: [config]
+      operationId: listWorkflowVersions
+      summary: 列出 Workflow 版本（workflow:view）
+      parameters:
+        - { name: workflowId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 列表
+    post:
+      tags: [config]
+      operationId: createWorkflowVersion
+      summary: 创建 Workflow 不可变版本（workflow:update；结构校验 422）
+      parameters:
+        - { name: workflowId, in: path, required: true, schema: { type: string } }
+      responses:
+        '201':
+          description: 已创建
+        '422':
+          $ref: '#/components/responses/Error'
+  /workflows/{workflowId}/versions/{versionId}/validated:
+    post:
+      tags: [config]
+      operationId: markWorkflowVersionValidated
+      summary: Python validate PASS 后置 VALIDATED（workflow:update；发布门禁前置）
+      parameters:
+        - { name: workflowId, in: path, required: true, schema: { type: string } }
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已置 VALIDATED
+  /workflows/{workflowId}/versions/{versionId}/publish:
+    post:
+      tags: [config]
+      operationId: publishWorkflowVersion
+      summary: 发布 Workflow 版本（workflow:publish；须先 VALIDATED，否则 409）
+      parameters:
+        - { name: workflowId, in: path, required: true, schema: { type: string } }
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已发布
+        '409':
+          $ref: '#/components/responses/Error'
+  /workflows/{workflowId}/versions/{versionId}/revoke:
+    post:
+      tags: [config]
+      operationId: revokeWorkflowVersion
+      summary: 撤销已发布 Workflow 版本（workflow:publish）
+      parameters:
+        - { name: workflowId, in: path, required: true, schema: { type: string } }
+        - { name: versionId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已撤销
 
   /{resource}/{id}/versions:
     post:

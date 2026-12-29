@@ -156,6 +156,26 @@ public final class ErrorCode {
     /** Tool 版本配置非法（422）。 */
     public static final String AGENT_TOOL_CONFIG_INVALID = "AGENT_TOOL_CONFIG_INVALID";
 
+    // ------------------------------------------------------ Workflow 配置（M6.1；CONTRACT-007）
+    /** Workflow 不存在或不可见（404）。 */
+    public static final String AGENT_WORKFLOW_NOT_FOUND = "AGENT_WORKFLOW_NOT_FOUND";
+    /** 同租户 Workflow code 重复（409）。 */
+    public static final String AGENT_WORKFLOW_CODE_CONFLICT = "AGENT_WORKFLOW_CODE_CONFLICT";
+    /** Workflow 状态不允许该操作（409）。 */
+    public static final String AGENT_WORKFLOW_STATE_CONFLICT = "AGENT_WORKFLOW_STATE_CONFLICT";
+    /** Workflow 版本不存在（404）。 */
+    public static final String AGENT_WORKFLOW_VERSION_NOT_FOUND =
+            "AGENT_WORKFLOW_VERSION_NOT_FOUND";
+    /** Workflow 定义非法（422）。 */
+    public static final String AGENT_WORKFLOW_DEFINITION_INVALID =
+            "AGENT_WORKFLOW_DEFINITION_INVALID";
+    /** 发布前必须通过 Python 校验（409）。 */
+    public static final String AGENT_WORKFLOW_VALIDATION_REQUIRED =
+            "AGENT_WORKFLOW_VALIDATION_REQUIRED";
+    /** Workflow 校验失败（422）。 */
+    public static final String AGENT_WORKFLOW_VALIDATION_FAILED =
+            "AGENT_WORKFLOW_VALIDATION_FAILED";
+
     private ErrorCode() {
     }
 }

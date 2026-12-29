@@ -58,6 +58,10 @@ def get_retrieval_service(request: Request):  # type: ignore[no-untyped-def]
     return request.app.state.retrieval_service
 
 
+def get_definition_validator(request: Request):  # type: ignore[no-untyped-def]
+    return request.app.state.definition_validator
+
+
 def get_tools(request: Request):  # type: ignore[no-untyped-def]
     return request.app.state.tools
 

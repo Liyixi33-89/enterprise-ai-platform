@@ -706,6 +706,21 @@ public class PersistenceWiring {
                 repository, toolRepository, idGenerator, clock);
     }
 
+    // ------------------------------------------------------- Workflow 配置（M6.1）
+    @Bean
+    public com.example.platform.workflow.domain.WorkflowRepository workflowRepository(
+            com.example.platform.workflow.infrastructure.WorkflowMapper mapper) {
+        return new com.example.platform.workflow.infrastructure.WorkflowRepositoryAdapter(mapper);
+    }
+
+    @Bean
+    public com.example.platform.workflow.application.WorkflowService workflowService(
+            com.example.platform.workflow.domain.WorkflowRepository repository,
+            IdGenerator idGenerator, Clock clock) {
+        return new com.example.platform.workflow.application.WorkflowService(
+                repository, idGenerator, clock);
+    }
+
     @Bean
     public SecretDecryptor secretDecryptor(@Value("${platform.security.kek:}") String kekBase64) {
         return new AesGcmSecretDecryptor(kekBase64);
