@@ -62,6 +62,10 @@ def get_definition_validator(request: Request):  # type: ignore[no-untyped-def]
     return request.app.state.definition_validator
 
 
+def get_evaluation_results(request: Request):  # type: ignore[no-untyped-def]
+    return request.app.state.evaluation_results
+
+
 def get_tools(request: Request):  # type: ignore[no-untyped-def]
     return request.app.state.tools
 

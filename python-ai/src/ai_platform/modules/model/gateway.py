@@ -93,6 +93,12 @@ class EmbeddingBackend(Protocol):
 
 @dataclass(slots=True)
 class UsageRecord:
+    """一次模型调用的用量记录（供 on_usage 回调消费）。
+
+    ⚠️ M7.1：新增 ``call_id`` / ``attempt_no`` / ``execution_id`` / ``usage_source``，
+    使 Raw Usage 能**逐 attempt 落库**（CONTRACT-009：不得按 run 汇总）。
+    """
+
     tenant_id: int
     model: str
     kind: ModelKind
@@ -100,6 +106,10 @@ class UsageRecord:
     output_tokens: int
     latency_ms: int
     cost: float
+    call_id: str = ""
+    attempt_no: int = 1
+    execution_id: int | None = None
+    usage_source: str = "PROVIDER_REPORTED"
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,7 +203,15 @@ class ModelGateway:
         self._adapters[api_protocol.upper()] = adapter
 
     # ---------------------------------------------------------------- calls
-    async def chat(self, principal_tenant: int, request: ChatRequest) -> ChatResponse:
+    async def chat(
+        self,
+        principal_tenant: int,
+        request: ChatRequest,
+        *,
+        call_id: str | None = None,
+        attempt_no: int = 1,
+        execution_id: int | None = None,
+    ) -> ChatResponse:
         spec = self.resolve(request.model, ModelKind.CHAT)
         if request.tools and not spec.supports_tools:
             raise UpstreamError("MODEL_CAPABILITY_UNSUPPORTED", f"{spec.model} 不支持工具调用")
@@ -212,7 +230,12 @@ class ModelGateway:
                 lambda: adapter.chat(spec, request, credentials)
             )
             latency = int((time.perf_counter() - started) * 1000)
-            await self._record(principal_tenant, spec, response.usage, latency)
+            await self._record(
+                principal_tenant, spec, response.usage, latency,
+                call_id=call_id or f"chat:{id(request)}",
+                attempt_no=attempt_no,
+                execution_id=execution_id,
+            )
             return response
 
         if self._chat_backend is None:
@@ -224,7 +247,12 @@ class ModelGateway:
             lambda: self._chat_backend.chat(spec, request)  # type: ignore[union-attr]
         )
         latency = int((time.perf_counter() - started) * 1000)
-        await self._record(principal_tenant, spec, response.usage, latency)
+        await self._record(
+            principal_tenant, spec, response.usage, latency,
+            call_id=call_id or f"chat:{id(request)}",
+            attempt_no=attempt_no,
+            execution_id=execution_id,
+        )
         return response
 
     def _adapter_for(self, spec: ModelSpec) -> Any:
@@ -265,7 +293,18 @@ class ModelGateway:
                 await asyncio.sleep(min(0.2 * 2**attempt, 2.0))
         raise UpstreamError("MODEL_PROVIDER_UNAVAILABLE", f"模型调用失败：{last}")
 
-    async def _record(self, tenant_id: int, spec: ModelSpec, usage: Usage, latency: int) -> None:
+    async def _record(
+        self,
+        tenant_id: int,
+        spec: ModelSpec,
+        usage: Usage,
+        latency: int,
+        *,
+        call_id: str = "",
+        attempt_no: int = 1,
+        execution_id: int | None = None,
+        usage_source: str = "PROVIDER_REPORTED",
+    ) -> None:
         if self._on_usage is None:
             return
         cost = (
@@ -280,6 +319,10 @@ class ModelGateway:
             output_tokens=usage.output_tokens,
             latency_ms=latency,
             cost=round(cost, 6),
+            call_id=call_id or f"{spec.model}:{attempt_no}",
+            attempt_no=attempt_no,
+            execution_id=execution_id,
+            usage_source=usage_source,
         )
         result = self._on_usage(record)
         if asyncio.iscoroutine(result):

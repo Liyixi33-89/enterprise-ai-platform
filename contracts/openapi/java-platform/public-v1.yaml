@@ -1544,6 +1544,105 @@ paths:
           description: 已最终删除
         '409':
           $ref: '#/components/responses/Error'
+  # ---- 评测治理（M7.1；CONTRACT-014）----
+  /evaluations/datasets:
+    get:
+      tags: [evaluation]
+      operationId: listEvaluationDatasets
+      summary: 评测数据集列表（evaluation:view）
+      responses:
+        '200':
+          description: 数据集列表
+    post:
+      tags: [evaluation]
+      operationId: createEvaluationDataset
+      summary: 创建评测数据集（evaluation:manage_dataset；版本自增 DRAFT）
+      responses:
+        '201':
+          description: 已创建
+        '422':
+          $ref: '#/components/responses/Error'
+  /evaluations/datasets/{datasetId}:
+    get:
+      tags: [evaluation]
+      operationId: getEvaluationDataset
+      summary: 评测数据集详情（evaluation:view）
+      parameters:
+        - { name: datasetId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 数据集详情
+        '404':
+          $ref: '#/components/responses/Error'
+  /evaluations/datasets/{datasetId}/publish:
+    post:
+      tags: [evaluation]
+      operationId: publishEvaluationDataset
+      summary: 发布数据集版本（DRAFT → ACTIVE；If-Match）
+      parameters:
+        - { name: datasetId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已发布
+        '409':
+          $ref: '#/components/responses/Error'
+  /evaluations/datasets/{datasetId}/archive:
+    post:
+      tags: [evaluation]
+      operationId: archiveEvaluationDataset
+      summary: 归档数据集版本（ACTIVE → ARCHIVED；If-Match）
+      parameters:
+        - { name: datasetId, in: path, required: true, schema: { type: string } }
+        - $ref: '../common/parameters/if-match.yaml#/components/parameters/IfMatch'
+      responses:
+        '200':
+          description: 已归档
+        '409':
+          $ref: '#/components/responses/Error'
+  /evaluations:
+    get:
+      tags: [evaluation]
+      operationId: listEvaluationJobs
+      summary: 评测任务列表（evaluation:view）
+      responses:
+        '200':
+          description: 任务列表
+    post:
+      tags: [evaluation]
+      operationId: createEvaluationJob
+      summary: 创建评测任务（evaluation:create；数据集须已发布，否则 409）
+      responses:
+        '201':
+          description: 已创建
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+  /evaluations/{jobId}:
+    get:
+      tags: [evaluation]
+      operationId: getEvaluationJob
+      summary: 评测任务详情（evaluation:view）
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 任务详情
+        '404':
+          $ref: '#/components/responses/Error'
+  /evaluations/{jobId}/status:
+    post:
+      tags: [evaluation]
+      operationId: transitionEvaluationJobStatus
+      summary: 评测任务状态投影迁移（终态唯一 409）
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 已迁移
+        '409':
+          $ref: '#/components/responses/Error'
   /files/retention-expired:
     get:
       tags: [governance]

@@ -30,6 +30,12 @@ public record ToolConfig(
     public static final Set<String> TOOL_TYPES = Set.of(
             "HTTP_API", "MCP", "INTERNAL_SERVICE", "DATABASE_QUERY", "KNOWLEDGE_SEARCH",
             "FILE_OPERATION");
+    /**
+     * P1 未交付类型（M7.1 禁入口；P0范围边界-PRD-FIX-004 N-08/N-09）：
+     * MCP 与只读 SQL 模板（DATABASE_QUERY）在 P1 交付前禁止创建与执行。
+     */
+    public static final Set<String> P1_PENDING_TOOL_TYPES =
+            Set.of("MCP", "DATABASE_QUERY");
     public static final Set<String> OWNERSHIP_TYPES = Set.of("PLATFORM", "TENANT");
     public static final Set<String> STATUSES =
             Set.of("DRAFT", "PUBLISHED", "DISABLED", "DELETING", "DELETED");

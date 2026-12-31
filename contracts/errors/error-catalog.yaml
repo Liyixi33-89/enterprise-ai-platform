@@ -1492,3 +1492,17 @@ errors:
     exposure: public
     retryCondition: null
     sinceVersion: "1.0"
+
+  AGENT_TOOL_TYPE_NOT_AVAILABLE:
+    module: AGENT
+    httpStatus: 422
+    retryable: false
+    message: "Tool type is not available yet."
+    description: >-
+      P1 能力尚未交付（MCP / 只读 SQL 模板 DATABASE_QUERY）。按 P0/P1 边界
+      （P0范围边界-PRD-FIX-004）未交付 P1 前入口必须禁用。
+      责任方：配置方；不得静默降级为普通工具。
+    owner: DB-006
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"

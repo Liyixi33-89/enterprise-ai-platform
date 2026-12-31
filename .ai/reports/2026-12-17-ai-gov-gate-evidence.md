@@ -784,3 +784,43 @@
   Java +11 FileLifecycleServiceTest；`FileLifecycleIT` 真实 PG（2 用例）。
 - 模块注册：platform-file 加入父 pom modules + dependencyManagement + bootstrap pom +
   ModuleDependencyTable + ArchRules.BUSINESS_MODULES。
+
+
+---
+
+## M7.1（2026-12-31）：P1 禁入口 + Python usage 事实/评测执行 + Java 评测治理
+
+### 1. P1 禁入口（MCP / 只读 SQL 模板）
+- Java：`ToolConfig.P1_PENDING_TOOL_TYPES = {MCP, DATABASE_QUERY}`；
+  `ToolService.create` 命中 → 422 `AGENT_TOOL_TYPE_NOT_AVAILABLE`（不得静默降级为普通工具）。
+- Python：`ToolSpec.tool_type` 字段 + `ToolRegistry.register` 同集合拒绝。
+- 依据：P0范围边界-PRD-FIX-004 N-08/N-09「未交付 P1 前入口必须禁用」。
+
+### 2. Python Raw Usage 事实（CONTRACT-009）
+- `infrastructure/db/usage_event_repository.py`：`engine_usage_event` 幂等写入
+  （`(tenant, call_id, attempt_no)` 唯一，**逐 attempt** 记录，不按 run 汇总）；
+  `usage_source` ∈ PROVIDER_REPORTED / ESTIMATED / UNKNOWN。
+- `ModelGateway.chat` 增加 `call_id` / `attempt_no` / `execution_id`；`UsageRecord` 扩展
+  `usage_source`；`main.py` 装配 `on_usage` → 落库回调（无 execution 关联时不写事实表）。
+
+### 3. Python 评测执行（CONTRACT-014 §6/§7/§8）
+- `modules/evaluation/service.py`：`CaseSample` / `MetricResult` / `evaluate_case` /
+  `evaluate_batch` / `summarize`；RAG_RETRIEVAL/RAG_QA → recall/precision/mrr/citation_accuracy；
+  AGENT_TASK → success_rate/average_iterations；未知样本类型 → 422 EVAL_SAMPLE_INVALID。
+- `infrastructure/db/evaluation_repository.py`：`evaluation_result` 幂等写入 + 按 job 聚合 summary。
+- 内部端点：`POST /internal/v1/evaluations/run`、`GET /internal/v1/evaluations/{jobId}/results`。
+
+### 4. Java 评测治理（platform-evaluation）
+- 领域：`EvaluationDataset`（code+version 唯一、hash 64hex、DRAFT→ACTIVE→ARCHIVED）、
+  `EvaluationJob`（13 态投影、终态唯一）、`EvaluationRepository` 端口。
+- 基础设施：`EvaluationMapper`（ai_evaluation_dataset / ai_evaluation_job）+ Adapter。
+- 服务/API：`EvaluationDatasetService`（版本自增、发布/归档 CAS）、`EvaluationJobService`
+  （数据集须 ACTIVE 否则 409、target 必填 422、executionMode 白名单、状态迁移终态唯一）、
+  `EvaluationController`（`/api/v1/evaluations*` 全套 + `/status`）。
+
+### 5. 契约与测试
+- AGENT 模块新增 1 码（AGENT_TOOL_TYPE_NOT_AVAILABLE）→ 119→120 码 / 15 视图。
+- public-v1.yaml 补 `/evaluations/datasets*` 与 `/evaluations*`；python internal-v1.yaml 补
+  `/evaluations/run` 与 `/evaluations/{jobId}/results`。
+- 测试：Python +14 → 291 passed（usage/P1 7 + 评测服务 10 + 评测端点 4 中部分计入）；
+  Java +11 EvaluationServiceTest；`EvaluationIT` 真实 PG（2 用例）。

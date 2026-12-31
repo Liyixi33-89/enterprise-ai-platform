@@ -189,6 +189,29 @@ public final class ErrorCode {
     /** 同租户存储策略 code 重复（409）。 */
     public static final String FILE_STORAGE_POLICY_CONFLICT = "FILE_STORAGE_POLICY_CONFLICT";
 
+    // ------------------------------------------------- P1 禁入口（M7.1）
+    /** Tool 类型尚未交付（P1 禁入口；422）。 */
+    public static final String AGENT_TOOL_TYPE_NOT_AVAILABLE = "AGENT_TOOL_TYPE_NOT_AVAILABLE";
+
+    // ------------------------------------------------------ 评测（M7.1；CONTRACT-014）
+    /** 评测数据集不存在（404）。 */
+    public static final String EVAL_DATASET_NOT_FOUND = "EVAL_DATASET_NOT_FOUND";
+    /** 评测数据集版本不存在（404）。 */
+    public static final String EVAL_DATASET_VERSION_NOT_FOUND = "EVAL_DATASET_VERSION_NOT_FOUND";
+    /** 评测数据集版本未发布（409）。 */
+    public static final String EVAL_DATASET_VERSION_NOT_PUBLISHED =
+            "EVAL_DATASET_VERSION_NOT_PUBLISHED";
+    /** 评测数据集 Schema 不合法（422）。 */
+    public static final String EVAL_DATASET_SCHEMA_INVALID = "EVAL_DATASET_SCHEMA_INVALID";
+    /** 评测样本无效（422）。 */
+    public static final String EVAL_SAMPLE_INVALID = "EVAL_SAMPLE_INVALID";
+    /** 被测对象不存在（404）。 */
+    public static final String EVAL_TARGET_NOT_FOUND = "EVAL_TARGET_NOT_FOUND";
+    /** 评测任务不存在（404）。 */
+    public static final String EVAL_JOB_NOT_FOUND = "EVAL_JOB_NOT_FOUND";
+    /** 评测任务状态不允许该操作（409）。 */
+    public static final String EVAL_JOB_STATE_CONFLICT = "EVAL_JOB_STATE_CONFLICT";
+
     private ErrorCode() {
     }
 }

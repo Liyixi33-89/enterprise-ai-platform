@@ -27,6 +27,11 @@ class ToolRisk(StrEnum):
     APPROVAL_REQUIRED = "APPROVAL_REQUIRED"
 
 
+# P1 未交付类型（M7.1 禁入口；P0范围边界-PRD-FIX-004 N-08/N-09）：
+# MCP 与只读 SQL 模板（DATABASE_QUERY）在 P1 交付前禁止注册与执行。
+P1_PENDING_TOOL_TYPES = frozenset({"MCP", "DATABASE_QUERY"})
+
+
 @dataclass(frozen=True, slots=True)
 class ToolSpec:
     name: str
@@ -35,6 +40,7 @@ class ToolSpec:
     input_schema: dict[str, Any]
     handler: Callable[[TrustedPrincipal, dict[str, Any]], Awaitable[Any]]
     required_role: str | None = None
+    tool_type: str = "INTERNAL_SERVICE"
 
 
 class ToolHandler(Protocol):
@@ -58,6 +64,12 @@ class ToolRegistry:
     def register(self, spec: ToolSpec) -> None:
         if spec.name in self._tools:
             raise ValidationError("TOOL_DUPLICATE", f"工具 {spec.name} 已注册")
+        # P1 禁入口（M7.1）：MCP / 只读 SQL 模板未交付前禁止注册（不得静默降级）
+        if spec.tool_type in P1_PENDING_TOOL_TYPES:
+            raise ValidationError(
+                "AGENT_TOOL_TYPE_NOT_AVAILABLE",
+                f"工具类型 {spec.tool_type} 尚未交付（P1 禁入口）",
+            )
         if spec.risk is not ToolRisk.READ and spec.required_role is None:
             raise ValidationError("TOOL_ROLE_REQUIRED", f"{spec.name} 缺少必需角色")
         self._tools[spec.name] = spec

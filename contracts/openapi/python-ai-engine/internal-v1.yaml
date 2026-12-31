@@ -222,6 +222,44 @@ paths:
         '422':
           $ref: '#/components/responses/Error'
 
+  /evaluations/run:
+    post:
+      tags: [evaluation]
+      operationId: runEvaluation
+      summary: 评测执行（样本 → 指标计算 → evaluation_result 落库；M7.1）
+      description: >
+        CONTRACT-014 §6/§7/§8：Python 执行域按指标定义计算并幂等落库
+        （(tenant, platform_job_id, case_id, metric, metric_version) 唯一）；
+        不修改 Java 的 Dataset/Job 治理状态。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [evaluationJobId, executionId, samples]
+              properties:
+                evaluationJobId: { type: string }
+                executionId: { type: string }
+                metricVersion: { type: string }
+                samples: { type: array, items: { type: object } }
+      responses:
+        '200':
+          description: 指标结果与 summary 聚合
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /evaluations/{jobId}/results:
+    get:
+      tags: [evaluation]
+      operationId: getEvaluationResults
+      summary: 评测结果查询（按 job 幂等读取 + summary）
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 结果列表与 summary
+
   /reconciliation:
     get:
       tags: [reconciliation]

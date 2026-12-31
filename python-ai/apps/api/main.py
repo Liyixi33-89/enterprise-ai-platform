@@ -20,6 +20,9 @@ from ai_platform.core.errors import PlatformError
 from ai_platform.core.execution import CommandEnvelope
 from ai_platform.core.identity import TrustedPrincipal
 from ai_platform.core.service_identity import ServiceIdentity
+from ai_platform.infrastructure.db.evaluation_repository import (
+    build_evaluation_result_store,
+)
 from ai_platform.infrastructure.db.execution_repository import build_execution_repository
 from ai_platform.infrastructure.db.memory_repository import build_memory_store
 from ai_platform.infrastructure.db.reconciliation_repository import build_reconciliation_reader
@@ -54,6 +57,7 @@ from apps.api.dependencies import (
     get_agent_runtime,
     get_app_settings,
     get_definition_validator,
+    get_evaluation_results,
     get_execution_commands,
     get_execution_events,
     get_gateway,
@@ -88,7 +92,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.governance = GovernanceService()
     # Memory 持久化（M6.2；PRD-09）：按 (tenant,user) 隔离 + 真实删除（memory_record 表）
     app.state.memory = build_memory_store(engine)
-    app.state.gateway = ModelGateway(settings)
+    app.state.gateway = ModelGateway(
+        settings,
+        on_usage=_build_usage_recorder(engine),
+    )
     app.state.provider_test = ProviderTestService(app.state.gateway)
     app.state.tools = build_default_registry()
     app.state.prompts = PromptRegistry()
@@ -120,6 +127,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
 
     app.state.definition_validator = _definition_validator
+    # 评测结果仓储（M7.1；CONTRACT-014：Python 执行域产出 evaluation_result，幂等）
+    app.state.evaluation_results = build_evaluation_result_store(engine)
     app.state.agent_runtime = AgentRuntime(
         app.state.gateway,
         app.state.tools,
@@ -138,6 +147,44 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         engine.dispose()
+
+
+def _build_usage_recorder(engine: Any) -> Any:
+    """构造 Raw Usage 落库回调（M7.1；CONTRACT-009：逐 attempt 记录，不按 run 汇总）。
+
+    每次模型调用产出一条 ``engine_usage_event``（``(tenant, call_id, attempt_no)`` 唯一）。
+    ⚠️ 无法落库时不吞异常（usage 是计费事实来源，静默丢失会导致账实不符）。
+    """
+    from ai_platform.infrastructure.db.session import session_factory
+    from ai_platform.infrastructure.db.usage_event_repository import (
+        SqlAlchemyUsageEventStore,
+    )
+
+    store = SqlAlchemyUsageEventStore(session_factory(engine))
+
+    def _record(record: Any) -> None:
+        execution_id = record.execution_id
+        if execution_id is None:
+            # 无 execution 关联（如独立模型测试）不写事实表（避免伪造执行归属）
+            return
+        store.record(
+            tenant_id=int(record.tenant_id),
+            execution_id=int(execution_id),
+            call_id=str(record.call_id or f"call:{record.model}"),
+            attempt_no=int(record.attempt_no or 1),
+            model_version_id=0,
+            usage_source=str(record.usage_source or "PROVIDER_REPORTED"),
+            input_tokens=int(record.input_tokens),
+            output_tokens=int(record.output_tokens),
+            provider_usage_json={
+                "model": record.model,
+                "kind": str(record.kind),
+                "latencyMs": int(record.latency_ms),
+                "cost": float(record.cost),
+            },
+        )
+
+    return _record
 
 
 def _to_approval_ticket(dto: schemas.ApprovalTicketIn | None) -> ApprovalTicket | None:
@@ -486,6 +533,79 @@ def create_app() -> FastAPI:
         del identity
         result: dict[str, Any] = validator(body)
         return result
+
+    @app.post("/internal/v1/evaluations/run", tags=["evaluation"])
+    async def run_evaluation(
+        body: dict[str, Any],
+        identity: Annotated[ServiceIdentity, Depends(get_service_identity)],
+        results: Annotated[Any, Depends(get_evaluation_results)],
+    ) -> dict[str, Any]:
+        """评测执行（CONTRACT-014 §6/§7/§8；M7.1）：样本 → 指标 → evaluation_result（幂等）。
+
+        请求：``evaluationJobId`` / ``executionId`` / ``metricVersion`` / ``samples[]``。
+        返回：``results[]``（含 caseId/metric/value）+ ``summary`` 聚合均值。
+        """
+        from ai_platform.modules.evaluation.service import (
+            evaluate_batch,
+            summarize,
+        )
+
+        job_id = _parse_positive_int(str(body.get("evaluationJobId") or ""), "evaluationJobId")
+        execution_id = _parse_positive_int(str(body.get("executionId") or ""), "executionId")
+        metric_version = str(body.get("metricVersion") or "1.0")
+        samples = body.get("samples")
+        if not isinstance(samples, list):
+            raise ValueError("samples must be an array")
+        computed = evaluate_batch(samples, metric_version=metric_version)
+        tenant_id = identity.tenant_id
+        out: list[dict[str, Any]] = []
+        for item in computed:
+            fact, _created = results.record(
+                tenant_id=tenant_id,
+                execution_id=execution_id,
+                platform_job_id=job_id,
+                case_id=item.case_id,
+                metric=item.metric,
+                metric_version=item.metric_version,
+                value=item.value,
+                output_ref=item.output_ref,
+            )
+            out.append({
+                "caseId": fact.case_id,
+                "metric": fact.metric,
+                "metricVersion": fact.metric_version,
+                "value": fact.value,
+            })
+        return {
+            "evaluationJobId": str(job_id),
+            "executionId": str(execution_id),
+            "results": out,
+            "summary": summarize(computed),
+        }
+
+    @app.get("/internal/v1/evaluations/{job_id}/results", tags=["evaluation"])
+    async def get_evaluation_results(
+        job_id: str,
+        identity: Annotated[ServiceIdentity, Depends(get_service_identity)],
+        results: Annotated[Any, Depends(get_evaluation_results)],
+    ) -> dict[str, Any]:
+        """查询评测结果（按 job 幂等读取 + 聚合 summary）。"""
+        parsed = _parse_positive_int(job_id, "evaluationJobId")
+        facts = results.list_by_job(identity.tenant_id, parsed)
+        return {
+            "evaluationJobId": job_id,
+            "results": [
+                {
+                    "caseId": f.case_id,
+                    "metric": f.metric,
+                    "metricVersion": f.metric_version,
+                    "value": f.value,
+                    "outputRef": f.output_ref,
+                }
+                for f in facts
+            ],
+            "summary": results.summarize(identity.tenant_id, parsed),
+        }
 
     @app.post("/internal/v1/executions", tags=["execution"], status_code=202)
     async def create_execution(

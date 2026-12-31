@@ -721,6 +721,32 @@ public class PersistenceWiring {
                 repository, idGenerator, clock);
     }
 
+    // ------------------------------------------------------ 评测治理（M7.1）
+    @Bean
+    public com.example.platform.evaluation.domain.EvaluationRepository evaluationRepository(
+            com.example.platform.evaluation.infrastructure.EvaluationMapper mapper) {
+        return new com.example.platform.evaluation.infrastructure.EvaluationRepositoryAdapter(
+                mapper);
+    }
+
+    @Bean
+    public com.example.platform.evaluation.application.EvaluationDatasetService
+            evaluationDatasetService(
+            com.example.platform.evaluation.domain.EvaluationRepository repository,
+            IdGenerator idGenerator, Clock clock) {
+        return new com.example.platform.evaluation.application.EvaluationDatasetService(
+                repository, idGenerator, clock);
+    }
+
+    @Bean
+    public com.example.platform.evaluation.application.EvaluationJobService
+            evaluationJobService(
+            com.example.platform.evaluation.domain.EvaluationRepository repository,
+            IdGenerator idGenerator, Clock clock) {
+        return new com.example.platform.evaluation.application.EvaluationJobService(
+                repository, idGenerator, clock);
+    }
+
     // ------------------------------------------------ 文件保留与删除（M6.2）
     @Bean
     public com.example.platform.file.domain.FileRepository fileRepository(

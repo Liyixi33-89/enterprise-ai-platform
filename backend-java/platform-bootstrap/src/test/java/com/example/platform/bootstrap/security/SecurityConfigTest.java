@@ -157,6 +157,13 @@ class SecurityConfigTest {
     private com.example.platform.file.application.FileLifecycleService fileLifecycleService;
 
     @MockitoBean
+    private com.example.platform.evaluation.application.EvaluationDatasetService
+            evaluationDatasetService;
+
+    @MockitoBean
+    private com.example.platform.evaluation.application.EvaluationJobService evaluationJobService;
+
+    @MockitoBean
     private java.time.Clock clock;
 
     @RestController

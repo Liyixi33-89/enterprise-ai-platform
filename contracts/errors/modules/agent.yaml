@@ -77,6 +77,11 @@ codes:
     clientAction: "修正 input/output schema 或 execution/security 配置"
     notes: |
       DB-006 §9.5：execution_config 不得保存密钥/任意 URL/任意 Shell。
+  - code: AGENT_TOOL_TYPE_NOT_AVAILABLE
+    role: "Tool 类型尚未交付（P1 禁入口）"
+    clientAction: "改用已交付类型（HTTP_API/INTERNAL_SERVICE/KNOWLEDGE_SEARCH/FILE_OPERATION）"
+    notes: |
+      M7.1：MCP / DATABASE_QUERY（只读 SQL 模板）为 P1；未交付前创建与执行一律拒绝。
   - code: AGENT_WORKFLOW_NOT_FOUND
     role: "Workflow 不存在或不可见"
     clientAction: "确认 workflowId 与租户"

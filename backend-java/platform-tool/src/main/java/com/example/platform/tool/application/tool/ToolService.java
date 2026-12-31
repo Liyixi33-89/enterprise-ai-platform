@@ -56,6 +56,12 @@ public class ToolService {
     public ToolConfig create(long tenantId, CreateToolCommand command) {
         ToolConfig.validateForCreate(command.code(), command.name(), command.toolType(),
                 command.ownershipType());
+        // P1 禁入口（M7.1 / P0范围边界-PRD-FIX-004）：MCP 与只读 SQL 模板（DATABASE_QUERY）
+        // 尚未交付，未交付前不得创建入口，也不得静默降级为普通工具。
+        if (ToolConfig.P1_PENDING_TOOL_TYPES.contains(command.toolType())) {
+            throw new PlatformException(ErrorCode.AGENT_TOOL_TYPE_NOT_AVAILABLE, 422,
+                    "Tool type is not available yet: " + command.toolType());
+        }
         if (repository.findToolByCode(tenantId, command.code().trim()).isPresent()) {
             throw new PlatformException(ErrorCode.AGENT_TOOL_CODE_CONFLICT, 409,
                     "Tool code already exists.");
