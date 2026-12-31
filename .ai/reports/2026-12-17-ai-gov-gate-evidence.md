@@ -852,3 +852,14 @@
   与 `schema-vectors.json`（共享正负 fixtures）；`--check` 已接入 verify.py 与 CI 契约 job；
   前端 `schema-validator.ts` 与共享 fixtures 同判（21 项契约测试）。
 - **测试**：前端 30 → 72（transport 8 / 缓存隔离 6 / 路由 7 / 契约向量 21）。
+
+
+### F1.1 Provider / Prompt / 知识库与 RAG 调试（2026-12-31）
+- **Provider/Model 页**（`features/provider/ProviderPage.tsx` + `api/providers.ts`）：列表、创建、激活/停用（`If-Match`）、
+  模型创建；412 版本冲突显式展示错误码不静默覆盖。
+- **知识库/文档/RAG 调试页**（`features/knowledge/KnowledgePage.tsx` + `api/knowledge.ts`）：知识库列表与创建、
+  文档列表与创建、文档版本登记（objectKey/sha256/mime/size）、检索调试（只传 query/topK/mode；
+  展示 Evidence 表、实际 Context、filterSummary、timings）；403/409 服务端错误码显式展示。
+- **Prompt 页重写**（`features/prompt/PromptPage.tsx` + `api/prompts.ts`）：列表、创建、版本列表、发布（`If-Match`）、
+  渲染调试（Java 转发 Python 校验变量）。
+- **测试**：`tests/unit/f11-pages.test.tsx` 6 项（全部 URL 断言以 `/api/v1/` 起始）；前端 72 → 78。

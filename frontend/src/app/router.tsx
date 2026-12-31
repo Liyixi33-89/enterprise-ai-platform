@@ -2,8 +2,9 @@ import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { AdminLayout } from '@/app/layouts/AdminLayout';
 import { WorkspaceLayout } from '@/app/layouts/WorkspaceLayout';
 import { ChatPage } from '@/features/chat/ChatPage';
-import { RagPage } from '@/features/rag/RagPage';
 import { PromptPage } from '@/features/prompt/PromptPage';
+import { ProviderPage } from '@/features/provider/ProviderPage';
+import { KnowledgePage } from '@/features/knowledge/KnowledgePage';
 import { ToolPage } from '@/features/tool/ToolPage';
 import { MonitoringPage } from '@/features/monitoring/MonitoringPage';
 import { LoginPage } from '@/features/auth/LoginPage';
@@ -38,25 +39,9 @@ export function AppRoutes() {
         {/* 平台管理工作台 */}
         <Route element={<AdminLayout />}>
           <Route path="/admin/tenants" element={<TenantPage />} />
-          <Route
-            path="/admin/providers"
-            element={
-              <PlaceholderPage
-                title="模型供应商与模型"
-                description="Provider / Model 配置管理（F1.1）：页面 → Java /api/v1 → Python 实际配置，不使用静态数据。"
-              />
-            }
-          />
+          <Route path="/admin/providers" element={<ProviderPage />} />
           <Route path="/admin/prompts" element={<PromptPage />} />
-          <Route
-            path="/admin/knowledge"
-            element={
-              <PlaceholderPage
-                title="知识库与文档"
-                description="知识库、文档上传与生命周期、检索调试（F1.1）：状态以 Java 服务端为准。"
-              />
-            }
-          />
+          <Route path="/admin/knowledge" element={<KnowledgePage />} />
           <Route path="/admin/tools" element={<ToolPage />} />
           <Route
             path="/admin/evaluations"
@@ -72,7 +57,7 @@ export function AppRoutes() {
         {/* AI 应用工作区 */}
         <Route element={<WorkspaceLayout />}>
           <Route path="/workspace/chat" element={<ChatPage />} />
-          <Route path="/workspace/rag" element={<RagPage />} />
+          <Route path="/workspace/rag" element={<KnowledgePage />} />
           <Route
             path="/workspace/agent"
             element={
