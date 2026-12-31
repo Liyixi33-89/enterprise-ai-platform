@@ -1643,6 +1643,30 @@ paths:
           description: 已迁移
         '409':
           $ref: '#/components/responses/Error'
+  /evaluations/{jobId}/run:
+    post:
+      tags: [evaluation]
+      operationId: runEvaluationJob
+      summary: 触发评测执行（evaluation:create；Java 转发 Python /internal/v1/evaluations/run）
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 指标结果与 summary（Python 幂等落 evaluation_result）
+        '409':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /evaluations/{jobId}/results:
+    get:
+      tags: [evaluation]
+      operationId: getEvaluationJobResults
+      summary: 查询评测结果（evaluation:view；转发 Python results）
+      parameters:
+        - { name: jobId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: 结果列表与 summary
   /files/retention-expired:
     get:
       tags: [governance]

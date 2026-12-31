@@ -60,7 +60,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RuntimeProjectionUsageIT {
 
     private static final java.util.concurrent.atomic.AtomicLong TENANT_SEQ = new java.util.concurrent.atomic.AtomicLong(
-            System.currentTimeMillis() % 1000000L);
+            Math.abs(java.util.concurrent.ThreadLocalRandom.current().nextLong())
+                    % 999_000L + 1);
 
     private static final String URL =
             "jdbc:postgresql://127.0.0.1:15437/platform_it_db?user=postgres";

@@ -255,4 +255,81 @@ class EvaluationServiceTest {
                 () -> jsvc.transition(TENANT, job.id(), "RUNNING", "SUCCEEDED"));
         assertEquals(ErrorCode.EVAL_JOB_STATE_CONFLICT, ex.code());
     }
+
+    // --------------------------------------------- 触发执行 / 结果（M7.1 尾口）
+
+    private static final class FakeGateway
+            implements com.example.platform.evaluation.domain.EvaluationGateway {
+        Map<String, Object> lastRunRequest;
+        final Map<String, Object> results = new LinkedHashMap<>();
+
+        @Override public Map<String, Object> runEvaluation(long tenantId,
+                                                           Map<String, Object> request) {
+            lastRunRequest = new LinkedHashMap<>(request);
+            results.put("evaluationJobId", request.get("evaluationJobId"));
+            results.put("results", java.util.List.of(
+                    Map.of("caseId", "c1", "metric", "recall", "value", 1.0)));
+            results.put("summary", Map.of("recall", 1.0));
+            return results;
+        }
+
+        @Override public Map<String, Object> getResults(long tenantId, String jobId) {
+            return Map.of("evaluationJobId", jobId, "results", java.util.List.of());
+        }
+    }
+
+    @Test
+    void 触发执行把样本转发给Python并返回指标() {
+        FakeRepo repo = new FakeRepo();
+        EvaluationDatasetService dsvc = datasetService(repo);
+        EvaluationJobService jsvc = jobService(repo);
+        FakeGateway gateway = new FakeGateway();
+        jsvc.setGateway(gateway);
+        EvaluationDataset d = createDataset(dsvc);
+        dsvc.publish(TENANT, d.id(), 0L);
+        EvaluationJob job = jsvc.create(TENANT, new EvaluationJobService.CreateJobCommand(
+                d.id(), d.version(), 30001L, CONFIG));
+
+        List<Map<String, Object>> samples = List.of(Map.<String, Object>of(
+                "caseId", "c1", "sampleType", "RAG_RETRIEVAL",
+                "input", Map.of("query", "q"),
+                "expected", Map.of("relevantChunkIds", List.of("a")),
+                "observed", Map.of("retrievedChunkIds", List.of("a"))));
+        Map<String, Object> out = jsvc.run(TENANT, job.id(), samples, null);
+        assertEquals(String.valueOf(job.id()), gateway.lastRunRequest.get("evaluationJobId"));
+        assertEquals("1.0", gateway.lastRunRequest.get("metricVersion"));
+        assertEquals(samples, gateway.lastRunRequest.get("samples"));
+        assertEquals(1.0, ((Map<?, ?>) out.get("summary")).get("recall"));
+    }
+
+    @Test
+    void 终态任务不可再触发执行() {
+        FakeRepo repo = new FakeRepo();
+        EvaluationDatasetService dsvc = datasetService(repo);
+        EvaluationJobService jsvc = jobService(repo);
+        jsvc.setGateway(new FakeGateway());
+        EvaluationDataset d = createDataset(dsvc);
+        dsvc.publish(TENANT, d.id(), 0L);
+        EvaluationJob job = jsvc.create(TENANT, new EvaluationJobService.CreateJobCommand(
+                d.id(), d.version(), 30001L, CONFIG));
+        jsvc.transition(TENANT, job.id(), "CREATED", "QUEUED");
+        jsvc.transition(TENANT, job.id(), "QUEUED", "SUCCEEDED");
+        PlatformException ex = assertThrows(PlatformException.class,
+                () -> jsvc.run(TENANT, job.id(), List.of(), null));
+        assertEquals(ErrorCode.EVAL_JOB_STATE_CONFLICT, ex.code());
+    }
+
+    @Test
+    void 未装配网关时触发执行明确失败() {
+        FakeRepo repo = new FakeRepo();
+        EvaluationDatasetService dsvc = datasetService(repo);
+        EvaluationJobService jsvc = jobService(repo);
+        EvaluationDataset d = createDataset(dsvc);
+        dsvc.publish(TENANT, d.id(), 0L);
+        EvaluationJob job = jsvc.create(TENANT, new EvaluationJobService.CreateJobCommand(
+                d.id(), d.version(), 30001L, CONFIG));
+        PlatformException ex = assertThrows(PlatformException.class,
+                () -> jsvc.run(TENANT, job.id(), List.of(), null));
+        assertEquals(ErrorCode.INTERNAL_UNEXPECTED_ERROR, ex.code());
+    }
 }

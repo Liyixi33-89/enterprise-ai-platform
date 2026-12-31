@@ -144,6 +144,31 @@ public class EvaluationController {
                 request.fromStatus(), request.targetStatus())));
     }
 
+    // ------------------------------------------------- 触发执行 / 结果查询
+
+    /**
+     * 触发评测执行（CONTRACT-014 §15.2：Java 治理 → Python 执行）。
+     *
+     * <p>请求体：{@code samples[]}（样本 Envelope）+ 可选 {@code metricVersion}。
+     * 返回 Python 计算出的指标结果与 summary（已幂等落 evaluation_result）。
+     */
+    @PostMapping("/{jobId}/run")
+    @PreAuthorize("hasAuthority('evaluation:create')")
+    public ApiResponse<Map<String, Object>> run(
+            @PathVariable("jobId") long jobId,
+            @RequestBody(required = false) RunRequest request) {
+        RunRequest body = request == null ? new RunRequest(null, null) : request;
+        return ApiResponse.of(jobService.run(actor().tenantId(), jobId, body.samples(),
+                body.metricVersion()));
+    }
+
+    /** 查询评测结果（Python 执行域产出；同租户隔离）。 */
+    @GetMapping("/{jobId}/results")
+    @PreAuthorize("hasAuthority('evaluation:view')")
+    public ApiResponse<Map<String, Object>> results(@PathVariable("jobId") long jobId) {
+        return ApiResponse.of(jobService.results(actor().tenantId(), jobId));
+    }
+
     // -------------------------------------------------------------- helpers
 
     private static long requireRowVersion(String ifMatch) {
@@ -218,5 +243,10 @@ public class EvaluationController {
     /** 状态迁移请求。 */
     public record TransitionRequest(@NotBlank String fromStatus,
                                     @NotBlank String targetStatus) {
+    }
+
+    /** 触发评测执行请求（samples 为样本 Envelope 列表）。 */
+    public record RunRequest(java.util.List<java.util.Map<String, Object>> samples,
+                             String metricVersion) {
     }
 }

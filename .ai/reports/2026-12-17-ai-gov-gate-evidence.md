@@ -824,3 +824,16 @@
   `/evaluations/run` 与 `/evaluations/{jobId}/results`。
 - 测试：Python +14 → 291 passed（usage/P1 7 + 评测服务 10 + 评测端点 4 中部分计入）；
   Java +11 EvaluationServiceTest；`EvaluationIT` 真实 PG（2 用例）。
+
+
+### M7.1 尾口收口（2026-12-31）
+- **EVAL 错误码正式注册**：8 码进 `error-catalog.yaml`（EVAL 模块 0→8 码，catalog 120→128 码），
+  `eval.yaml` 视图与 catalog 对齐并清理过期 pendingSuggestions 注释。
+- **Java → Python 评测执行链路**：`EvaluationGateway` 端口（evaluation 模块）+ `EvaluationApiClient`
+  （integration，POST `/internal/v1/evaluations/run`、GET `/internal/v1/evaluations/{jobId}/results`；
+  错误码透传 422/409/404、403 → SERVICE_IDENTITY_REJECTED、5xx/不可达 → UPSTREAM_UNAVAILABLE）+
+  `EvaluationWiring`（bootstrap 组合根装配）。
+- **服务/API**：`EvaluationJobService.run/results`（终态任务不可再触发 409 EVAL_JOB_STATE_CONFLICT；
+  网关未装配 → 500 明确失败）；`POST /api/v1/evaluations/{jobId}/run`、
+  `GET /api/v1/evaluations/{jobId}/results`。
+- **测试**：Java +8（EvaluationServiceTest 3 网关用例 + EvaluationApiClientTest 5 HTTP 桩用例）。

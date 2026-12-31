@@ -71,7 +71,8 @@ class InternalApiIT {
 
     /** 租户 ID 序列（高位基准 + 进程内自增），避免多次运行/多次调用碰撞。 */
     private static final java.util.concurrent.atomic.AtomicLong TENANT_SEQ = new java.util.concurrent.atomic.AtomicLong(
-            System.currentTimeMillis() % 1000000L);
+            Math.abs(java.util.concurrent.ThreadLocalRandom.current().nextLong())
+                    % 999_000L + 1);
 
 
     private static final String URL =

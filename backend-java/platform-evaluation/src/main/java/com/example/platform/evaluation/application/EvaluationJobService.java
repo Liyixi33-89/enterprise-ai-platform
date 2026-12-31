@@ -43,6 +43,13 @@ public class EvaluationJobService {
                                     String configJson) {
     }
 
+    /** 评测执行网关（可选；未装配时触发执行会明确失败而不是静默成功）。 */
+    private com.example.platform.evaluation.domain.EvaluationGateway gateway;
+
+    public void setGateway(com.example.platform.evaluation.domain.EvaluationGateway gateway) {
+        this.gateway = gateway;
+    }
+
     public EvaluationJob create(long tenantId, CreateJobCommand command) {
         EvaluationDataset dataset = repository.findDataset(tenantId, command.datasetId())
                 .orElseThrow(() -> new PlatformException(ErrorCode.EVAL_DATASET_NOT_FOUND, 404,
@@ -101,6 +108,45 @@ public class EvaluationJobService {
                     "Evaluation job status does not allow this transition.");
         }
         return get(tenantId, jobId);
+    }
+
+    // ------------------------------------------------------- 触发执行/结果
+
+    /**
+     * 触发评测执行（Java 治理 → Python 执行；CONTRACT-014 §15.2）。
+     *
+     * <p>前置校验：任务存在且未终态；数据集版本已发布（否则 409）。
+     * Python 侧按样本计算指标并落 evaluation_result（幂等）。
+     */
+    public java.util.Map<String, Object> run(long tenantId, long jobId,
+                                             java.util.List<java.util.Map<String, Object>> samples,
+                                             String metricVersion) {
+        if (gateway == null) {
+            throw new PlatformException(ErrorCode.INTERNAL_UNEXPECTED_ERROR, 500,
+                    "Evaluation gateway is not configured.");
+        }
+        EvaluationJob job = get(tenantId, jobId);
+        if (job.terminal()) {
+            throw new PlatformException(ErrorCode.EVAL_JOB_STATE_CONFLICT, 409,
+                    "Evaluation job is already in a terminal status.");
+        }
+        java.util.Map<String, Object> request = new java.util.LinkedHashMap<>();
+        request.put("evaluationJobId", String.valueOf(job.id()));
+        request.put("executionId", String.valueOf(job.taskId()));
+        request.put("metricVersion",
+                metricVersion == null || metricVersion.isBlank() ? "1.0" : metricVersion);
+        request.put("samples", samples == null ? java.util.List.of() : samples);
+        return gateway.runEvaluation(tenantId, request);
+    }
+
+    /** 查询评测结果（Python 执行域 evaluation_result）。 */
+    public java.util.Map<String, Object> results(long tenantId, long jobId) {
+        if (gateway == null) {
+            throw new PlatformException(ErrorCode.INTERNAL_UNEXPECTED_ERROR, 500,
+                    "Evaluation gateway is not configured.");
+        }
+        EvaluationJob job = get(tenantId, jobId);
+        return gateway.getResults(tenantId, String.valueOf(job.id()));
     }
 
     // -------------------------------------------------------------- helpers

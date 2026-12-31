@@ -3,9 +3,7 @@
 # 真源：contracts/errors/error-catalog.yaml（常量唯一真源）
 # 本文件是**视图**。
 #
-# ⚠️ 本模块**尚无已注册错误码**（catalog 中 module: EVAL 的码为 0）。
-#    CONTRACT-014 §17 建议了一批 EVAL_* 错误码，但尚未写入 catalog，
-#    须走 DEC-API-001 流程后方可成为常量。以下登记为 pendingSuggestions。
+# M7.1：EVAL_* 已正式注册进 error-catalog（DEC-API-001 流程走完），本视图与真源对齐。
 
 version: "1.0"
 lastModified: "2026-12-16"
@@ -13,7 +11,47 @@ lastModified: "2026-12-16"
 module: EVAL
 description: "评测任务、数据集与评分错误码"
 
-codes: []
+codes:
+  - code: EVAL_DATASET_NOT_FOUND
+    role: "评测数据集不存在或不可见"
+    clientAction: "确认 datasetId 与租户"
+    notes: |
+      同租户隔离。
+  - code: EVAL_DATASET_VERSION_NOT_FOUND
+    role: "评测数据集版本不存在"
+    clientAction: "确认 datasetVersion"
+    notes: |
+      同一 code 版本自增。
+  - code: EVAL_DATASET_VERSION_NOT_PUBLISHED
+    role: "数据集版本未发布，不可创建评测任务"
+    clientAction: "先发布数据集版本（DRAFT → ACTIVE）"
+    notes: |
+      CONTRACT-014 6.1。
+  - code: EVAL_DATASET_SCHEMA_INVALID
+    role: "数据集/评测配置 Schema 不合法"
+    clientAction: "修正 hash（64hex）或 executionMode 白名单"
+    notes: |
+      executionMode 取 REAL/MOCK/REPLAY/HYBRID。
+  - code: EVAL_SAMPLE_INVALID
+    role: "评测样本无效"
+    clientAction: "补 caseId/sampleType 或改用受支持类型"
+    notes: |
+      RAG_RETRIEVAL/RAG_QA/AGENT_TASK/TEXT_GENERATION。
+  - code: EVAL_TARGET_NOT_FOUND
+    role: "被测对象不存在"
+    clientAction: "在 config.target 提供 targetId 与 targetVersionId"
+    notes: |
+      CONTRACT-014 6.2。
+  - code: EVAL_JOB_NOT_FOUND
+    role: "评测任务不存在或不可见"
+    clientAction: "确认 jobId 与租户"
+    notes: |
+      同租户隔离。
+  - code: EVAL_JOB_STATE_CONFLICT
+    role: "评测任务状态迁移不允许"
+    clientAction: "确认 fromStatus 与当前投影状态一致且非终态"
+    notes: |
+      终态唯一（CONTRACT-014 6.6）。
 
 constraints:
   - rule: "EVAL 错误码必须先注册后使用"
@@ -21,32 +59,6 @@ constraints:
       CONTRACT-014 §17 列出的 EVAL_* 均为「建议错误码」，不是已冻结常量。
       按 DEC-API-001 §2.3，新增码须先改 catalog，再回写文档。
     severity: MEDIUM
-
-pendingSuggestions:
-  - code: "EVAL_DATASET_NOT_FOUND"
-    httpStatus: 404
-    reason: "数据集不存在"
-  - code: "EVAL_DATASET_VERSION_NOT_FOUND"
-    httpStatus: 404
-    reason: "数据集版本不存在"
-  - code: "EVAL_DATASET_VERSION_NOT_PUBLISHED"
-    httpStatus: 409
-    reason: "数据集版本未发布"
-  - code: "EVAL_DATASET_SCHEMA_INVALID"
-    httpStatus: 422
-    reason: "数据集 Schema 不合法"
-  - code: "EVAL_DATASET_HASH_MISMATCH"
-    httpStatus: 409
-    reason: "数据集内容 Hash 不匹配"
-  - code: "EVAL_DATASET_ACCESS_DENIED"
-    httpStatus: 403
-    reason: "无权访问数据集"
-  - code: "EVAL_SAMPLE_INVALID"
-    httpStatus: 422
-    reason: "评测样本无效"
-  - code: "EVAL_TARGET_NOT_FOUND"
-    httpStatus: 404
-    reason: "被测对象不存在"
 
 related:
   - contract: "CONTRACT-014-模型评测质量评分与评测结果契约.md"

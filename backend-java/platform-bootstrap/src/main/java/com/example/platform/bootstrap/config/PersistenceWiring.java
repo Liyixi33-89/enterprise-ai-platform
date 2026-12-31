@@ -742,9 +742,13 @@ public class PersistenceWiring {
     public com.example.platform.evaluation.application.EvaluationJobService
             evaluationJobService(
             com.example.platform.evaluation.domain.EvaluationRepository repository,
-            IdGenerator idGenerator, Clock clock) {
-        return new com.example.platform.evaluation.application.EvaluationJobService(
-                repository, idGenerator, clock);
+            IdGenerator idGenerator, Clock clock,
+            com.example.platform.evaluation.domain.EvaluationGateway evaluationGateway) {
+        com.example.platform.evaluation.application.EvaluationJobService service =
+                new com.example.platform.evaluation.application.EvaluationJobService(
+                        repository, idGenerator, clock);
+        service.setGateway(evaluationGateway);
+        return service;
     }
 
     // ------------------------------------------------ 文件保留与删除（M6.2）

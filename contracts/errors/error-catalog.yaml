@@ -1506,3 +1506,91 @@ errors:
     exposure: public
     retryCondition: null
     sinceVersion: "1.0"
+
+  EVAL_DATASET_NOT_FOUND:
+    module: EVAL
+    httpStatus: 404
+    retryable: false
+    message: "Evaluation dataset not found."
+    description: "评测数据集不存在或不可见（同租户隔离）。责任方：调用方。"
+    owner: DB-008
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  EVAL_DATASET_VERSION_NOT_FOUND:
+    module: EVAL
+    httpStatus: 404
+    retryable: false
+    message: "Evaluation dataset version not found."
+    description: "评测数据集版本不存在或不可见。责任方：调用方。"
+    owner: DB-008
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  EVAL_DATASET_VERSION_NOT_PUBLISHED:
+    module: EVAL
+    httpStatus: 409
+    retryable: false
+    message: "Evaluation dataset version is not published."
+    description: "只有已发布（ACTIVE）数据集版本才能创建评测任务（CONTRACT-014 §6.1）。"
+    owner: CONTRACT-014
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  EVAL_DATASET_SCHEMA_INVALID:
+    module: EVAL
+    httpStatus: 422
+    retryable: false
+    message: "Evaluation dataset schema is invalid."
+    description: "数据集/评测配置 Schema 不合法（hash 非 64hex、config 非对象、executionMode 不在白名单）。"
+    owner: CONTRACT-014
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  EVAL_SAMPLE_INVALID:
+    module: EVAL
+    httpStatus: 422
+    retryable: false
+    message: "Evaluation sample is invalid."
+    description: "评测样本无效（缺 caseId/sampleType 或样本类型不受支持）。"
+    owner: CONTRACT-014
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  EVAL_TARGET_NOT_FOUND:
+    module: EVAL
+    httpStatus: 404
+    retryable: false
+    message: "Evaluation target not found."
+    description: "被测对象不存在（target.targetId / target.targetVersionId 必填）。"
+    owner: CONTRACT-014
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  EVAL_JOB_NOT_FOUND:
+    module: EVAL
+    httpStatus: 404
+    retryable: false
+    message: "Evaluation job not found."
+    description: "评测任务不存在或不可见（同租户隔离）。责任方：调用方。"
+    owner: DB-008
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
+
+  EVAL_JOB_STATE_CONFLICT:
+    module: EVAL
+    httpStatus: 409
+    retryable: false
+    message: "Evaluation job state does not allow this transition."
+    description: "评测任务状态投影不允许该迁移（终态唯一；fromStatus 必须匹配）。"
+    owner: CONTRACT-014
+    exposure: public
+    retryCondition: null
+    sinceVersion: "1.0"
