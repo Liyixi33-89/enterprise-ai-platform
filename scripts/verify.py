@@ -95,6 +95,14 @@ def main() -> int:
     if not run("contracts", [sys.executable, "scripts/contracts/validate_contracts.py"], ROOT):
         return summarize()
 
+    # F0.1：前端生成类型/Schema 向量必须与契约真源一致（漂移即 FAIL）
+    if not run(
+        "frontend generated types",
+        [sys.executable, "scripts/contracts/generate_frontend_types.py", "--check"],
+        ROOT,
+    ):
+        return summarize()
+
     if not run("testcases", [sys.executable, "scripts/testcases/validate_testcases.py"], ROOT):
         return summarize()
 

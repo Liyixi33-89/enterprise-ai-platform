@@ -1,17 +1,25 @@
 import { useState } from 'react';
 import { Alert, Button, Card, Input, Space, Typography } from 'antd';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ApiError } from '@/services/api-client';
 import { useAuthStore } from '@/stores/auth-store';
+
+/** 深链接目标：只接受站内绝对路径（拒绝 //evil.com 之类的外部跳转，ARCH-004 §14.5）。 */
+export function safeRedirect(raw: string | null): string | null {
+  if (!raw) return null;
+  if (!raw.startsWith('/') || raw.startsWith('//')) return null;
+  return raw;
+}
 
 /**
  * 登录页（POST /api/v1/auth/login）。
  *
- * 登录成功后 accessToken 仅存内存（Zustand），跳转 /tenants。
+ * 登录成功后 accessToken 仅存内存（Zustand），跳转深链接目标（?redirect=）或缺省管理工作台。
  * 错误按服务端统一错误码展示（UNAUTHORIZED / ACCESS_DENIED / TENANT_CONTEXT_MISMATCH …）。
  */
 export function LoginPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const login = useAuthStore((s) => s.login);
   const loading = useAuthStore((s) => s.loading);
   const [username, setUsername] = useState('');
@@ -23,7 +31,8 @@ export function LoginPage() {
     setError(null);
     try {
       await login(username, password, tenantId);
-      navigate('/tenants', { replace: true });
+      const target = safeRedirect(searchParams.get('redirect'));
+      navigate(target ?? '/admin/tenants', { replace: true });
     } catch (cause) {
       if (cause instanceof ApiError) {
         setError(`${cause.code}: ${cause.message}`);

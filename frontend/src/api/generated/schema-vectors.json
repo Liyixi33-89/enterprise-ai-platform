@@ -1,0 +1,3059 @@
+{
+  "cases": [
+    {
+      "description": "合法 Delegation（最小权限）",
+      "expectError": null,
+      "expectValid": true,
+      "id": "PF-SEC-001",
+      "instance": {
+        "allowedActions": [
+          "agent.execute",
+          "rag.retrieve"
+        ],
+        "aud": "python-ai-engine",
+        "authEpoch": 12,
+        "exp": 1797321900,
+        "iat": 1797321600,
+        "iss": "https://platform.internal",
+        "jti": "delegation-pf-001",
+        "manifestHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "resourceScopes": [
+          {
+            "actions": [
+              "rag.retrieve"
+            ],
+            "resourceId": "300001",
+            "resourceType": "knowledge_base"
+          }
+        ],
+        "runId": "100004",
+        "sub": "100002",
+        "tenantId": "100001",
+        "userId": "100002"
+      },
+      "kind": "positive",
+      "schemaRef": "contracts/security/delegation.schema.json"
+    },
+    {
+      "description": "合法 Manifest（单一模型，无 Workflow）",
+      "expectError": null,
+      "expectValid": true,
+      "id": "PF-SEC-002",
+      "instance": {
+        "agent": {
+          "agentId": "50001",
+          "agentVersionId": "51001",
+          "configSchemaVersion": "1.0",
+          "contentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "version": "1.0.0"
+        },
+        "configurationReferences": [
+          {
+            "contentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "resourceId": "50001",
+            "resourceType": "AGENT_VERSION",
+            "schemaVersion": "1.0",
+            "versionId": "51001"
+          }
+        ],
+        "createdAt": "2026-12-15T08:00:00.000Z",
+        "execution": {
+          "configSchemaVersion": "1.0",
+          "maxRetries": 3,
+          "maxSteps": 100,
+          "timeoutSeconds": 1800
+        },
+        "identity": {
+          "agentId": "50001",
+          "conversationId": null,
+          "runId": "20001",
+          "tenantId": "10001",
+          "userId": "30001"
+        },
+        "integrity": {
+          "canonicalization": "RFC8785",
+          "canonicalizationVersion": "1",
+          "hashAlgorithm": "SHA-256",
+          "manifestHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        "knowledge": [],
+        "manifestId": "40001",
+        "manifestSchemaVersion": "1.0",
+        "manifestVersion": 1,
+        "models": [
+          {
+            "contentHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "logicalModelCode": "default-chat",
+            "modelCode": "model-x",
+            "modelConfigId": "80001",
+            "modelConfigVersionId": "81001",
+            "providerCode": "provider-a",
+            "providerConfigId": "82001",
+            "providerConfigVersionId": "83001"
+          }
+        ],
+        "prompts": [],
+        "tools": []
+      },
+      "kind": "positive",
+      "schemaRef": "contracts/security/manifest.schema.json"
+    },
+    {
+      "description": "合法 ApprovalTicket（R3 已批准）",
+      "expectError": null,
+      "expectValid": true,
+      "id": "PF-SEC-003",
+      "instance": {
+        "action": "tool.invoke",
+        "approvalId": "70001",
+        "argsHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "expiry": "2026-12-15T09:30:00.000Z",
+        "nonce": "nonce-7f3c9a2e4b1d",
+        "runId": "100004",
+        "status": "APPROVED",
+        "tenantId": "100001",
+        "toolVersionId": "50002",
+        "userId": "100002"
+      },
+      "kind": "positive",
+      "schemaRef": "contracts/security/approval-ticket.schema.json"
+    },
+    {
+      "description": "合法 ToolPolicy（R2 + 网络白名单）",
+      "expectError": null,
+      "expectValid": true,
+      "id": "PF-SEC-004",
+      "instance": {
+        "actionPolicies": [
+          {
+            "action": "crm.customer.read",
+            "actionCategory": "READ",
+            "approvalRequired": false,
+            "riskLevel": "R1"
+          }
+        ],
+        "approvalRequired": false,
+        "networkPolicy": {
+          "allowPrivateNetworks": false,
+          "allowRedirects": false,
+          "allowedHosts": [
+            "api.example.com"
+          ],
+          "allowedPorts": [
+            443
+          ],
+          "allowedSchemes": [
+            "https"
+          ],
+          "maxResponseBytes": 10485760,
+          "timeoutSeconds": 15
+        },
+        "ownerTenantId": "10001",
+        "policyVersionId": "93001",
+        "resourceScopeType": "EXACT",
+        "resourceScopes": [
+          {
+            "operations": [
+              "crm.customer.read"
+            ],
+            "resourceIds": [
+              "customer-001"
+            ],
+            "resourceType": "business_resource"
+          }
+        ],
+        "riskLevel": "R2",
+        "toolId": "90001",
+        "toolType": "HTTP_API",
+        "toolVersionId": "91001"
+      },
+      "kind": "positive",
+      "schemaRef": "contracts/security/tool-policy.schema.json"
+    },
+    {
+      "description": "合法 AuthorizationCheckResponse（ALLOW + AUTHORIZATION_VALID）",
+      "expectError": null,
+      "expectValid": true,
+      "id": "PF-SEC-005",
+      "instance": {
+        "authEpoch": 12,
+        "authorizationStatus": "AUTHORIZED",
+        "decision": "ALLOW",
+        "evaluatedAt": "2026-12-16T08:30:00.000Z",
+        "reasonCode": "AUTHORIZATION_VALID"
+      },
+      "kind": "positive",
+      "schemaRef": "contracts/security/authorization-check-response.schema.json"
+    },
+    {
+      "description": "合法 AuthorizationCheckResponse（DENY + RESOURCE_ACCESS_REVOKED）",
+      "expectError": null,
+      "expectValid": true,
+      "id": "PF-SEC-006",
+      "instance": {
+        "authEpoch": 13,
+        "authorizationStatus": "REVOKED",
+        "decision": "DENY",
+        "evaluatedAt": "2026-12-16T08:31:00.000Z",
+        "reasonCode": "RESOURCE_ACCESS_REVOKED"
+      },
+      "kind": "positive",
+      "schemaRef": "contracts/security/authorization-check-response.schema.json"
+    },
+    {
+      "description": "合法 ExecutionState（RUNNING 中间态）",
+      "expectError": null,
+      "expectValid": true,
+      "id": "PF-ST-001",
+      "instance": {
+        "createdAt": "2026-12-15T08:00:00.000Z",
+        "errorCode": null,
+        "executionId": "20001",
+        "finishedAt": null,
+        "manifestHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "runId": "20001",
+        "startedAt": "2026-12-15T08:00:02.000Z",
+        "status": "RUNNING",
+        "tenantId": "10001"
+      },
+      "kind": "positive",
+      "schemaRef": "contracts/state/execution-state.schema.json"
+    },
+    {
+      "description": "合法 ExecutionState（UNKNOWN + 需核验）",
+      "expectError": null,
+      "expectValid": true,
+      "id": "PF-ST-002",
+      "instance": {
+        "createdAt": "2026-12-15T08:00:00.000Z",
+        "errorCode": null,
+        "executionId": "20002",
+        "finishedAt": null,
+        "manifestHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "reconciliationRequired": true,
+        "runId": "20002",
+        "startedAt": "2026-12-15T08:00:02.000Z",
+        "status": "UNKNOWN",
+        "tenantId": "10001",
+        "waitingReason": "RECONCILIATION"
+      },
+      "kind": "positive",
+      "schemaRef": "contracts/state/execution-state.schema.json"
+    },
+    {
+      "description": "合法 RunState（SUCCEEDED 终态）",
+      "expectError": null,
+      "expectValid": true,
+      "id": "PF-ST-003",
+      "instance": {
+        "createdAt": "2026-12-15T08:00:00.000Z",
+        "errorCode": null,
+        "finishedAt": "2026-12-15T08:05:00.000Z",
+        "manifestHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "manifestId": "40001",
+        "resourceId": "50001",
+        "resourceVersionId": "51001",
+        "rowVersion": 3,
+        "runId": "20001",
+        "runType": "AGENT",
+        "startedAt": "2026-12-15T08:00:02.000Z",
+        "status": "SUCCEEDED",
+        "tenantId": "10001",
+        "userId": "30001"
+      },
+      "kind": "positive",
+      "schemaRef": "contracts/state/run-state.schema.json"
+    },
+    {
+      "description": "合法 TaskState（DISPATCHING 投递中）",
+      "expectError": null,
+      "expectValid": true,
+      "id": "PF-ST-004",
+      "instance": {
+        "priority": 50,
+        "queueName": "ai-exec-default",
+        "rowVersion": 2,
+        "runId": "20001",
+        "status": "DISPATCHING",
+        "taskId": "60001",
+        "taskType": "AI_EXECUTION",
+        "tenantId": "10001"
+      },
+      "kind": "positive",
+      "schemaRef": "contracts/state/task-state.schema.json"
+    },
+    {
+      "description": "合法 AdapterExecuteRequest（无审批）",
+      "expectError": null,
+      "expectValid": true,
+      "id": "PF-AD-001",
+      "instance": {
+        "action": "crm.customer.read",
+        "argsHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "arguments": {
+          "customerId": "customer-001"
+        },
+        "connectorId": "11001",
+        "connectorVersionId": "11101",
+        "deadlineAt": "2026-12-15T09:00:00.000Z",
+        "idempotencyKey": "logical-op-run20001-step3",
+        "runId": "20001",
+        "tenantId": "10001",
+        "toolExecutionId": "14001",
+        "toolId": "90001",
+        "toolVersionId": "91001"
+      },
+      "kind": "positive",
+      "schemaRef": "contracts/adapters/adapter-execute-request.schema.json"
+    },
+    {
+      "description": "合法错误响应（401 UNAUTHORIZED）",
+      "expectError": null,
+      "expectValid": true,
+      "id": "PF-ER-001",
+      "instance": {
+        "error": {
+          "code": "UNAUTHORIZED",
+          "message": "缺少有效凭证"
+        },
+        "traceId": "trace-abc-123"
+      },
+      "kind": "positive",
+      "schemaRef": "contracts/errors/error-response.schema.json"
+    },
+    {
+      "description": "Delegation 缺 jti",
+      "expectError": "required",
+      "expectValid": false,
+      "id": "NF-001",
+      "instance": {
+        "allowedActions": [
+          "agent.execute"
+        ],
+        "aud": "python-ai-engine",
+        "authEpoch": 12,
+        "exp": 1797321900,
+        "iat": 1797321600,
+        "iss": "https://platform.internal",
+        "manifestHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "resourceScopes": [
+          {
+            "actions": [
+              "agent.execute"
+            ],
+            "resourceId": "200001",
+            "resourceType": "agent"
+          }
+        ],
+        "runId": "100004",
+        "sub": "100002",
+        "tenantId": "100001",
+        "userId": "100002"
+      },
+      "kind": "negative",
+      "schemaRef": "contracts/security/delegation.schema.json"
+    },
+    {
+      "description": "Delegation 的 authEpoch 为字符串（应为 integer）",
+      "expectError": "type",
+      "expectValid": false,
+      "id": "NF-002",
+      "instance": {
+        "allowedActions": [
+          "agent.execute"
+        ],
+        "aud": "python-ai-engine",
+        "authEpoch": "12",
+        "exp": 1797321900,
+        "iat": 1797321600,
+        "iss": "https://platform.internal",
+        "jti": "nf-002",
+        "manifestHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "resourceScopes": [
+          {
+            "actions": [
+              "agent.execute"
+            ],
+            "resourceId": "200001",
+            "resourceType": "agent"
+          }
+        ],
+        "runId": "100004",
+        "sub": "100002",
+        "tenantId": "100001",
+        "userId": "100002"
+      },
+      "kind": "negative",
+      "schemaRef": "contracts/security/delegation.schema.json"
+    },
+    {
+      "description": "Delegation 使用通配动作 '*'",
+      "expectError": "enum",
+      "expectValid": false,
+      "id": "NF-003",
+      "instance": {
+        "allowedActions": [
+          "*"
+        ],
+        "aud": "python-ai-engine",
+        "authEpoch": 12,
+        "exp": 1797321900,
+        "iat": 1797321600,
+        "iss": "https://platform.internal",
+        "jti": "nf-003",
+        "manifestHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "resourceScopes": [
+          {
+            "actions": [
+              "agent.execute"
+            ],
+            "resourceId": "200001",
+            "resourceType": "agent"
+          }
+        ],
+        "runId": "100004",
+        "sub": "100002",
+        "tenantId": "100001",
+        "userId": "100002"
+      },
+      "kind": "negative",
+      "schemaRef": "contracts/security/delegation.schema.json"
+    },
+    {
+      "description": "ApprovalTicket 状态为非法值 CONSUMED_TWICE",
+      "expectError": "enum",
+      "expectValid": false,
+      "id": "NF-006",
+      "instance": {
+        "action": "tool.invoke",
+        "approvalId": "70001",
+        "argsHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "expiry": "2026-12-15T09:30:00.000Z",
+        "nonce": "nonce-7f3c9a2e4b1d",
+        "runId": "100004",
+        "status": "CONSUMED_TWICE",
+        "tenantId": "100001",
+        "toolVersionId": "50002",
+        "userId": "100002"
+      },
+      "kind": "negative",
+      "schemaRef": "contracts/security/approval-ticket.schema.json"
+    },
+    {
+      "description": "AuthorizationCheckResponse 使用未登记 reasonCode",
+      "expectError": "enum",
+      "expectValid": false,
+      "id": "NF-017",
+      "instance": {
+        "authEpoch": 12,
+        "authorizationStatus": "DENIED",
+        "decision": "DENY",
+        "evaluatedAt": "2026-12-16T08:30:00.000Z",
+        "reasonCode": "CUSTOM_UNREGISTERED_REASON"
+      },
+      "kind": "negative",
+      "schemaRef": "contracts/security/authorization-check-response.schema.json"
+    },
+    {
+      "description": "AuthorizationCheckResponse 出现 ALLOW + REVOKED 矛盾组合",
+      "expectError": "allOf",
+      "expectValid": false,
+      "id": "NF-018",
+      "instance": {
+        "authEpoch": 12,
+        "authorizationStatus": "REVOKED",
+        "decision": "ALLOW",
+        "evaluatedAt": "2026-12-16T08:30:00.000Z",
+        "reasonCode": "AUTHORIZATION_VALID"
+      },
+      "kind": "negative",
+      "schemaRef": "contracts/security/authorization-check-response.schema.json"
+    }
+  ],
+  "schemas": {
+    "contracts/adapters/adapter-execute-request.schema.json": {
+      "$id": "https://enterprise-ai-platform/contracts/adapters/adapter-execute-request.schema.json",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "Adapter 执行请求。真源：`CONTRACT-006` §6.2、§6.3。\n\n## ⚠️ 本请求是「已校验的最小上下文」\n\nDelegation 验证由 **Tool Runtime 执行**，不交给 Adapter（§6.3）。\nAdapter 只接收已经过校验的最小执行上下文。\n\n## ⚠️ 不得包含的内容（§6.3）\n\n- Delegation Token 明文\n- API Key 明文\n- 长期凭据\n- 数据库密码\n- 无限制文件系统路径\n- 未授权的任意 URL\n- 任意 Python 类名\n- 任意模块导入路径\n\n这些字段在本 Schema 中**根本不存在**（`additionalProperties: false`），\n尝试传入会被直接拒绝。",
+      "examples": [
+        {
+          "action": "crm.customer.read",
+          "approvalTicketId": null,
+          "argsHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "arguments": {
+            "customerId": "customer-001"
+          },
+          "connectorId": "11001",
+          "connectorVersionId": "11101",
+          "deadlineAt": "2026-12-15T09:00:00.000Z",
+          "idempotencyKey": "logical-op-run20001-step3",
+          "resourceScopeHash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+          "runId": "20001",
+          "tenantId": "10001",
+          "toolExecutionId": "14001",
+          "toolId": "90001",
+          "toolVersionId": "91001",
+          "traceId": "trace-abc-123"
+        }
+      ],
+      "properties": {
+        "action": {
+          "examples": [
+            "crm.customer.read"
+          ],
+          "maxLength": 128,
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,3}$",
+          "type": "string"
+        },
+        "approvalTicketId": {
+          "description": "已消费的审批票据 ID。需要审批的 Action 必须非空。",
+          "oneOf": [
+            {
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "argsHash": {
+          "description": "参数摘要。计算式：`SHA-256(RFC8785(normalize(arguments)))`（`CONTRACT-010` §7.1、`DEC-API-002` §2.2）。\n\n⚠️ 与审批票据绑定的 `argsHash` 必须是同一值——不一致即拒绝消费。\n⚠️ 顺序：先归一化，再规范化，最后摘要（`DEC-API-002` §2.2）。",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "arguments": {
+          "additionalProperties": true,
+          "description": "执行参数。\n\n⚠️ 授权检查必须基于**实际执行参数**解析出的资源范围，\n不得只校验模型声明的资源 ID（`CONTRACT-005` §5.4）。",
+          "type": "object"
+        },
+        "connectorId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "connectorVersionId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "deadlineAt": {
+          "description": "执行截止时间（UTC）。超过此时间不得发起外部调用。",
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+          "type": "string"
+        },
+        "idempotencyKey": {
+          "description": "稳定逻辑操作键。\n\n⚠️ 必须在同一逻辑操作的**重试过程中保持不变**——否则无法防止重复副作用\n（`CONTRACT-005` §13.2 `logicalOperationId`）。\n⚠️ 不得使用每次 Attempt 的随机 ID。",
+          "maxLength": 128,
+          "minLength": 8,
+          "type": "string"
+        },
+        "resourceScopeHash": {
+          "description": "资源范围摘要。与审批票据的 `resourceScopeHash` 比对。",
+          "oneOf": [
+            {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "runId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "tenantId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "toolExecutionId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "toolId": {
+          "description": "平台内部稳定 Tool ID。**调用标识以本字段为准**（§9.4）。",
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "toolVersionId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "traceId": {
+          "description": "追踪标识。**不属于 Manifest**（`CONTRACT-004` §12.2）。",
+          "oneOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "toolExecutionId",
+        "runId",
+        "tenantId",
+        "toolId",
+        "toolVersionId",
+        "connectorId",
+        "connectorVersionId",
+        "action",
+        "arguments",
+        "argsHash",
+        "deadlineAt"
+      ],
+      "title": "AdapterExecuteRequest",
+      "type": "object"
+    },
+    "contracts/errors/error-response.schema.json": {
+      "$id": "https://enterprise-ai-platform/contracts/errors/error-response.schema.json",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "统一错误响应结构。真源：API契约.md §1；治理：API-015。所有服务的 4xx/5xx 响应必须符合本 Schema。",
+      "properties": {
+        "error": {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "description": "错误码，须在 error-catalog.yaml 中注册。",
+              "pattern": "^[A-Z][A-Z0-9_]*$",
+              "type": "string"
+            },
+            "details": {
+              "additionalProperties": true,
+              "description": "可选的补充信息。禁止放入敏感内容。",
+              "properties": {
+                "errors": {
+                  "description": "字段级校验错误。仅用于 422 类校验失败。",
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "code": {
+                        "type": "string"
+                      },
+                      "edgeId": {
+                        "description": "Workflow 图边标识（图校验失败时）。",
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      },
+                      "nodeId": {
+                        "description": "Workflow 图节点标识（图校验失败时）。",
+                        "type": "string"
+                      },
+                      "path": {
+                        "description": "JSON Pointer，如 /items/0/name。",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path",
+                      "code",
+                      "message"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            },
+            "message": {
+              "description": "面向客户端的消息。脱敏，不返回 SQL / Key / 原始 Provider body。",
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "type": "object"
+        },
+        "traceId": {
+          "description": "全链路追踪标识，用于跨服务定位。",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "error",
+        "traceId"
+      ],
+      "title": "ErrorResponse",
+      "type": "object"
+    },
+    "contracts/security/approval-ticket.schema.json": {
+      "$id": "https://enterprise-ai-platform/contracts/security/approval-ticket.schema.json",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "审批票据。真源：CONTRACT-003 §SC-006（本结构待后续细化）；状态机：ADR-207；表：DB-008 ai_approval。\n\n⚠️ 票据由 **Java 创建并签发**，消费必须是 **Java 侧原子 CAS 操作**（一次性）。\n⚠️ LangGraph interrupt/resume、聊天中的「同意」文字，**均不能**直接构成审批成功。\n⚠️ 消费后崩溃须通过 logicalCallId / 外部业务键恢复，**不得重新发副作用请求**。\n\n📌 本文件为**初版**，字段在 CONTRACT-010 细化后可能调整。",
+      "examples": [
+        {
+          "action": "tool.invoke",
+          "approvalId": "70001",
+          "argsHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "expiry": "2026-12-15T09:30:00.000Z",
+          "manifestHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "nonce": "nonce-7f3c9a2e4b1d",
+          "runId": "100004",
+          "status": "APPROVED",
+          "tenantId": "100001",
+          "toolVersionId": "50002",
+          "userId": "100002"
+        }
+      ],
+      "properties": {
+        "action": {
+          "description": "被审批的动作，如 tool.invoke。",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "approvalId": {
+          "description": "审批单据 ID（DB-008 ai_approval.id）。",
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "argsHash": {
+          "description": "规范化后的调用参数 Hash。用于确保「批的是什么就执行什么」——参数变化即票据失效。\n\n⚠️ 必须使用明确的 Canonical JSON 规则，不能直接对默认序列化结果求 Hash。",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "expiry": {
+          "description": "票据失效时间（UTC，毫秒精度）。过期后不可消费，须重新申请。",
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+          "type": "string"
+        },
+        "manifestHash": {
+          "description": "绑定本次执行的 Manifest Hash（可选）。用于把审批锚定到具体配置快照。",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "nonce": {
+          "description": "一次性随机数，防重放。每次签发唯一。",
+          "maxLength": 128,
+          "minLength": 8,
+          "type": "string"
+        },
+        "runId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "status": {
+          "description": "审批状态（ADR-207 状态机）。只有 APPROVED 可被消费；CONSUMED 为终态，不可重复消费。",
+          "enum": [
+            "PENDING",
+            "APPROVED",
+            "REJECTED",
+            "EXPIRED",
+            "REVOKED",
+            "CONSUMED",
+            "CANCELED"
+          ],
+          "type": "string"
+        },
+        "tenantId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "toolVersionId": {
+          "description": "被审批的 Tool 版本。审批绑定到**具体版本**，不能泛化到整个 Tool。",
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "userId": {
+          "description": "发起高风险动作的用户（被审批人，不是审批人）。",
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "approvalId",
+        "tenantId",
+        "userId",
+        "runId",
+        "toolVersionId",
+        "action",
+        "argsHash",
+        "nonce",
+        "expiry",
+        "status"
+      ],
+      "title": "ApprovalTicket",
+      "type": "object"
+    },
+    "contracts/security/authorization-check-response.schema.json": {
+      "$id": "https://enterprise-ai-platform/contracts/security/authorization-check-response.schema.json",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "⚠️ decision=ALLOW 必须配 authorizationStatus=AUTHORIZED 且 reasonCode=AUTHORIZATION_VALID。",
+          "if": {
+            "properties": {
+              "decision": {
+                "const": "ALLOW"
+              }
+            },
+            "required": [
+              "decision"
+            ]
+          },
+          "then": {
+            "properties": {
+              "authorizationStatus": {
+                "const": "AUTHORIZED"
+              },
+              "reasonCode": {
+                "const": "AUTHORIZATION_VALID"
+              }
+            }
+          }
+        },
+        {
+          "description": "⚠️ decision=DENY 不得配 authorizationStatus=AUTHORIZED 或 reasonCode=AUTHORIZATION_VALID。",
+          "if": {
+            "properties": {
+              "decision": {
+                "const": "DENY"
+              }
+            },
+            "required": [
+              "decision"
+            ]
+          },
+          "then": {
+            "properties": {
+              "authorizationStatus": {
+                "not": {
+                  "const": "AUTHORIZED"
+                }
+              },
+              "reasonCode": {
+                "not": {
+                  "const": "AUTHORIZATION_VALID"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "description": "Java → Python 动态授权检查结果。真源：CONTRACT-003 §9.4、§9.6。\n\n⚠️ `decision` 与 `authorizationStatus` 是**两个维度**，不可互相替代：\n- decision 回答「这次动作允不允许」\n- authorizationStatus 回答「授权处于什么状态」（含需要重查的 STALE）\n\n⚠️ Java 超时或不可用时，Python 必须**失败关闭**（fail-closed），不得绕过授权继续执行受保护动作。\n⚠️ 响应结构非法时，Python 必须拒绝执行并记录安全事件。",
+      "examples": [
+        {
+          "authEpoch": 12,
+          "authorizationStatus": "AUTHORIZED",
+          "decision": "ALLOW",
+          "evaluatedAt": "2026-12-15T08:30:00.000Z",
+          "reasonCode": "AUTHORIZATION_VALID"
+        },
+        {
+          "authEpoch": 13,
+          "authorizationStatus": "REVOKED",
+          "decision": "DENY",
+          "evaluatedAt": "2026-12-15T08:31:00.000Z",
+          "reasonCode": "RESOURCE_ACCESS_REVOKED"
+        }
+      ],
+      "properties": {
+        "authEpoch": {
+          "description": "Java 当前的授权版本。若与请求中携带的值不同，Python 须更新本地并重新判断。",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "authorizationStatus": {
+          "description": "授权状态。Python 处理规则（CONTRACT-003 §9.6）：\n- AUTHORIZED -> 继续\n- DENIED -> 拒绝对应动作\n- REVOKED -> 停止受影响动作\n- EXPIRED -> 拒绝执行\n- STALE -> 重新检查",
+          "enum": [
+            "AUTHORIZED",
+            "DENIED",
+            "REVOKED",
+            "EXPIRED",
+            "STALE"
+          ],
+          "type": "string"
+        },
+        "decision": {
+          "description": "本次动作的判定结果。仅 ALLOW 可继续执行对应动作。",
+          "enum": [
+            "ALLOW",
+            "DENY"
+          ],
+          "type": "string"
+        },
+        "evaluatedAt": {
+          "description": "本次评估时间（UTC，毫秒精度）。",
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+          "type": "string"
+        },
+        "reasonCode": {
+          "description": "判定原因码，用于审计与排障。词表唯一真源：contracts/security/auth-reason-codes.yaml（SC-016，DEC-API-008）。\n运行时防御原则：未知原因码不得改变 decision 与 authorizationStatus 的处理方式。",
+          "enum": [
+            "AUTHORIZATION_VALID",
+            "AUTHENTICATION_REQUIRED",
+            "TENANT_MISMATCH",
+            "ACTION_NOT_REGISTERED",
+            "ACTION_DISABLED",
+            "PERMISSION_DENIED",
+            "RESOURCE_SCOPE_DENIED",
+            "RESOURCE_ACCESS_REVOKED",
+            "POLICY_DENIED",
+            "APPROVAL_REQUIRED",
+            "APPROVAL_INVALID",
+            "APPROVAL_EXPIRED",
+            "APPROVAL_REPLAYED",
+            "DELEGATION_INVALID",
+            "DELEGATION_EXPIRED",
+            "DELEGATION_SCOPE_MISMATCH",
+            "AUTHORIZATION_UNAVAILABLE"
+          ],
+          "examples": [
+            "AUTHORIZATION_VALID",
+            "RESOURCE_ACCESS_REVOKED"
+          ],
+          "maxLength": 128,
+          "minLength": 1,
+          "pattern": "^[A-Z][A-Z0-9_]*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "decision",
+        "authorizationStatus",
+        "evaluatedAt",
+        "authEpoch",
+        "reasonCode"
+      ],
+      "title": "AuthorizationCheckResponse",
+      "type": "object"
+    },
+    "contracts/security/delegation.schema.json": {
+      "$defs": {
+        "ResourceScope": {
+          "additionalProperties": false,
+          "properties": {
+            "actions": {
+              "description": "该资源上允许的动作子集。必须是 allowedActions 的子集。",
+              "items": {
+                "enum": [
+                  "agent.execute",
+                  "workflow.execute",
+                  "model.invoke",
+                  "embedding.invoke",
+                  "rerank.invoke",
+                  "rag.retrieve",
+                  "tool.invoke",
+                  "memory.read",
+                  "memory.write",
+                  "document.process",
+                  "evaluation.execute"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "resourceId": {
+              "description": "资源 ID。**必填**——不允许省略以表达「该类型全部资源」。",
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]*$",
+              "type": "string"
+            },
+            "resourceType": {
+              "description": "资源类型。必须与 Java Platform 的资源模型保持一致。",
+              "enum": [
+                "agent",
+                "workflow",
+                "tool",
+                "knowledge_base",
+                "document",
+                "model",
+                "prompt",
+                "conversation",
+                "file",
+                "business_resource"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "resourceType",
+            "resourceId",
+            "actions"
+          ],
+          "type": "object"
+        }
+      },
+      "$id": "https://enterprise-ai-platform/contracts/security/delegation.schema.json",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "⚠️ 交叉字段约束（标准 JSON Schema 无法表达，由 scripts/contracts/validate_contracts.py 的 SEMANTIC_RULES 执行）：\n- sub == userId（CONTRACT-003 §5.3）\n- exp > iat（否则票据一签发即失效）\n- resourceScopes[*].actions ⊆ allowedActions\n- allowedActions 非空且不含通配"
+        }
+      ],
+      "description": "Java Platform 签发给 Python AI Engine 的短期执行委托凭证（Delegation Token 的 Claims 部分）。真源：CONTRACT-003 §4-§6；架构：ADR-206。\n\n⚠️ 本 Schema 只定义**逻辑 Claims 结构**，不绑定 Token 编码。Token 格式（JWT/PASETO/其他）、签名算法、密钥长度与曲线均未冻结（CONTRACT-003 §4.2）。\n\n⚠️ 原型中的 HMAC 方案不满足正式目标契约——必须非对称签名，且不得接受 alg:none。",
+      "examples": [
+        {
+          "allowedActions": [
+            "agent.execute",
+            "model.invoke",
+            "rag.retrieve"
+          ],
+          "aud": "python-ai-engine",
+          "authEpoch": 12,
+          "exp": 1797321900,
+          "iat": 1797321600,
+          "iss": "https://platform.internal",
+          "jti": "delegation-unique-identifier",
+          "manifestHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "resourceScopes": [
+            {
+              "actions": [
+                "agent.execute"
+              ],
+              "resourceId": "200001",
+              "resourceType": "agent"
+            },
+            {
+              "actions": [
+                "rag.retrieve"
+              ],
+              "resourceId": "300001",
+              "resourceType": "knowledge_base"
+            }
+          ],
+          "runId": "100004",
+          "sub": "100002",
+          "tenantId": "100001",
+          "userId": "100002"
+        }
+      ],
+      "properties": {
+        "allowedActions": {
+          "description": "允许执行的动作集合。必须是最小权限集合；**禁止使用通配 '*'**；未知动作默认拒绝。",
+          "items": {
+            "enum": [
+              "agent.execute",
+              "workflow.execute",
+              "model.invoke",
+              "embedding.invoke",
+              "rerank.invoke",
+              "rag.retrieve",
+              "tool.invoke",
+              "memory.read",
+              "memory.write",
+              "document.process",
+              "evaluation.execute"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "aud": {
+          "description": "接收方。必须精确匹配目标服务标识，不允许跨服务复用，不允许通配 '*'。",
+          "examples": [
+            "python-ai-engine"
+          ],
+          "oneOf": [
+            {
+              "maxLength": 256,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "items": {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            }
+          ]
+        },
+        "authEpoch": {
+          "description": "本次执行授权快照所绑定的**主体授权版本**。Epoch 变化时 Python 必须重新执行授权判断。\n\n⚠️ Token 未过期 ≠ 授权仍有效。资源 ACL 等其他授权变化仍须通过动态授权检查发现，不能只依赖用户级 Epoch（CONTRACT-003 §7.3）。",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "cnf": {
+          "additionalProperties": true,
+          "description": "调用方密钥绑定信息（条件必填）。用于证明持有者确实掌握与 Token 绑定的密钥。结构在密钥方案冻结后确定。",
+          "type": "object"
+        },
+        "exp": {
+          "description": "过期时间，Unix NumericDate（**秒**）。当前时间 ≥ exp 时**必须拒绝**，不得当作可重试。",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "iat": {
+          "description": "签发时间，Unix NumericDate（**秒**，非毫秒）。允许小范围时钟偏差，但不得延长实际有效期。",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "iss": {
+          "description": "签发方。必须是预先配置的**可信 Java Platform Issuer**。Python 不得把任意字符串当作可信签发方。",
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "jti": {
+          "description": "本张 Delegation 的唯一标识（用于重放检测与撤销定位）。\n\n⚠️ **不是**每个 HTTP 请求的幂等键——幂等键见 Idempotency-Key 头。",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "manifestHash": {
+          "description": "执行 Manifest 的内容 Hash。Python 获取 Manifest 后必须**重新计算**并比对，不一致即拒绝执行。\n\n⚠️ Hash 计算必须使用明确的规范化序列化规则——不能直接对不同语言的默认 JSON 序列化结果求 Hash（字段顺序/数字表达/Unicode 编码可能不同）。\n\n✅ 已冻结：规范化标准为 RFC 8785 (JCS)（DEC-API-002 §2.2）；格式为 64 位小写十六进制、无前缀（DEC-API-004）。实现库选型仍未定。",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "resourceScopes": {
+          "description": "允许访问的资源范围。**禁止无边界通配**：不允许任意租户通配、任意资源通配，也不允许只限定 resourceType 而不限定 resourceId。",
+          "items": {
+            "$ref": "#/$defs/ResourceScope"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "runId": {
+          "description": "执行实例 ID。Delegation **不能脱离该 Run 使用**，不允许用 Run A 的 Delegation 执行 Run B。",
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "sub": {
+          "description": "被委托执行的用户主体（标准 Token Subject 语义）。约束：sub == userId（CONTRACT-003 §5.3）。",
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "tenantId": {
+          "description": "所属租户。必须与 Run / Manifest / 授权上下文 / 业务资源一致。跨租户访问必须拒绝。",
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "userId": {
+          "description": "用户 ID（平台业务主体字段）。保留 sub 与 userId 两个字段是为了兼容标准语义，二者必须一致。",
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "iss",
+        "aud",
+        "sub",
+        "tenantId",
+        "userId",
+        "runId",
+        "manifestHash",
+        "allowedActions",
+        "resourceScopes",
+        "authEpoch",
+        "iat",
+        "exp",
+        "jti"
+      ],
+      "title": "Delegation",
+      "type": "object"
+    },
+    "contracts/security/manifest.schema.json": {
+      "$defs": {
+        "AgentSnapshot": {
+          "additionalProperties": false,
+          "description": "Agent 配置快照。必须引用**已发布的 AgentVersion**，不允许仅引用 Agent 当前配置。",
+          "properties": {
+            "agentId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "agentVersionId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "configSchemaVersion": {
+              "$ref": "#/$defs/SchemaVersion"
+            },
+            "contentHash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "publishedAt": {
+              "format": "date-time",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+              "type": "string"
+            },
+            "version": {
+              "description": "语义化版本号，如 1.0.0。**不得为 latest/current 等浮动标识**。",
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "agentId",
+            "agentVersionId",
+            "version",
+            "contentHash",
+            "configSchemaVersion"
+          ],
+          "type": "object"
+        },
+        "ConfigurationReference": {
+          "additionalProperties": false,
+          "description": "完整配置依赖条目。用于回答「这个 Run 依赖了哪些配置版本、内容是否与创建时一致」。",
+          "properties": {
+            "contentHash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "resourceId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "resourceType": {
+              "enum": [
+                "AGENT_VERSION",
+                "WORKFLOW_VERSION",
+                "PROMPT_VERSION",
+                "MODEL_CONFIG_VERSION",
+                "PROVIDER_CONFIG_VERSION",
+                "MODEL_ROUTING_VERSION",
+                "TOOL_VERSION",
+                "TOOL_POLICY_VERSION",
+                "TOOL_BINDING_VERSION",
+                "KB_CONFIG_VERSION",
+                "KNOWLEDGE_GENERATION",
+                "EMBEDDING_CONFIG_VERSION",
+                "RETRIEVAL_CONFIG_VERSION",
+                "RERANK_CONFIG_VERSION",
+                "CONTEXT_CONFIG_VERSION",
+                "MEMORY_CONFIG_VERSION"
+              ],
+              "type": "string"
+            },
+            "schemaVersion": {
+              "$ref": "#/$defs/SchemaVersion"
+            },
+            "versionId": {
+              "$ref": "#/$defs/Identifier"
+            }
+          },
+          "required": [
+            "resourceType",
+            "resourceId",
+            "versionId",
+            "contentHash",
+            "schemaVersion"
+          ],
+          "type": "object"
+        },
+        "ExecutionSnapshot": {
+          "additionalProperties": false,
+          "description": "执行参数快照。**只包含固定的执行约束**。\n\n❌ 不含：Trace ID、当前执行进度、当前授权结果、当前审批结果、Worker 实例 ID。\n⚠️ 本快照中的参数**不能突破平台安全上限**（系统级并发/超时/配额）。",
+          "properties": {
+            "configSchemaVersion": {
+              "$ref": "#/$defs/SchemaVersion"
+            },
+            "contextConfigVersionId": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Identifier"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "maxConcurrentToolCalls": {
+              "description": "Tool 并发上限。不得超过系统级限制。",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "maxRetries": {
+              "maximum": 100,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxSteps": {
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "memoryConfigVersionId": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Identifier"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "streamingEnabled": {
+              "type": "boolean"
+            },
+            "timeoutSeconds": {
+              "description": "Run 超时秒数。不得超过平台允许的最大值。",
+              "maximum": 86400,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "timeoutSeconds",
+            "maxSteps",
+            "maxRetries",
+            "configSchemaVersion"
+          ],
+          "type": "object"
+        },
+        "Identifier": {
+          "description": "平台业务 ID（十进制字符串）。",
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "Identity": {
+          "additionalProperties": false,
+          "description": "身份绑定。与 Delegation 的一致性由 Python 强制校验（见 manifest.schema.json 顶层描述）。\n\n⚠️ 记录 userId 仅用于执行上下文绑定，**不代表 Python 获得独立的用户认证或授权能力**。",
+          "properties": {
+            "agentId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "conversationId": {
+              "description": "所属会话，可为空。",
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Identifier"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "runId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "tenantId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "userId": {
+              "$ref": "#/$defs/Identifier"
+            }
+          },
+          "required": [
+            "tenantId",
+            "runId",
+            "userId",
+            "agentId"
+          ],
+          "type": "object"
+        },
+        "Integrity": {
+          "additionalProperties": false,
+          "description": "完整性信息。\n\n⚠️ Hash 输入为 Manifest 中**除 integrity 外的全部字段**。\n禁止把 manifestHash 本身纳入自身 Hash 输入。\n\n⚠️ SHA-256 只能证明内容摘要一致，**不能单独证明来源可信**。\n来源可信还依赖：Java 服务身份、服务间安全通信、Delegation 签名验证、Tenant/Run/Hash 绑定验证。",
+          "properties": {
+            "canonicalization": {
+              "description": "规范化方案。RFC 8785 = JSON Canonicalization Scheme (JCS)。\n\n⚠️ 不能直接依赖任意 JSON 序列化结果计算 Hash——字段顺序、数字表达、\nUnicode 编码在不同语言间可能不同。",
+              "enum": [
+                "RFC8785"
+              ],
+              "type": "string"
+            },
+            "canonicalizationVersion": {
+              "examples": [
+                "1"
+              ],
+              "maxLength": 16,
+              "minLength": 1,
+              "type": "string"
+            },
+            "hashAlgorithm": {
+              "enum": [
+                "SHA-256"
+              ],
+              "type": "string"
+            },
+            "manifestHash": {
+              "$ref": "#/$defs/Sha256"
+            }
+          },
+          "required": [
+            "canonicalization",
+            "canonicalizationVersion",
+            "hashAlgorithm",
+            "manifestHash"
+          ],
+          "type": "object"
+        },
+        "KnowledgeSnapshot": {
+          "additionalProperties": false,
+          "description": "知识库与 Generation 快照。\n\n⚠️ **必须引用具体 generationId**，禁止 `\"generation\": \"latest\"` —— latest 随索引更新而变，\n无法保证执行一致性。\n⚠️ **ACL 不冻结**：Manifest 固定 Generation，不冻结资源授权。每次检索仍须校验 Tenant、\n用户当前 ACL、Document 当前状态与版本、Generation 可用性。",
+          "properties": {
+            "contentHash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "embeddingConfigVersionId": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Identifier"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "generationId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "knowledgeBaseId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "knowledgeBaseVersionId": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Identifier"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "rerankConfigVersionId": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Identifier"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "retrievalConfigVersionId": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Identifier"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "knowledgeBaseId",
+            "generationId",
+            "contentHash"
+          ],
+          "type": "object"
+        },
+        "ModelSnapshot": {
+          "additionalProperties": false,
+          "description": "模型与 Provider 配置快照。\n\n⚠️ 路由策略版本固定后，运行时健康状态**不纳入** Manifest；\n实际选择的 Provider/Model 记录在 Python Attempt。\n不能因某 Provider 临时不可用而无记录地切换未授权模型。",
+          "properties": {
+            "configSchemaVersion": {
+              "$ref": "#/$defs/SchemaVersion"
+            },
+            "contentHash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "logicalModelCode": {
+              "description": "逻辑模型标识，如 default-chat。",
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "modelCode": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            "modelConfigId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "modelConfigVersionId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "providerCode": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "providerConfigId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "providerConfigVersionId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "routingPolicyVersionId": {
+              "description": "路由策略版本。固定后同一策略内的健康状态选择由策略自身规定。",
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Identifier"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "secretReferences": {
+              "description": "受控密钥引用。**只标识需要使用的密钥资源，不授予访问权限**。\nPython 需通过 Secret Lease 机制获取短期使用权，且仍须校验身份/租户/Run/授权。",
+              "items": {
+                "$ref": "#/$defs/SecretReference"
+              },
+              "minItems": 0,
+              "type": "array"
+            }
+          },
+          "required": [
+            "modelConfigId",
+            "modelConfigVersionId",
+            "providerConfigId",
+            "providerConfigVersionId",
+            "logicalModelCode",
+            "providerCode",
+            "modelCode",
+            "contentHash"
+          ],
+          "type": "object"
+        },
+        "PromptSnapshot": {
+          "additionalProperties": false,
+          "description": "Prompt 配置快照。变量分三类处理：静态配置变量纳入快照；\nRun 创建时确定的业务变量按敏感等级快照或受控引用；执行期动态变量作为 Runtime Input（不入 Manifest）。",
+          "properties": {
+            "configSchemaVersion": {
+              "$ref": "#/$defs/SchemaVersion"
+            },
+            "contentHash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "promptId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "promptVersionId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "resolvedVariablesHash": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/Sha256"
+                }
+              ],
+              "description": "最终渲染内容的 Hash（含已解析的非敏感变量）。用于确保「渲染一致性」。"
+            },
+            "version": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "promptId",
+            "promptVersionId",
+            "version",
+            "contentHash"
+          ],
+          "type": "object"
+        },
+        "SchemaVersion": {
+          "description": "配置 Schema 版本。",
+          "pattern": "^\\d+\\.\\d+$",
+          "type": "string"
+        },
+        "SecretReference": {
+          "additionalProperties": false,
+          "description": "⚠️ 本结构**不得**承载任何密钥明文。Manifest 中禁止出现：API Key 明文、\nProvider Secret 明文、OAuth Refresh Token、数据库密码、永久访问令牌。",
+          "properties": {
+            "purpose": {
+              "examples": [
+                "provider-auth"
+              ],
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "secretRefId": {
+              "description": "受控密钥资源的标识（不是密钥本身）。",
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "secretRefId",
+            "purpose"
+          ],
+          "type": "object"
+        },
+        "Sha256": {
+          "description": "SHA-256 摘要，格式为 64 位小写十六进制（**无** sha256: 前缀，见 DEC-API-004）。",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "ToolSnapshot": {
+          "additionalProperties": false,
+          "description": "Tool 定义与绑定快照。\n\n⚠️ Tool Binding 仅代表该 AgentVersion **配置了**对应 Tool，\n**不代表**用户执行时一定有权调用。实际权限须同时满足 7 项条件（CONTRACT-004 §10.3）。",
+          "properties": {
+            "configSchemaVersion": {
+              "$ref": "#/$defs/SchemaVersion"
+            },
+            "contentHash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "inputSchemaHash": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Sha256"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "outputSchemaHash": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Sha256"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "toolBindingId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "toolId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "toolPolicyVersionId": {
+              "description": "Tool 策略版本（风险分类、网络范围、资源范围、幂等声明等）。",
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Identifier"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "toolVersionId": {
+              "$ref": "#/$defs/Identifier"
+            }
+          },
+          "required": [
+            "toolId",
+            "toolVersionId",
+            "toolBindingId",
+            "contentHash"
+          ],
+          "type": "object"
+        },
+        "WorkflowSnapshot": {
+          "additionalProperties": false,
+          "description": "Workflow 配置快照。Node/Edge/Condition 与执行策略均纳入版本内容。\n\n⚠️ Node 实际执行状态、输出、Retry 次数、Checkpoint **不属于**本快照——它们属于 Python Execution/Step/Attempt。",
+          "properties": {
+            "contentHash": {
+              "$ref": "#/$defs/Sha256"
+            },
+            "graphSchemaVersion": {
+              "$ref": "#/$defs/SchemaVersion"
+            },
+            "version": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "workflowId": {
+              "$ref": "#/$defs/Identifier"
+            },
+            "workflowVersionId": {
+              "$ref": "#/$defs/Identifier"
+            }
+          },
+          "required": [
+            "workflowId",
+            "workflowVersionId",
+            "version",
+            "contentHash",
+            "graphSchemaVersion"
+          ],
+          "type": "object"
+        }
+      },
+      "$id": "https://enterprise-ai-platform/contracts/security/manifest.schema.json",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "description": "单次 Run 的执行配置快照。真源：CONTRACT-004；表：DB-016 ai_manifest；校验：ADR-205。\n\n## 职责边界\n\nManifest **冻结配置，不冻结授权**。\n\n✅ 记录：租户与 Run 身份、Agent/Workflow 版本、Prompt 版本、Model/Provider/路由配置版本、\nTool 定义与绑定及策略版本、KB/Document/Generation 引用、执行参数、配置 Schema 版本、内容 Hash。\n\n❌ 不记录：用户实时权限、Tenant ACL 实时校验、高风险操作审批、Secret 明文、\nRun 执行状态、Provider 实际调用结果、Usage 计量。\n\n## 不可变性\n\nManifest 一旦生成即**不可原地修改**。配置发布新版本时，新 Run 引用新版本，\n旧 Run 继续引用旧版本，**旧 Manifest 不得被自动更新**。\n\n## Hash 与授权分离\n\n`integrity.manifestHash` 只证明配置快照身份。即使 Hash 完全一致，\n也**不能跳过**：当前用户授权、Tenant ACL、资源可访问性、Tool 风险策略、高风险操作审批。",
+      "examples": [
+        {
+          "agent": {
+            "agentId": "50001",
+            "agentVersionId": "51001",
+            "configSchemaVersion": "1.0",
+            "contentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "publishedAt": "2026-12-15T07:00:00.000Z",
+            "version": "1.0.0"
+          },
+          "configurationReferences": [
+            {
+              "contentHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "resourceId": "50001",
+              "resourceType": "AGENT_VERSION",
+              "schemaVersion": "1.0",
+              "versionId": "51001"
+            },
+            {
+              "contentHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "resourceId": "70001",
+              "resourceType": "PROMPT_VERSION",
+              "schemaVersion": "1.0",
+              "versionId": "71001"
+            }
+          ],
+          "createdAt": "2026-12-15T08:00:00.000Z",
+          "execution": {
+            "configSchemaVersion": "1.0",
+            "contextConfigVersionId": "110101",
+            "maxConcurrentToolCalls": 5,
+            "maxRetries": 3,
+            "maxSteps": 100,
+            "memoryConfigVersionId": "110001",
+            "streamingEnabled": true,
+            "timeoutSeconds": 1800
+          },
+          "identity": {
+            "agentId": "50001",
+            "conversationId": "40001",
+            "runId": "20001",
+            "tenantId": "10001",
+            "userId": "30001"
+          },
+          "integrity": {
+            "canonicalization": "RFC8785",
+            "canonicalizationVersion": "1",
+            "hashAlgorithm": "SHA-256",
+            "manifestHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+          },
+          "knowledge": [
+            {
+              "contentHash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+              "embeddingConfigVersionId": "100301",
+              "generationId": "100201",
+              "knowledgeBaseId": "100001",
+              "knowledgeBaseVersionId": "100101",
+              "rerankConfigVersionId": null,
+              "retrievalConfigVersionId": "100401"
+            }
+          ],
+          "manifestId": "40001",
+          "manifestSchemaVersion": "1.0",
+          "manifestVersion": 1,
+          "models": [
+            {
+              "configSchemaVersion": "1.0",
+              "contentHash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "logicalModelCode": "default-chat",
+              "modelCode": "model-x",
+              "modelConfigId": "80001",
+              "modelConfigVersionId": "81001",
+              "providerCode": "provider-a",
+              "providerConfigId": "82001",
+              "providerConfigVersionId": "83001",
+              "routingPolicyVersionId": "84001",
+              "secretReferences": [
+                {
+                  "purpose": "provider-auth",
+                  "secretRefId": "secret-ref-001"
+                }
+              ]
+            }
+          ],
+          "prompts": [
+            {
+              "configSchemaVersion": "1.0",
+              "contentHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "promptId": "70001",
+              "promptVersionId": "71001",
+              "resolvedVariablesHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "version": "2.0.0"
+            }
+          ],
+          "tools": []
+        }
+      ],
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/AgentSnapshot"
+        },
+        "configurationReferences": {
+          "description": "完整配置依赖清单。用于回答「这个 Run 实际依赖了哪些配置版本」。\n\n⚠️ 不允许存在未记录的隐式配置依赖；同一资源版本不得出现互相冲突的 Hash。",
+          "items": {
+            "$ref": "#/$defs/ConfigurationReference"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "createdAt": {
+          "description": "创建时间（UTC，毫秒精度）。",
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+          "type": "string"
+        },
+        "execution": {
+          "$ref": "#/$defs/ExecutionSnapshot"
+        },
+        "identity": {
+          "$ref": "#/$defs/Identity"
+        },
+        "integrity": {
+          "$ref": "#/$defs/Integrity"
+        },
+        "knowledge": {
+          "description": "知识库与 Generation 引用集合。",
+          "items": {
+            "$ref": "#/$defs/KnowledgeSnapshot"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "manifestId": {
+          "description": "Manifest 唯一标识（DB-016 ai_manifest.id）。",
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "manifestSchemaVersion": {
+          "description": "Manifest Schema 版本。Python 必须拒绝不支持的版本（恢复时须进入兼容性处理，不得猜测）。",
+          "examples": [
+            "1.0"
+          ],
+          "pattern": "^\\d+\\.\\d+$",
+          "type": "string"
+        },
+        "manifestVersion": {
+          "description": "Manifest 自身版本。用于生命周期管理与审计追溯，**不是**配置内容的版本。",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "models": {
+          "description": "Model 与 Provider 配置引用集合。至少一条——没有模型无法执行。",
+          "items": {
+            "$ref": "#/$defs/ModelSnapshot"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "prompts": {
+          "description": "Prompt 版本引用集合。",
+          "items": {
+            "$ref": "#/$defs/PromptSnapshot"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "tools": {
+          "description": "Tool 定义与绑定引用集合。",
+          "items": {
+            "$ref": "#/$defs/ToolSnapshot"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "workflow": {
+          "$ref": "#/$defs/WorkflowSnapshot",
+          "description": "Workflow 版本引用。Agent 与 Workflow 至少一个存在：纯 Agent 执行时为 null/省略。"
+        }
+      },
+      "required": [
+        "manifestSchemaVersion",
+        "manifestId",
+        "manifestVersion",
+        "createdAt",
+        "identity",
+        "agent",
+        "prompts",
+        "models",
+        "tools",
+        "knowledge",
+        "execution",
+        "configurationReferences",
+        "integrity"
+      ],
+      "title": "Manifest",
+      "type": "object"
+    },
+    "contracts/security/tool-policy.schema.json": {
+      "$defs": {
+        "ActionPolicy": {
+          "additionalProperties": false,
+          "description": "单个 Action 的策略。",
+          "properties": {
+            "action": {
+              "description": "Action 命名格式 `<domain>.<resource>.<operation>`（§5.2）。",
+              "examples": [
+                "crm.customer.read",
+                "crm.order.cancel",
+                "file.object.download",
+                "db.query"
+              ],
+              "maxLength": 128,
+              "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,3}$",
+              "type": "string"
+            },
+            "actionCategory": {
+              "description": "Action 分类（§5.3）。\n\n⚠️ `ADMIN` 类**禁止普通 Agent 默认执行**。",
+              "enum": [
+                "READ",
+                "WRITE",
+                "DELETE",
+                "EXTERNAL_SIDE_EFFECT",
+                "ADMIN"
+              ],
+              "type": "string"
+            },
+            "approvalRequired": {
+              "description": "该 Action 是否强制审批。为 true 时即使 Tool 级 approvalRequired=false 也必须审批。",
+              "type": "boolean"
+            },
+            "argumentBindingRequired": {
+              "description": "是否要求授权检查绑定**实际执行参数**（§5.4）。\n\n⚠️ 若为 true，执行前参数被修改时必须**针对最终参数重新授权**，\n不能只校验模型声明的资源 ID。",
+              "type": "boolean"
+            },
+            "riskLevel": {
+              "description": "该 Action 的风险等级。可与 Tool 整体 riskLevel 不同——\n例如 crm_tool 只读是 R1，删除主数据是 R3（§7.2）。",
+              "enum": [
+                "R0",
+                "R1",
+                "R2",
+                "R3"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "action",
+            "actionCategory",
+            "riskLevel"
+          ],
+          "type": "object"
+        },
+        "NetworkPolicy": {
+          "additionalProperties": false,
+          "description": "网络出口策略（§9）。防 SSRF、内网探测、云元数据访问、DNS Rebinding、\n私有 IP 绕过、恶意重定向、代理绕过。\n\n⚠️ 生产环境应经受控 Egress Gateway；Python Tool Runtime **不应拥有任意出站权限**。",
+          "properties": {
+            "allowPrivateNetworks": {
+              "description": "是否允许访问私有网络。**必须显式声明**，默认为 false（§9.3 默认禁止 Loopback / RFC1918 / Link-local / 云元数据 / K8s 管理接口）。\n\n若确需内网访问，须使用独立服务身份与专用 Network Policy，不得通过普通 HTTP Tool 绕过隔离。",
+              "type": "boolean"
+            },
+            "allowRedirects": {
+              "description": "是否允许重定向。**默认 false**（§9.4）。\n若为 true，**每一跳**都必须重新校验 Host、IP、端口、协议。",
+              "type": "boolean"
+            },
+            "allowedHosts": {
+              "description": "允许的目标域名白名单。\n\n⚠️ **不得使用通配符** `*` 或 `*.example.com`——前缀通配无法防子域劫持。\n⚠️ 禁止通过 IP 字面量绕过 Host Policy（§9.4 第 7 条）。",
+              "items": {
+                "maxLength": 253,
+                "minLength": 1,
+                "pattern": "^(?!\\*)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "allowedPorts": {
+              "description": "允许的端口。数据库管理端口、Redis/MQ/控制面端口默认禁止（§9.3）。",
+              "items": {
+                "maximum": 65535,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "allowedSchemes": {
+              "description": "允许的协议。**仅允许 https**——明文 http 不在白名单内。",
+              "items": {
+                "enum": [
+                  "https"
+                ],
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "maxResponseBytes": {
+              "description": "响应体大小上限（字节）。防止大响应耗尽内存。上限 100 MiB。",
+              "maximum": 104857600,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "timeoutSeconds": {
+              "description": "单次请求超时（秒）。不得超过平台允许的最大值。",
+              "maximum": 300,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "allowedSchemes",
+            "allowedHosts",
+            "allowedPorts",
+            "allowPrivateNetworks",
+            "allowRedirects",
+            "maxResponseBytes",
+            "timeoutSeconds"
+          ],
+          "type": "object"
+        },
+        "ResourceScope": {
+          "additionalProperties": false,
+          "properties": {
+            "operations": {
+              "description": "该资源上允许的 Action 子集。",
+              "items": {
+                "maxLength": 128,
+                "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*){1,3}$",
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "resourceIds": {
+              "description": "明确资源标识。**不得为空**——空列表不等于全部资源（§6.4）。\n**不得使用通配符** `*`。",
+              "items": {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            "resourceType": {
+              "enum": [
+                "tenant",
+                "user",
+                "agent",
+                "workflow",
+                "tool",
+                "knowledge_base",
+                "document",
+                "generation",
+                "file",
+                "conversation",
+                "model",
+                "business_resource",
+                "external_endpoint"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "resourceType",
+            "resourceIds",
+            "operations"
+          ],
+          "type": "object"
+        }
+      },
+      "$id": "https://enterprise-ai-platform/contracts/security/tool-policy.schema.json",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "§7.3：R3（CRITICAL）必须审批，不得通过普通 Agent 配置豁免。",
+          "if": {
+            "properties": {
+              "riskLevel": {
+                "const": "R3"
+              }
+            },
+            "required": [
+              "riskLevel"
+            ]
+          },
+          "then": {
+            "properties": {
+              "approvalRequired": {
+                "const": true
+              }
+            }
+          }
+        },
+        {
+          "description": "§9.3：默认禁止访问私有网络与重定向，必须显式声明（安全默认值不能依赖缺省）。",
+          "properties": {
+            "networkPolicy": {
+              "required": [
+                "allowPrivateNetworks",
+                "allowRedirects"
+              ]
+            }
+          }
+        },
+        {
+          "description": "§6.4：scopeType=EXACT 时资源列表不得为空（空列表不等于全部资源）。",
+          "if": {
+            "properties": {
+              "resourceScopeType": {
+                "const": "EXACT"
+              }
+            },
+            "required": [
+              "resourceScopeType"
+            ]
+          },
+          "then": {
+            "properties": {
+              "resourceScopes": {
+                "minItems": 1
+              }
+            },
+            "required": [
+              "resourceScopes"
+            ]
+          }
+        }
+      ],
+      "description": "Tool 执行策略：风险等级、网络出口、资源范围与审批要求。真源：CONTRACT-005 §4-§9；裁定：DEC-API-002 §2.3。\n\n## 这四部分为何合为一个文件\n\n`riskLevel` + `networkPolicy` + `resourceScopes` + `approvalRequired` 共同构成\n「Tool 能否执行某个 Action」的判定输入。拆成多个文件会迫使消费者同时加载全部\n才能判断，且它们必须随 `policyVersionId` **同步演进**——版本是整体而非分片。\n\n## 权限交集（不可只满足其中一项）\n\n```\nEffectivePermission =\n    CurrentUserAuthorization\n  ∩ AgentVersionToolBinding\n  ∩ ToolPolicy                ← 本文件\n  ∩ DelegationAllowedActions\n  ∩ DelegationResourceScopes\n  ∩ CurrentResourceACL\n  ∩ TenantToolPolicy\n  ∩ EnvironmentSecurityPolicy\n```\n\n若需要审批，还须 `ApprovalRequirement = APPROVED_AND_VALID`。\n\n## 硬规则\n\n- 风险等级**来自 Java 管理的 Tool Action Policy**，模型输出 / Prompt 文本 / Tool 参数\n  均**不得降低**风险等级（CONTRACT-005 §7.4）。\n- `explicit DENY > explicit ALLOW > default DENY`（§6.6）。\n- 空资源列表**不解释为全部资源**（§6.4）。",
+      "examples": [
+        {
+          "actionPolicies": [
+            {
+              "action": "crm.customer.read",
+              "actionCategory": "READ",
+              "approvalRequired": false,
+              "argumentBindingRequired": true,
+              "riskLevel": "R1"
+            },
+            {
+              "action": "crm.order.cancel",
+              "actionCategory": "EXTERNAL_SIDE_EFFECT",
+              "approvalRequired": true,
+              "argumentBindingRequired": true,
+              "riskLevel": "R3"
+            }
+          ],
+          "approvalRequired": true,
+          "networkPolicy": {
+            "allowPrivateNetworks": false,
+            "allowRedirects": false,
+            "allowedHosts": [
+              "api.example.com"
+            ],
+            "allowedPorts": [
+              443
+            ],
+            "allowedSchemes": [
+              "https"
+            ],
+            "maxResponseBytes": 10485760,
+            "timeoutSeconds": 15
+          },
+          "ownerTenantId": "10001",
+          "policyVersionId": "93001",
+          "resourceScopeType": "EXACT",
+          "resourceScopes": [
+            {
+              "operations": [
+                "crm.customer.read"
+              ],
+              "resourceIds": [
+                "customer-001",
+                "customer-002"
+              ],
+              "resourceType": "business_resource"
+            }
+          ],
+          "riskLevel": "R2",
+          "secretReferences": [
+            {
+              "purpose": "external-api-auth",
+              "secretRefId": "secret-ref-001"
+            }
+          ],
+          "toolId": "90001",
+          "toolType": "HTTP_API",
+          "toolVersionId": "91001"
+        }
+      ],
+      "properties": {
+        "actionPolicies": {
+          "description": "按 Action 细分的策略。Tool 不应只提供笼统的 execute 权限（§5.1）。\n\n⚠️ 若某 Action 的风险高于 `riskLevel`，以**更高者**为准（取 max，不得取 min）。",
+          "items": {
+            "$ref": "#/$defs/ActionPolicy"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "approvalRequired": {
+          "description": "是否需要审批。\n\n⚠️ 强制规则：`riskLevel=R3` 时**必须为 true**（Schema 已用 if/then 约束）。\n⚠️ R2 默认要求审批，允许受控例外；例外须由平台安全策略与 Tenant Policy 共同决定（§7.3）。",
+          "type": "boolean"
+        },
+        "networkPolicy": {
+          "$ref": "#/$defs/NetworkPolicy"
+        },
+        "ownerTenantId": {
+          "description": "所属租户。平台级 Tool 为 null。",
+          "oneOf": [
+            {
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "policyVersionId": {
+          "description": "策略版本 ID。Tool 发布后**不得原地修改**，变更须产生新版本（CONTRACT-005 §3.3）。",
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "resourceScopeType": {
+          "description": "资源范围类型（§6.5）：\n- EXACT：明确资源 ID 集合\n- TENANT：当前 Tenant 下指定资源类型\n- ORGANIZATION：指定组织及授权的子组织\n- OWNED：当前用户拥有的资源\n- FILTERED：受控条件表达式\n\n⚠️ TENANT / ORGANIZATION / OWNED / FILTERED **必须由 Java 授权服务解释**，\nPython 不得自行解析并扩大范围（§6.5）。",
+          "enum": [
+            "EXACT",
+            "TENANT",
+            "ORGANIZATION",
+            "OWNED",
+            "FILTERED"
+          ],
+          "type": "string"
+        },
+        "resourceScopes": {
+          "description": "EXACT 类型下的明确资源列表。\n\n⚠️ 空数组**不表示全部资源**（§6.4 第 5 条）。若 scopeType=EXACT 则本字段必须非空。",
+          "items": {
+            "$ref": "#/$defs/ResourceScope"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "riskLevel": {
+          "description": "Tool 整体风险等级（§7.1）：\n- R0 LOW：无副作用计算、只读公开信息\n- R1 MODERATE：读取受控业务数据、生成临时文件\n- R2 HIGH：修改业务数据、发送外部消息\n- R3 CRITICAL：删除关键数据、资金相关、权限变更\n\n⚠️ 按**实际操作能力**决定，不按 Tool 名称决定。\n同一 Tool 的不同 Action 可有不同风险（见 actionPolicies）。\n⚠️ 本值来自 Java Policy，**不接受模型声明**。",
+          "enum": [
+            "R0",
+            "R1",
+            "R2",
+            "R3"
+          ],
+          "type": "string"
+        },
+        "secretReferences": {
+          "description": "受控密钥引用。**只存引用，不存明文**（§10.1）。\n禁止保存于：Manifest 明文、Prompt 内容、Agent 描述、Tool 参数、普通日志、MQ 正文、SSE 事件、错误响应。",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "purpose": {
+                "maxLength": 64,
+                "minLength": 1,
+                "type": "string"
+              },
+              "secretRefId": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "secretRefId",
+              "purpose"
+            ],
+            "type": "object"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "toolId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "toolType": {
+          "description": "Tool 类型。**仅用于能力分类，不代表默认授权**（§3.2）。",
+          "enum": [
+            "BUILTIN",
+            "HTTP_API",
+            "MCP",
+            "DATABASE",
+            "FILE",
+            "CODE_SANDBOX",
+            "BUSINESS",
+            "CUSTOM"
+          ],
+          "type": "string"
+        },
+        "toolVersionId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "policyVersionId",
+        "toolId",
+        "toolVersionId",
+        "toolType",
+        "riskLevel",
+        "actionPolicies",
+        "resourceScopeType",
+        "networkPolicy",
+        "approvalRequired"
+      ],
+      "title": "ToolPolicy",
+      "type": "object"
+    },
+    "contracts/state/execution-state.schema.json": {
+      "$id": "https://enterprise-ai-platform/contracts/state/execution-state.schema.json",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "DEC-API-003 §2.5：UNKNOWN 必须标记需核验。",
+          "if": {
+            "properties": {
+              "status": {
+                "const": "UNKNOWN"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reconciliationRequired": {
+                "const": true
+              }
+            },
+            "required": [
+              "reconciliationRequired"
+            ]
+          }
+        },
+        {
+          "description": "CONTRACT-008 §7.6：CANCEL_REQUESTED 是控制意图，不是终态，不得带 finishedAt。",
+          "if": {
+            "properties": {
+              "status": {
+                "const": "CANCEL_REQUESTED"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "finishedAt": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "description": "Execution 执行状态。真源：`database/ai_engine_db/ddl/01_engine_core.sql` 的 `ck_engine_execution_status`；映射：`contracts/state/state-projection.yaml`；裁定：`DEC-API-003` §2.1。\n\n## ⚠️ 执行层 ≠ 业务投影层\n\n本 Schema 描述**执行器事实**（Python 上报）。业务结论见 `run-state.schema.json` / `task-state.schema.json`。\n\n| 层 | 成功值 | 权威主体 |\n|---|---|---|\n| 执行层（本文件） | `SUCCESS` | Python AI Engine |\n| 投影层 | `SUCCEEDED` | Java Platform |\n\n二者**故意不同名**，跨层比较必须走映射表，不得用 `==` 直比（`DEC-API-003` §2.3）。\n\n## ⚠️ UNKNOWN 不可折叠为 FAILED\n\n`UNKNOWN` 表示结果不确定（典型：外部调用超时，副作用可能已发生）。\n未经核验不得认定失败——否则会掩盖真实副作用（`CONTRACT-005` §13.4）。",
+      "examples": [
+        {
+          "createdAt": "2026-12-15T08:00:00.000Z",
+          "errorCode": null,
+          "executionId": "20001",
+          "fencingToken": 3,
+          "finishedAt": null,
+          "lastEventSequence": 42,
+          "manifestHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "runId": "20001",
+          "startedAt": "2026-12-15T08:00:02.000Z",
+          "status": "RUNNING",
+          "tenantId": "10001"
+        },
+        {
+          "createdAt": "2026-12-15T08:00:00.000Z",
+          "errorCode": null,
+          "executionId": "20002",
+          "finishedAt": null,
+          "manifestHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "reconciliationRequired": true,
+          "runId": "20002",
+          "startedAt": "2026-12-15T08:00:02.000Z",
+          "status": "UNKNOWN",
+          "tenantId": "10001",
+          "waitingReason": "RECONCILIATION"
+        }
+      ],
+      "properties": {
+        "createdAt": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+          "type": "string"
+        },
+        "errorCode": {
+          "description": "错误码（应来自 `contracts/errors/error-catalog.yaml`）。",
+          "oneOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "executionId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "fencingToken": {
+          "description": "租约围栏令牌（`engine_execution.fencing_token`）。用于防止过期 Worker 写入状态。",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "finishedAt": {
+          "description": "结束时间。`status` 为终态时应非空。",
+          "oneOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lastEventSequence": {
+          "description": "最后事件序号（`engine_execution.last_event_sequence`）。用于事件流续传与乱序检测。",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "manifestHash": {
+          "description": "绑定的 Manifest Hash。须与 Delegation 中的值一致。",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "reconciliationRequired": {
+          "description": "是否需要核验。\n\n⚠️ `status=UNKNOWN` 时**必须为 true**（Schema 已用 if/then 约束）。",
+          "type": "boolean"
+        },
+        "runId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "startedAt": {
+          "oneOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "description": "执行状态（11 态，与 DDL 完全一致）。\n\n- `ACCEPTED`：消息已消费，执行未开始\n- `QUEUED`：等待调度\n- `RUNNING`：执行中\n- `WAITING`：等待外部条件\n- `WAITING_APPROVAL`：等待人工审批\n- `CANCEL_REQUESTED`：**控制意图**，非终态\n- `SUCCESS`：执行器报告成功\n- `FAILED`：执行器报告失败\n- `CANCELED`：已确认停止\n- `UNKNOWN`：结果不确定，须核验\n- `TIMED_OUT`：已确认超时",
+          "enum": [
+            "ACCEPTED",
+            "QUEUED",
+            "RUNNING",
+            "WAITING",
+            "WAITING_APPROVAL",
+            "CANCEL_REQUESTED",
+            "SUCCESS",
+            "FAILED",
+            "CANCELED",
+            "UNKNOWN",
+            "TIMED_OUT"
+          ],
+          "type": "string"
+        },
+        "tenantId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "waitingReason": {
+          "description": "等待原因。当 `status` 为 `WAITING` / `WAITING_APPROVAL` / `UNKNOWN` 时用于区分具体等待类型。\n\n⚠️ 投影层会将这些折叠为 `WAITING`，故须保留原因以免丢失信息。",
+          "enum": [
+            "APPROVAL",
+            "CALLBACK",
+            "RECONCILIATION",
+            "RESOURCE",
+            "OTHER"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "executionId",
+        "runId",
+        "tenantId",
+        "status"
+      ],
+      "title": "ExecutionState",
+      "type": "object"
+    },
+    "contracts/state/run-state.schema.json": {
+      "$id": "https://enterprise-ai-platform/contracts/state/run-state.schema.json",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "DEC-API-003 §2.3：投影层不得出现 SUCCESS（执行层值）。enum 已排除，此处再明确语义。",
+          "not": {
+            "properties": {
+              "status": {
+                "const": "SUCCESS"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          }
+        },
+        {
+          "description": "§7.6：CANCEL_REQUESTED 不得带 finishedAt。",
+          "if": {
+            "properties": {
+              "status": {
+                "const": "CANCEL_REQUESTED"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "finishedAt": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ],
+      "description": "Run 业务运行状态（Java 投影层）。真源：`CONTRACT-008` §7.2；映射：`contracts/state/state-projection.yaml`；裁定：`DEC-API-003` §2.3。\n\n## ⚠️ 这是业务结论，不是执行事实\n\nRun 状态由 **Java 根据业务规则与 Python Execution 事实计算**（§7.2）。\n\n| 层 | 成功值 | 权威主体 |\n|---|---|---|\n| 执行层 | `SUCCESS` | Python |\n| **投影层（本文件）** | **`SUCCEEDED`** | **Java** |\n\n命名故意不同，以防开发者直接把 Execution 状态拷进 `Run.status` 而绕过业务判断。\n\n## ⚠️ Java 不得抢跑\n\n§4.4：Java **不得**凭自己的定时器或页面操作将 Python 尚未确认的 Execution\n标记为 `SUCCEEDED`、`FAILED` 或 `CANCELED`。",
+      "examples": [
+        {
+          "applicationId": "1001",
+          "createdAt": "2026-12-15T08:00:00.000Z",
+          "errorCode": null,
+          "finishedAt": "2026-12-15T08:05:00.000Z",
+          "inputRef": "obj://inputs/run-20001.json",
+          "manifestHash": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "manifestId": "40001",
+          "resourceId": "50001",
+          "resourceVersionId": "51001",
+          "resultRef": "obj://results/run-20001.json",
+          "rowVersion": 3,
+          "runId": "20001",
+          "runType": "AGENT",
+          "startedAt": "2026-12-15T08:00:02.000Z",
+          "status": "SUCCEEDED",
+          "taskId": "60001",
+          "tenantId": "10001",
+          "userId": "30001"
+        }
+      ],
+      "properties": {
+        "applicationId": {
+          "oneOf": [
+            {
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "format": "date-time",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$",
+          "type": "string"
+        },
+        "errorCode": {
+          "oneOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "finishedAt": {
+          "oneOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "inputRef": {
+          "description": "输入数据引用。敏感数据应使用受控存储引用，不得内联明文。",
+          "oneOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "manifestHash": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "manifestId": {
+          "oneOf": [
+            {
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resourceId": {
+          "description": "关联的 Agent 或 Workflow 标识。",
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "resourceVersionId": {
+          "description": "固定的资源版本。**不得为浮动标识**。",
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "resultRef": {
+          "oneOf": [
+            {
+              "maxLength": 512,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rowVersion": {
+          "description": "Java 业务记录版本（乐观锁）。",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "runId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "runType": {
+          "description": "Run 类型。必须使用平台注册表管理，**不允许客户端传入未注册类型**。",
+          "enum": [
+            "AGENT",
+            "WORKFLOW",
+            "RAG",
+            "EVALUATION",
+            "OTHER"
+          ],
+          "type": "string"
+        },
+        "startedAt": {
+          "oneOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "description": "Run 业务状态（投影层，10 态）。\n\n⚠️ **不包含 `SUCCESS`** —— 那是执行层值。若出现说明投影逻辑写错了。\n⚠️ `CANCEL_REQUESTED` 是控制意图，非终态。\n⚠️ `REJECTED`（执行前拒绝）与 `FAILED`（执行后失败）必须区分（§7.7）。",
+          "enum": [
+            "ACCEPTED",
+            "QUEUED",
+            "RUNNING",
+            "WAITING",
+            "SUCCEEDED",
+            "FAILED",
+            "CANCEL_REQUESTED",
+            "CANCELED",
+            "TIMED_OUT",
+            "REJECTED"
+          ],
+          "type": "string"
+        },
+        "taskId": {
+          "oneOf": [
+            {
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tenantId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "userId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "waitingReason": {
+          "description": "等待原因。`status=WAITING` 时用于区分具体类型。",
+          "enum": [
+            "APPROVAL",
+            "CALLBACK",
+            "RECONCILIATION",
+            "RESOURCE",
+            "OTHER"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "runId",
+        "tenantId",
+        "userId",
+        "runType",
+        "status",
+        "rowVersion"
+      ],
+      "title": "RunState",
+      "type": "object"
+    },
+    "contracts/state/task-state.schema.json": {
+      "$id": "https://enterprise-ai-platform/contracts/state/task-state.schema.json",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "§7.6：CANCEL_REQUESTED 不得带 finishedAt（取消意图未确认）。",
+          "if": {
+            "properties": {
+              "status": {
+                "const": "CANCEL_REQUESTED"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "finishedAt": {
+                "type": "null"
+              }
+            }
+          }
+        },
+        {
+          "description": "存在 UNKNOWN 尝试时不得宣告成功或失败终态（DEC-API-003 §2.5）。",
+          "if": {
+            "properties": {
+              "attemptSummary": {
+                "properties": {
+                  "unknownAttempts": {
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "unknownAttempts"
+                ]
+              }
+            },
+            "required": [
+              "attemptSummary"
+            ]
+          },
+          "then": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "WAITING",
+                  "RUNNING"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "description": "Task 业务任务状态（Java 投影层）。真源：`CONTRACT-008` §7.3；映射：`contracts/state/state-projection.yaml`；裁定：`DEC-API-003` §2.3。\n\n## ⚠️ Task 不负责执行\n\nTask 是 Java 用于**调度与生命周期管理**的对象（§4.1）：任务列表、查询、控制、优先级、排队、用户可见状态、管理统计。\n\n**Task 不负责执行 Agent / Workflow / Tool 节点。**\n\n## ⚠️ Java 不得凭定时器抢跑\n\n§4.4：Java 不得凭自己的定时器或页面操作，将 Python 尚未确认的 Execution\n标记为 `SUCCEEDED`、`FAILED` 或 `CANCELED`。\n\nTask 状态由 Java 维护，但**执行进度来源于 Python Execution 事件**。",
+      "examples": [
+        {
+          "attemptSummary": {
+            "failedAttempts": 0,
+            "lastAttemptAt": "2026-12-15T08:05:00.000Z",
+            "successAttempts": 1,
+            "totalAttempts": 1,
+            "unknownAttempts": 0
+          },
+          "cancelRequestedAt": null,
+          "dispatchedAt": "2026-12-15T08:00:01.000Z",
+          "errorCode": null,
+          "finishedAt": "2026-12-15T08:05:00.000Z",
+          "priority": 50,
+          "queueName": "ai-exec-default",
+          "rowVersion": 5,
+          "runId": "20001",
+          "scheduledAt": "2026-12-15T08:00:00.000Z",
+          "startedAt": "2026-12-15T08:00:02.000Z",
+          "status": "SUCCEEDED",
+          "taskId": "60001",
+          "taskType": "AI_EXECUTION",
+          "tenantId": "10001"
+        }
+      ],
+      "properties": {
+        "attemptSummary": {
+          "additionalProperties": false,
+          "description": "执行尝试摘要。**仅为摘要**，明细在 Python 的 engine_attempt 表。",
+          "properties": {
+            "failedAttempts": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "lastAttemptAt": {
+              "oneOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "successAttempts": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "totalAttempts": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "unknownAttempts": {
+              "description": "⚠️ UNKNOWN 尝试数。大于 0 时不得宣告 SUCCEEDED/FAILED 终态。",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        },
+        "cancelRequestedAt": {
+          "description": "取消请求时间。有值不代表已取消——须等 Python 确认。",
+          "oneOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dispatchedAt": {
+          "description": "命令投递时间（Outbox Relay 投递到 Python 的时刻）。",
+          "oneOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "errorCode": {
+          "oneOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "finishedAt": {
+          "oneOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "priority": {
+          "description": "业务优先级。数值语义由调度策略定义。",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "queueName": {
+          "description": "逻辑队列名。物理队列映射由部署配置决定。",
+          "oneOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rowVersion": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "runId": {
+          "description": "关联 Run。非 AI 任务（如 MAINTENANCE）可为空。",
+          "oneOf": [
+            {
+              "maxLength": 20,
+              "pattern": "^[1-9][0-9]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "scheduledAt": {
+          "oneOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "startedAt": {
+          "oneOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "description": "Task 状态（投影层，12 态）。\n\n⚠️ **不包含 `SUCCESS`** —— 那是执行层值。\n⚠️ `DISPATCHING` 是 Task 特有：命令正在投递（Outbox），Execution 尚无对应状态。\n⚠️ 比 Run 多 `CREATED` / `DISPATCHING`：Task 负责调度投递，Run 负责业务语义。",
+          "enum": [
+            "CREATED",
+            "QUEUED",
+            "DISPATCHING",
+            "ACCEPTED",
+            "RUNNING",
+            "WAITING",
+            "CANCEL_REQUESTED",
+            "SUCCEEDED",
+            "FAILED",
+            "CANCELED",
+            "TIMED_OUT",
+            "REJECTED"
+          ],
+          "type": "string"
+        },
+        "taskId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "taskType": {
+          "description": "任务类型。必须与 PRD、DB、API 文档保持一致。",
+          "enum": [
+            "AI_EXECUTION",
+            "DOCUMENT_PROCESSING",
+            "INDEX_BUILD",
+            "EVALUATION",
+            "MAINTENANCE"
+          ],
+          "type": "string"
+        },
+        "tenantId": {
+          "maxLength": 20,
+          "pattern": "^[1-9][0-9]*$",
+          "type": "string"
+        },
+        "waitingReason": {
+          "enum": [
+            "APPROVAL",
+            "CALLBACK",
+            "RECONCILIATION",
+            "RESOURCE",
+            "OTHER"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "taskId",
+        "tenantId",
+        "taskType",
+        "status",
+        "priority",
+        "rowVersion"
+      ],
+      "title": "TaskState",
+      "type": "object"
+    }
+  },
+  "version": "1.0"
+}

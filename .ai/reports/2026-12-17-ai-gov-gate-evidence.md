@@ -837,3 +837,18 @@
   网关未装配 → 500 明确失败）；`POST /api/v1/evaluations/{jobId}/run`、
   `GET /api/v1/evaluations/{jobId}/results`。
 - **测试**：Java +8（EvaluationServiceTest 3 网关用例 + EvaluationApiClientTest 5 HTTP 桩用例）。
+
+
+### F0.1 前端基础工程（2026-12-31）
+- **API transport**：`identityGeneration` 代次校验丢弃旧身份迟到响应（登出/切租户/权限变更后响应不落缓存）；
+  `If-Match`（rowVersion ETag）；412/428 → `versionConflict` + `asDraftConflict`（keepLocalDraft + RELOAD_AND_MERGE）；
+  `401 → sessionExpired`；`requestPage` 分页信封。
+- **身份缓存隔离**：`purgeIdentityContext`（作废在途响应 → 清 TanStack Query 缓存 → 清会话临时状态 → 清令牌）；
+  `fetchMe` 在 authEpoch/authorizationEpoch/tenantId 变化时清缓存；`session-cleanup` 清理登记处。
+- **双工作区布局**：`AdminLayout`（管理工作台）+ `WorkspaceLayout`（AI 应用工作区 + Playground 入口）；
+  旧路径重定向兼容；`PlaceholderPage` 占位不展示静态假数据。
+- **深链接与键盘**：`?redirect=` 登录回跳 + `safeRedirect` 防开放重定向；`useHotkeys`（Ctrl+K）。
+- **契约生成链路**：`generate_frontend_types.py` 生成 `contracts.ts`（ERROR_CODES 128 码 / 状态枚举 / Schema 类型）
+  与 `schema-vectors.json`（共享正负 fixtures）；`--check` 已接入 verify.py 与 CI 契约 job；
+  前端 `schema-validator.ts` 与共享 fixtures 同判（21 项契约测试）。
+- **测试**：前端 30 → 72（transport 8 / 缓存隔离 6 / 路由 7 / 契约向量 21）。

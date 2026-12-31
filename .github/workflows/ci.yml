@@ -33,6 +33,8 @@ jobs:
         run: python scripts/verify_docs.py --self-test
       - name: 契约校验（L2/L3/L4 + 引用完整性）
         run: python scripts/contracts/validate_contracts.py
+      - name: 前端生成类型 / Schema 向量漂移检查（F0.1）
+        run: python scripts/contracts/generate_frontend_types.py --check
       - name: 测试用例集校验
         run: python scripts/testcases/validate_testcases.py
       - name: DDL 结构 + 唯一约束 + C3/C4 + M6 + 迁移 + 回滚

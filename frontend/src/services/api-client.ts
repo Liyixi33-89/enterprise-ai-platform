@@ -1,8 +1,8 @@
 /**
- * 统一 HTTP 传输层。
+ * 统一 HTTP 传输层（ARCH-004 §7）。
  *
- * 约定：ID 为字符串；时间 UTC ISO-8601；错误结构 { error: { code, message, details } }。
- * Bearer 仅保存在内存，不写入 localStorage/sessionStorage/URL。
+ * 约定：ID 为字符串；时间 UTC ISO-8601；错误结果 `{ error: { code, message, details } }` + `traceId`。
+ * Bearer 仅保存在内存，不写入 localStorage / sessionStorage / URL（AI-RULE-FE-005/006）。
  */
 
 export interface ApiErrorBody {
@@ -24,19 +24,46 @@ export class ApiError extends Error {
     this.traceId = traceId;
   }
 
+  /** 仅表示服务端可安全重试；UNKNOWN 副作用类（202/409）不可据此重发写操作。 */
   get retryable(): boolean {
     return this.status === 408 || this.status === 429 || this.status >= 500;
+  }
+
+  /** 并发版本冲突（If-Match 不匹配）——必须保留本地草稿，禁止覆盖服务端更新。 */
+  get versionConflict(): boolean {
+    return this.status === 412 || this.status === 428;
+  }
+
+  /** 会话失效（旧身份响应必须被丢弃）。 */
+  get sessionExpired(): boolean {
+    return this.status === 401;
   }
 }
 
 let bearerToken: string | null = null;
+/** 身份代次（authEpoch / 登录 / 登出 递增）——用于丢弃旧身份的迟到响应。 */
+let identityGeneration = 0;
 
 export function setAccessToken(token: string | null): void {
+  if (bearerToken !== token) {
+    identityGeneration += 1;
+  }
   bearerToken = token;
 }
 
 export function hasAccessToken(): boolean {
   return bearerToken !== null;
+}
+
+/** 当前身份代次；用于判断响应是否属于已经失效的身份。 */
+export function getIdentityGeneration(): number {
+  return identityGeneration;
+}
+
+/** 主动推进身份代次（退出登录/切换租户/撤权时调用，使在途响应全部作废）。 */
+export function invalidateIdentity(): number {
+  identityGeneration += 1;
+  return identityGeneration;
 }
 
 export interface RequestOptions {
@@ -45,6 +72,8 @@ export interface RequestOptions {
   readonly query?: Readonly<Record<string, string | number | boolean | undefined>>;
   readonly signal?: AbortSignal;
   readonly idempotencyKey?: string;
+  /** 并发版本控制：父对象 rowVersion 的 ETag（`If-Match`）。 */
+  readonly ifMatch?: string;
   /** 覆盖请求基址（默认 {@link API_BASE}）。 */
   readonly base?: string;
 }
@@ -57,8 +86,7 @@ export const API_BASE = '/api/v1';
 /**
  * 遗留 Python 原型 API 前缀（`/api/v1/ai/**`）。
  *
- * <p>⚠️ 仅供尚未迁移到 Java 的五个原型页面（对话/RAG/Prompt/工具/监控）过渡使用；
- * 新页面一律走 {@link API_BASE}（Java 网关）。Java 端点落地后应逐页迁移并删除。
+ * <p>⚠️ 仅限尚未迁移的五个原型页过渡使用；新页面一律走 {@link API_BASE}（Java 网关）。
  */
 export const LEGACY_AI_BASE = '/api/v1/ai';
 
@@ -77,25 +105,52 @@ function buildUrl(path: string, query: RequestOptions['query'], base: string): s
   return search ? `${url}?${search}` : url;
 }
 
+/** 响应因身份变化而作废时抛出的专用错误（调用方应静默丢弃，不提示用户）。 */
+export class StaleIdentityError extends Error {
+  constructor() {
+    super('响应属于已失效的身份，已丢弃');
+    this.name = 'StaleIdentityError';
+  }
+}
+
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const generation = identityGeneration;
+  const tokenAtSend = bearerToken;
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
   }
-  if (bearerToken !== null) {
-    headers.Authorization = `Bearer ${bearerToken}`;
+  if (tokenAtSend !== null) {
+    headers.Authorization = `Bearer ${tokenAtSend}`;
   }
   if (options.idempotencyKey) {
     headers['Idempotency-Key'] = options.idempotencyKey;
   }
+  if (options.ifMatch) {
+    headers['If-Match'] = options.ifMatch;
+  }
 
-  const response = await fetch(buildUrl(path, options.query, options.base ?? API_BASE), {
-    method: options.method ?? 'GET',
-    headers,
-    ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
-    ...(options.signal ? { signal: options.signal } : {}),
-    credentials: 'same-origin',
-  });
+  let response: Response;
+  try {
+    response = await fetch(buildUrl(path, options.query, options.base ?? API_BASE), {
+      method: options.method ?? 'GET',
+      headers,
+      ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+      ...(options.signal ? { signal: options.signal } : {}),
+      credentials: 'same-origin',
+    });
+  } catch (cause) {
+    if (generation !== identityGeneration) {
+      throw new StaleIdentityError();
+    }
+    throw cause;
+  }
+
+  // ⚠️ 身份在请求在途期间发生变化（登出/切换租户/权限 epoch 变更）：
+  //    旧身份的响应必须丢弃，禁止写入任何缓存（F0.1「401 旧响应丢弃」）。
+  if (generation !== identityGeneration || tokenAtSend !== bearerToken) {
+    throw new StaleIdentityError();
+  }
 
   const traceId = response.headers.get('X-Trace-Id') ?? undefined;
   if (response.status === 204) {
@@ -104,6 +159,10 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 
   const text = await response.text();
   const payload: unknown = text ? safeParse(text) : undefined;
+
+  if (generation !== identityGeneration || tokenAtSend !== bearerToken) {
+    throw new StaleIdentityError();
+  }
 
   if (!response.ok) {
     throw new ApiError(response.status, normalizeError(payload), traceId);
@@ -114,7 +173,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
 /**
  * 遗留 Python 原型 API 请求（`/api/v1/ai/**`）。
  *
- * <p>⚠️ 仅限尚未迁移到 Java 的五个原型页面使用；新代码必须用 {@link request}（Java 网关）。
+ * <p>⚠️ 仅限尚未迁移的五个原型页使用；新代码必须用 {@link request}（Java 网关）。
  */
 export function legacyRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   return request<T>(path, { ...options, base: LEGACY_AI_BASE });
@@ -126,18 +185,27 @@ export interface ApiEnvelope<T> {
   readonly traceId: string;
 }
 
-/**
- * 调用 Java 公网 API 并解包 `{data, traceId}`，返回 `data`。
- *
- * <p>新页面一律使用本方法（或 {@link requestData} 的分页版本），不要直接用 {@link request}
- * 拿裸 body；`traceId` 用于与日志关联（错误时由 {@link ApiError#traceId} 携带）。
- */
 export async function requestData<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const envelope = await request<ApiEnvelope<T>>(path, options);
   if (envelope === undefined || envelope === null || !('data' in envelope)) {
     throw new ApiError(200, { code: 'UNEXPECTED_RESPONSE', message: '服务返回了缺少 data 的响应' }, undefined);
   }
   return envelope.data;
+}
+
+/** 分页响应（API契约 §1：`{data:{items,total,page,size},traceId}`）。 */
+export interface PageData<T> {
+  readonly items: readonly T[];
+  readonly total: number;
+  readonly page: number;
+  readonly size: number;
+}
+
+export function requestPage<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<PageData<T>> {
+  return requestData<PageData<T>>(path, options);
 }
 
 function safeParse(text: string): unknown {
@@ -163,4 +231,30 @@ function normalizeError(payload: unknown): ApiErrorBody {
     }
   }
   return { code: 'UNEXPECTED_RESPONSE', message: '服务返回了无法识别的错误结构' };
+}
+
+/**
+ * 处理 412 版本冲突的标准动作（ARCH-004 §7.7）：
+ * 保留本地草稿，不覆盖服务端；返回给 UI 的提示与可执行动作。
+ */
+export interface DraftConflict {
+  readonly keepLocalDraft: true;
+  readonly notify: string;
+  readonly action: 'RELOAD_AND_MERGE';
+  readonly status: 412 | 428;
+}
+
+export function asDraftConflict(error: ApiError): DraftConflict | null {
+  if (!error.versionConflict) {
+    return null;
+  }
+  return {
+    keepLocalDraft: true,
+    notify:
+      error.status === 428
+        ? '缺少并发版本条件（If-Match），已补发请求并保留本地草稿。'
+        : '该资源已被他人修改，本地草稿已保留，请重载后人工合并。',
+    action: 'RELOAD_AND_MERGE',
+    status: error.status === 428 ? 428 : 412,
+  };
 }
